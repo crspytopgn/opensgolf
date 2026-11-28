@@ -1,0 +1,1 @@
+New optional extra: More zoom and tilt for the overhead camera. Tournament spectators now stand behind ropes round the greens (optional, off by default).
