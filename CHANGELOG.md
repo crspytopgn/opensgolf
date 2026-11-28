@@ -8,6 +8,16 @@ Almost everything OpenSGolf adds to the original game is **off until you switch 
 unless you choose otherwise. Most of it is in Preferences: *Game options* holds the extras and presets, *Graphics* holds
 Enhanced graphics and HD.
 
+## 0.9.12 (28 November 2026)
+
+- **More zoom and tilt (optional):** a new extra on the Play page, on in *Original + helpers*. Zoom closer and further
+  out than the original, and tilt the camera with End and PageDown (or Ctrl and the wheel), from low over the ground
+  to steeper above it. Buildings, trees, shadows and people are reshaped to match. Shift+Z puts the original view back.
+- **Tournament gallery (optional):** with Enhanced graphics, tournament spectators now stand behind a rope round the
+  greens, on the rough, instead of on the fairways. Three rows round the last green, fewer round the others. It is now
+  off by default; switch it on in Graphics.
+- The free art set's scorecard no longer runs "Professional Tournament" into "Hole/Par".
+
 ## 0.9.11 (28 November 2026)
 
 - **Browser saves you can count on:** the browser version (on iPhone and iPad too) now keeps saves in the browser's
