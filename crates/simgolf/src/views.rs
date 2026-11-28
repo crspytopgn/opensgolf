@@ -41,7 +41,7 @@ fn is_zero(v: &f32) -> bool {
 
 /// The tilt More zoom and tilt allows, in degrees added to the original's angle of about 40 degrees down (app::pitch_for):
 /// from a lower, flatter look across the course to nearly straight down.
-pub const TILT_RANGE: (f32, f32) = (-25.0, 30.0);
+pub const TILT_RANGE: (f32, f32) = (-25.0, 20.0);
 /// Degrees one press of a tilt key turns the camera; a wheel notch with Ctrl turns half of it.
 pub const TILT_STEP: f32 = 5.0;
 
