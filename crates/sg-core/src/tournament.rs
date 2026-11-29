@@ -245,7 +245,7 @@ impl Club {
     }
 
     /// Picks the famous pro for field slot s (0x46c970): stronger pros come when the purse and the club's cash are higher.
-    fn pick_field_pro(&self, rng: &mut ExeRng, s: usize, used: &mut [bool; 100], cash: i32) -> usize {
+    fn pick_field_pro(&self, rng: &mut ExeRng, s: usize, seated: &mut [u8; 100], cash: i32) -> usize {
         let d = clamp(self.difficulty, 0, 3);
         let p = self.purse;
         let rating = |u: usize| self.pros[u].skills.iter().map(|&v| v as i32).sum::<i32>();
@@ -264,7 +264,7 @@ impl Club {
                     }
                     if u < self.pros.len() && u != 0 {
                         count += 1;
-                        if count >= 800 || !used[u] {
+                        if count >= 800 || seated[u] == 0 {
                             break (u, w);
                         }
                     }
@@ -275,13 +275,25 @@ impl Club {
             };
             let k = if s == 0 { count / 4 } else { count };
             if w >= p / 10 - k + cash / 200 {
-                if used[u] {
-                    return 0;
+                if seated[u] != 0 {
+                    // The exe gives up here and seats row 0 (Joe Pro in the original file), so a very rich club or a short
+                    // pro file fills the field with the same golfer. OpenSGolf seats someone not yet playing instead.
+                    return Self::spare_field_pro(&self.pros, seated);
                 }
-                used[u] = true;
+                seated[u] = 1;
                 return u;
             }
         }
+    }
+
+    /// The pro for a slot the draw could not fill. The draw only gives up when the purse and cash ask for pros stronger than
+    /// any left, so this is the strongest pro not yet in the field; when every row is already playing (a pro file shorter
+    /// than the field), the strongest of those seated least often, so repeats spread out instead of piling onto one golfer.
+    fn spare_field_pro(pros: &[crate::vips::Pro], seated: &mut [u8; 100]) -> usize {
+        let rating = |u: usize| pros[u].skills.iter().map(|&v| v as i32).sum::<i32>();
+        let u = (0..pros.len().min(100)).min_by_key(|&u| (seated[u], std::cmp::Reverse(rating(u)), u)).unwrap_or(0);
+        seated[u] = seated[u].saturating_add(1);
+        u
     }
 
     /// Sets up the field (0x46c970): the course is emptied and two players start on each hole (a shotgun start), the pro on
@@ -303,7 +315,7 @@ impl Club {
         }
         self.tee_counter = 100;
         let n = self.holes_open();
-        let mut used = [false; 100];
+        let mut seated = [0u8; 100];
         let (da, db) = c.door;
         for h in 1..19 {
             if self.holes[h].par == 0 {
@@ -345,7 +357,7 @@ impl Club {
                         g.skills[i] = self.pro_skill[i];
                     }
                 } else {
-                    let u = self.pick_field_pro(rng, s, &mut used, cash);
+                    let u = self.pick_field_pro(rng, s, &mut seated, cash);
                     let pro = self.pros.get(u).cloned().unwrap_or_default();
                     g.kind = 0x20;
                     g.famous = u as i32;
@@ -685,5 +697,44 @@ mod tests {
         assert_eq!(cl.trophies, 1);
         assert!(cl.game & game::TOURNAMENT == 0);
         assert_eq!(cl.roster[2].name, Club::default().roster[2].name, "the roster comes back");
+    }
+
+    /// Seats a full 18-hole field and counts how often each pro row plays.
+    fn field_counts(pros: &[crate::vips::Pro], purse: i32, cash: i32, seed: u32) -> Vec<u32> {
+        let mut cl = Club::default();
+        let c = Course::default();
+        let mut rng = ExeRng::from_clock(seed);
+        for h in 1..19 {
+            cl.holes[h].par = 4;
+            cl.holes[h].length = 350;
+        }
+        cl.next_hole = 19;
+        cl.pros = pros.to_vec();
+        cl.purse = purse;
+        cl.difficulty = 3;
+        cl.start_tournament(&c, &mut rng, (0, 0), 0, cash);
+        let mut n = vec![0; pros.len()];
+        for s in (0..36).filter(|&s| s != 1) {
+            n[cl.g[s].famous as usize] += 1;
+        }
+        n
+    }
+
+    #[test]
+    fn no_pro_plays_twice() {
+        // 96 rows like the original file, row 0 a weak placeholder: a very rich club (cash/200 above any pro's weight) made
+        // the exe's draw give up and seat row 0 about thirty times
+        let pro = |i: usize| crate::vips::Pro { name: format!("Pro {i}"), skills: [(i % 10) as u8 + 1; 12], ..Default::default() };
+        let pros: Vec<_> = (0..96).map(pro).collect();
+        for seed in 0..10 {
+            for cash in [0, 50_000, 200_000, 2_000_000] {
+                let n = field_counts(&pros, 2000, cash, seed);
+                assert!(n.iter().all(|&k| k <= 1), "cash {cash} seed {seed}: {n:?}");
+            }
+        }
+        // a pro file shorter than the 35 seats: repeats are unavoidable but spread out
+        let n = field_counts(&pros[..20], 400, 200_000, 1);
+        assert!(n.iter().all(|&k| k <= 2), "{n:?}");
+        assert_eq!(n.iter().sum::<u32>(), 35);
     }
 }

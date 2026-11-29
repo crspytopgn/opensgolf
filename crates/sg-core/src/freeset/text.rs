@@ -265,6 +265,22 @@ Quinn Overlap, 0, 2, 5, 9, 6, 9A8878897A 83
 Ruby Dimple, 4, 0, 7, 1, 9, 77899A7B86 86
 Sol Divot, 1, 3, 9, 7, 4, B8766678C7 78
 Tess Albatross, 5, 2, 1, 5, 8, DB98877786 93
+Umar Bunkerly, 2, 3, 3, 0, 5, 7867879665 76
+Vida Flagstick, 6, 0, 8, 6, 2, 68897A8775 81
+Wes Mulligan, 0, 1, 7, 2, 7, 6656565583 60
+Xena Holeinone, 7, 2, 2, 8, 4, 89AA97878C 89
+Yuri Clubface, 1, 0, 4, 3, 6, 8877767766 74
+Zara Pitchmark, 4, 3, 5, 0, 1, 779A887876 82
+Abe Gimme, 3, 1, 6, 9, 9, 5565556552 55
+Bea Lagputt, 5, 0, 9, 5, 3, 667798C766 79
+Cliff Doglegg, 0, 2, 0, 1, 0, A9767767A5 81
+Dina Carry, 6, 3, 1, 7, 8, 7899878866 83
+Emil Shank, 2, 0, 7, 4, 2, 6555565651 52
+Faye Eagleton, 7, 1, 3, 2, 6, 99A98989A6 91
+Glen Waggle, 1, 2, 8, 6, 4, 7676667767 68
+Hedy Spinback, 4, 1, 4, 9, 5, 778889DA76 85
+Ike Hazard, 3, 3, 9, 3, 7, 8766656795 69
+Jill Followthru, 5, 2, 0, 8, 0, 78898A9877 86
 ";
 
 const CELEBRITIES: &str = "* Celebrities (OpenSGolf free set)
@@ -1610,7 +1626,8 @@ mod tests {
             assert!(make(f).is_some(), "{f}");
         }
         let pros = crate::formats::parse_pro_golfers(&String::from_utf8(make("Themes/Standard/progolfers.dta").unwrap()).unwrap()).unwrap();
-        assert!(pros.len() >= 10);
+        // enough rows to seat a full tournament field (35 pros) without anyone playing twice
+        assert!(pros.len() >= 36);
         let p = crate::roster::Person::parse_file(&make("Themes/Standard/Ada Birdie.chr").unwrap());
         assert_eq!((p.name.as_str(), p.female()), ("Ada Birdie", true));
         assert!(crate::championship::parse_pro(&make("Themes/Championship/Robin Fairway.pro").unwrap()).is_some());
