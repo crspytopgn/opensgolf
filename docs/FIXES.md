@@ -29,6 +29,7 @@ their code was read). Each entry says whether the port had the bug, why, and wha
 | 9 | A new arrival overwrites a slow golfer still on the course | yes | original | setting |
 | 11 | A click on the zoomed-out Golfers panel list picks the wrong golfer | yes | original | setting |
 | 17 | The chosen theme pack is forgotten when the game starts again | yes | original | setting |
+| 18 | A rich club's tournament field is all Joe Pro | yes | original | setting |
 | 10 | Other checks: sprite queue cap, more than 32 golfers drawn, full accomplishment history, Shift+T, Esc in Preferences and the world map, the ball's shadow | no | | |
 
 ## 1. Water above sea level (black triangles at waterfalls and on slopes)
@@ -201,3 +202,14 @@ Standard, so a pack of the player's own had to be picked again every time. With 
 settings.json (`theme_pack`; picking Standard, or leaving the screen with a key, removes it) and comes back at the next
 start while its folder is still under Themes (`files_ui::remembered_theme_pack`, crates/simgolf/src/files_ui.rs). Stills
 (`--png`) and timed runs (`--time`) always start on Standard.
+
+## 18. A rich club's tournament field is all Joe Pro
+
+The SGA tournament seats 35 famous pros from progolfers.dta (0x46c970). Each draw wants a pro whose weight beats
+purse / 10 + cash / 200, the cash in units of $100. Once the club holds about $14 million, no pro in the original file is
+strong enough. After 800 tries the exe gives up and seats row 0 of the file (0x46cc9a), which is Joe Pro, so most of the
+field was Joe Pro. A pro file shorter than the field (the free set's had 20 rows) did the same. With the setting, a seat
+the draw can't fill goes to the strongest pro not yet playing. When everyone is already playing, it goes to the one
+seated least often (`Club::spare_field_pro`, crates/sg-core/src/tournament.rs). It takes no random numbers, so every
+field the original fills properly comes out the same. The free set's progolfers.dta now has 36 rows, so its fields have
+no repeats either way.

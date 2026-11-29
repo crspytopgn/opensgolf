@@ -276,9 +276,13 @@ impl Club {
             let k = if s == 0 { count / 4 } else { count };
             if w >= p / 10 - k + cash / 200 {
                 if seated[u] != 0 {
-                    // The exe gives up here and seats row 0 (Joe Pro in the original file), so a very rich club or a short
-                    // pro file fills the field with the same golfer. OpenSGolf seats someone not yet playing instead.
-                    return Self::spare_field_pro(&self.pros, seated);
+                    // The exe gives up here and seats row 0 (0x46cc9a; Joe Pro in the original file), so a very rich club or
+                    // a short pro file fills the field with the same golfer. "Fix original bugs" (crate::fixes,
+                    // docs/FIXES.md 18) seats someone not yet playing instead.
+                    if crate::fixes::on() {
+                        return Self::spare_field_pro(&self.pros, seated);
+                    }
+                    return 0;
                 }
                 seated[u] = 1;
                 return u;
@@ -726,6 +730,10 @@ mod tests {
         // the exe's draw give up and seat row 0 about thirty times
         let pro = |i: usize| crate::vips::Pro { name: format!("Pro {i}"), skills: [(i % 10) as u8 + 1; 12], ..Default::default() };
         let pros: Vec<_> = (0..96).map(pro).collect();
+        // the original's own behaviour, with the fixes off
+        crate::fixes::set(false);
+        assert!(field_counts(&pros, 2000, 200_000, 0)[0] > 20);
+        crate::fixes::set(true);
         for seed in 0..10 {
             for cash in [0, 50_000, 200_000, 2_000_000] {
                 let n = field_counts(&pros, 2000, cash, seed);
@@ -736,5 +744,6 @@ mod tests {
         let n = field_counts(&pros[..20], 400, 200_000, 1);
         assert!(n.iter().all(|&k| k <= 2), "{n:?}");
         assert_eq!(n.iter().sum::<u32>(), 35);
+        crate::fixes::set(false);
     }
 }
