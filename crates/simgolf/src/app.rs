@@ -3581,7 +3581,8 @@ impl App {
         self.theme_pack = s.theme_pack.clone();
         self.terrain = s.terrain;
         self.land = s.land;
-        if let Some(l) = &self.land {
+        if let Some(l) = &mut self.land {
+            l.mark_upgrade_rings();
             l.green_looks_to(&mut self.terrain);
         }
         self.course_name = s.course_name;
