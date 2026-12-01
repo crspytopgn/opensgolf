@@ -302,36 +302,13 @@ jobs:
           if ($LASTEXITCODE -ne 0) { Write-Output "::warning::wingetcreate could not update crspytopgn.OpenSGolf (is the package in winget yet?)"; exit 0 }
 
   itch:
-    # After the release: the downloads go to the game's itch.io page with butler, one channel per system, so the itch app
-    # installs and updates them. Needs the BUTLER_API_KEY secret (itch.io API key) and the ITCH_GAME repository variable
-    # (user/game, e.g. crspytopgn/opensgolf); without them it says so and does nothing (docs/RELEASING.md, "itch.io").
-    # The files keep their release names; a failed upload never fails the release, which is already published.
+    # After the release: the downloads go to the game's itch.io page (itch.yml, which can also be run by hand for an
+    # older release). Without the BUTLER_API_KEY secret and ITCH_GAME variable it does nothing; never fails the release.
     needs: publish
-    runs-on: ubuntu-latest
-    continue-on-error: true
-    env:
-      BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
-      ITCH_GAME: ${{ vars.ITCH_GAME }}
-    steps:
-      - name: Push to itch.io
-        run: |
-          if [ -z "$BUTLER_API_KEY" ] || [ -z "$ITCH_GAME" ]; then echo "::warning::BUTLER_API_KEY or ITCH_GAME is not set: no itch.io upload (docs/RELEASING.md)"; exit 0; fi
-          curl -fsSL -o butler.zip https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default
-          unzip -q butler.zip -d butler && chmod +x butler/butler
-          url="https://github.com/crspytopgn/opensgolf/releases/download/$VERSION"
-          v="${VERSION#v}"
-          # file, then its itch.io channel (the channel's name tells itch which system it is for)
-          while read -r file channel; do
-            curl -fsSL -o "$file" "$url/$file"
-            butler/butler push "$file" "$ITCH_GAME:$channel" --userversion "$v"
-          done <<'LIST'
-          opensgolf-windows.zip windows
-          opensgolf-windows-arm64.zip windows-arm64
-          opensgolf-macos.zip mac
-          opensgolf-linux-x86_64.tar.gz linux
-          opensgolf-linux-arm64.tar.gz linux-arm64
-          opensgolf-android.apk android
-          LIST
+    uses: ./.github/workflows/itch.yml
+    with:
+      version: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || inputs.version }}
+    secrets: inherit
 
   aur:
     # After the release: the AUR package opensgolf-bin (packaging/aur) moves to the new version: pkgver and the two

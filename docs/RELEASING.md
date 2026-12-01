@@ -84,9 +84,10 @@ leaves a warning and posts nothing; a failed post never fails a release.
 Two more jobs in `release.yml` run after a release is published. Each needs its secret; without it the job leaves a
 warning and does nothing, and a failed upload never fails the release.
 
-- **itch.io** (`itch` job): needs the secret **BUTLER_API_KEY** (an API key from itch.io's *Settings > API keys*) and the
+- **itch.io** (`itch` job, which runs `.github/workflows/itch.yml`; *Actions > itch.io > Run workflow* pushes an older or
+  the latest release by hand): needs the secret **BUTLER_API_KEY** (an API key from itch.io's *Settings > API keys*) and the
   repository *variable* **ITCH_GAME** (Settings > Secrets and variables > Actions > Variables), the page as
-  `user/game`, for example `crspytopgn/opensgolf`. It downloads the release's files and pushes each with butler to its own
+  `user/game`, here `uktopgun/opensgolf`. It downloads the release's files and pushes each with butler to its own
   channel (`windows`, `windows-arm64`, `mac`, `linux`, `linux-arm64`, `android`), with the version, so the itch app can
   install and update the game. The files keep their release names.
 - **AUR** (`aur` job): the package `opensgolf-bin` (`packaging/aur/PKGBUILD` and `.SRCINFO`) installs the release's
