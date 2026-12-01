@@ -3961,7 +3961,7 @@ STR_EXTRAS_DESC_DARK_MENUS              :Shows the launcher in dark colours. The
 STR_EXTRAS_CAMERA_MORE                  : More zoom and tilt
 STR_EXTRAS_DESC_CAMERA_MORE             :Zoom further in and out than the original, and tilt the camera with End and PageDown (or Ctrl and the wheel). Shift+Z puts the original view back.
 STR_EXTRAS_SHORE_CORNERS                : Shore corners
-STR_EXTRAS_DESC_SHORE_CORNERS           :Water that touches land only at a corner shows a rounded bit of shore there, so the shore runs on round the outside corners of islands and of tiles in water, where the original stops it short. Original art only.
+STR_EXTRAS_DESC_SHORE_CORNERS           :The shore runs on round the corners of islands and tiles in water, and into their notches, where the original stops it short. Original art only.
 STR_TOAST_HEIGHT_PICKED                 :Corner picked: Raise and Lower step it.
 STR_GPROFILE_LINES                      :Lines
 STR_GPROFILE_LINES_HEAD                 :What {GOLFER} says: click a line to write the golfer's own

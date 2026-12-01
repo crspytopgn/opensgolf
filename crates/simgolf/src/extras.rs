@@ -91,9 +91,9 @@
 //!   PageDown, or Ctrl with the wheel). The camera starts at the original's view, and Shift+Z puts the zoom and the angle
 //!   back. A look: the rules keyed to the zoom read the nearest of the original's three levels. On the Play page.
 //!
-//! * shore corners (terrain.rs `shore_fixes`): a water tile that meets land only at a corner draws a rounded bit of the
-//!   water's shore there, made from its own pictures, so the shore runs on round an island's outside corners where the
-//!   original stops it short (#250). A look. On the Interface page.
+//! * shore corners (terrain.rs `shore_mask`): where a shore ends, turns a corner or closes into a notch, the water draws
+//!   its shore from the distance to the land, made from its own pictures, so the shore runs on round an island's outside
+//!   corners and into its notches where the original leaves open water (#250). A look. On the Looks page.
 //!
 //! With every extra off the game draws and plays exactly as before they existed (each hook asks its switch first).
 use serde::{Deserialize, Serialize};
@@ -215,8 +215,8 @@ pub struct Settings {
     /// view; the reset key puts it back.
     #[serde(default)]
     pub camera_more: bool,
-    /// Water meeting land only at a corner draws a rounded bit of shore there (sg_core::terrain `shore_fixes`, #250). Off
-    /// by default: the original's shore stops short of an island's outside corners.
+    /// The shore runs on round corners and into notches (sg_core::terrain `shore_mask`, #250). Off by default: the
+    /// original's shore stops short there.
     #[serde(default)]
     pub shore_corners: bool,
 }

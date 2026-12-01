@@ -1615,15 +1615,17 @@ impl App {
         id
     }
 
-    /// The Shore corners extra's picture for a water type and set (`sg_core::terrain::shore_corner_picture`), made from the
-    /// set's open water (variation 1) and its shore frame (variation 2) and kept beside them. Without both pictures the
-    /// open water is drawn.
-    fn shore_corner_texture(&mut self, g: &mut Gfx, tex_type: i32, set: i32) -> Option<TextureId> {
-        let water = self.catalog.pick(tex_type, set, 0).cloned()?;
-        let Some(frame) = self.catalog.pick(tex_type, set, 1).cloned().filter(|f| *f != water) else {
+    /// The Shore corners extra's picture of a water tile (`sg_core::terrain::shore_picture`) for a set and `shore_mask`,
+    /// made from the set's open water (variation 1) and shore frames (variation 2, the water's own and the Desert's grass
+    /// shore) and kept with the other pictures. Without the frame the open water is drawn.
+    fn shore_texture(&mut self, g: &mut Gfx, set: i32, mask: u16) -> Option<TextureId> {
+        use sg_core::terrain::{TT_WATER_SHALLOW, TT_WATER_SHALLOW_DESERT};
+        let water = self.catalog.pick(TT_WATER_SHALLOW as i32, set, 0).cloned()?;
+        let Some(frame) = self.catalog.pick(TT_WATER_SHALLOW as i32, set, 1).cloned().filter(|f| *f != water) else {
             return self.texture_for(g, &water);
         };
-        let key = frame.with_extension("shore-corner");
+        let grass = self.catalog.pick(TT_WATER_SHALLOW_DESERT as i32, set, 1).cloned().unwrap_or_else(|| frame.clone());
+        let key = frame.with_extension(format!("shore-{mask}"));
         if let Some(t) = self.textures.get(&key) {
             return *t;
         }
@@ -1635,8 +1637,8 @@ impl App {
                 sg_core::assets::decode_bmp(&d).ok()
             }
         };
-        let id = match (read(&water), read(&frame)) {
-            (Some(w), Some(f)) => Some(g.texture(&sg_core::terrain::shore_corner_picture(&w, &f), true)),
+        let id = match (read(&water), read(&frame), read(&grass)) {
+            (Some(w), Some(f), Some(gr)) => Some(g.texture(&sg_core::terrain::shore_picture(&w, &f, &gr, mask), true)),
             _ => self.texture_for(g, &water),
         };
         self.textures.insert(key, id);
@@ -1691,8 +1693,8 @@ impl App {
                 }
                 build_tile_triangles(&self.terrain, x, y, &mut tris);
                 for t in &tris {
-                    let tex = if t.corner {
-                        self.shore_corner_texture(g, t.tex_type, t.set)
+                    let tex = if t.shore != 0 {
+                        self.shore_texture(g, t.set, t.shore)
                     } else {
                         let path = self.catalog.pick(t.tex_type, t.set, t.variation).cloned();
                         path.and_then(|p| self.texture_for(g, &p))
