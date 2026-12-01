@@ -300,3 +300,50 @@ jobs:
           # a pull request to microsoft/winget-pkgs from the token's account, its installers and hashes from the release
           .\wingetcreate.exe update crspytopgn.OpenSGolf --version $v --urls "$url/opensgolf-windows.zip|x64" "$url/opensgolf-windows-arm64.zip|arm64" --submit --token $env:TOKEN
           if ($LASTEXITCODE -ne 0) { Write-Output "::warning::wingetcreate could not update crspytopgn.OpenSGolf (is the package in winget yet?)"; exit 0 }
+
+  itch:
+    # After the release: the downloads go to the game's itch.io page (itch.yml, which can also be run by hand for an
+    # older release). Without the BUTLER_API_KEY secret and ITCH_GAME variable it does nothing; never fails the release.
+    needs: publish
+    uses: ./.github/workflows/itch.yml
+    with:
+      version: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || inputs.version }}
+    secrets: inherit
+
+  aur:
+    # After the release: the AUR package opensgolf-bin (packaging/aur) moves to the new version: pkgver and the two
+    # sha256sums (from the release's SHA256SUMS) in PKGBUILD and .SRCINFO, pushed to aur.archlinux.org. Needs the
+    # AUR_SSH_KEY secret (the private half of an SSH key added to the AUR account that owns the package); without it it
+    # says so and does nothing (docs/RELEASING.md, "AUR"). A failed push never fails the release.
+    needs: publish
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - name: Update the AUR package
+        env:
+          AUR_SSH_KEY: ${{ secrets.AUR_SSH_KEY }}
+        run: |
+          if [ -z "$AUR_SSH_KEY" ]; then echo "::warning::AUR_SSH_KEY is not set: update the AUR package by hand (docs/RELEASING.md)"; exit 0; fi
+          v="${VERSION#v}"
+          sums=$(curl -fsSL "https://github.com/crspytopgn/opensgolf/releases/download/$VERSION/SHA256SUMS")
+          x86=$(echo "$sums" | awk '$2 == "opensgolf-linux-x86_64.tar.gz" { print $1 }')
+          arm=$(echo "$sums" | awk '$2 == "opensgolf-linux-arm64.tar.gz" { print $1 }')
+          test ${#x86} = 64 && test ${#arm} = 64
+          mkdir -p ~/.ssh && umask 077
+          printf '%s\n' "$AUR_SSH_KEY" > ~/.ssh/aur
+          ssh-keyscan -t ed25519 aur.archlinux.org >> ~/.ssh/known_hosts 2>/dev/null
+          export GIT_SSH_COMMAND="ssh -i ~/.ssh/aur -o IdentitiesOnly=yes"
+          git clone -q ssh://aur@aur.archlinux.org/opensgolf-bin.git aur
+          cp packaging/aur/PKGBUILD packaging/aur/.SRCINFO aur/
+          cd aur
+          old=$(sed -n 's/^pkgver=//p' PKGBUILD)
+          # a new version starts again at pkgrel 1; the sums replace the ones in the template
+          sed -i -E "s/^pkgver=.*/pkgver=$v/; s/^pkgrel=.*/pkgrel=1/; s/^sha256sums_x86_64=.*/sha256sums_x86_64=('$x86')/; s/^sha256sums_aarch64=.*/sha256sums_aarch64=('$arm')/" PKGBUILD
+          sed -i -E "s/$old/$v/g; s/^(\tpkgrel = ).*/\11/; s/^(\tsha256sums_x86_64 = ).*/\1$x86/; s/^(\tsha256sums_aarch64 = ).*/\1$arm/" .SRCINFO
+          # git add: on the very first push the AUR repository is empty and the files are new
+          git add PKGBUILD .SRCINFO
+          git diff --cached --stat
+          if git diff --cached --quiet; then echo "the AUR package is already at $v"; exit 0; fi
+          git -c user.name="crspytopgn" -c user.email="18727737+crspytopgn@users.noreply.github.com" commit -qm "opensgolf-bin $v"
+          git push -q origin HEAD:master
