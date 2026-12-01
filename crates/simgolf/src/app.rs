@@ -1615,6 +1615,36 @@ impl App {
         id
     }
 
+    /// The Shore corners extra's picture of a water tile (`sg_core::terrain::shore_picture`) for a set and `shore_mask`,
+    /// made from the set's open water (variation 1) and shore frames (variation 2, the water's own and the Desert's grass
+    /// shore) and kept with the other pictures. Without the frame the open water is drawn.
+    fn shore_texture(&mut self, g: &mut Gfx, set: i32, mask: u16) -> Option<TextureId> {
+        use sg_core::terrain::{TT_WATER_SHALLOW, TT_WATER_SHALLOW_DESERT};
+        let water = self.catalog.pick(TT_WATER_SHALLOW as i32, set, 0).cloned()?;
+        let Some(frame) = self.catalog.pick(TT_WATER_SHALLOW as i32, set, 1).cloned().filter(|f| *f != water) else {
+            return self.texture_for(g, &water);
+        };
+        let grass = self.catalog.pick(TT_WATER_SHALLOW_DESERT as i32, set, 1).cloned().unwrap_or_else(|| frame.clone());
+        let key = frame.with_extension(format!("shore-{mask}"));
+        if let Some(t) = self.textures.get(&key) {
+            return *t;
+        }
+        let read = |p: &Path| {
+            let d = sg_core::fsutil::read_file(p)?;
+            if sg_core::fsutil::ext_lower(p) == ".tga" {
+                sg_core::assets::decode_tga(&d).ok()
+            } else {
+                sg_core::assets::decode_bmp(&d).ok()
+            }
+        };
+        let id = match (read(&water), read(&frame), read(&grass)) {
+            (Some(w), Some(f), Some(gr)) => Some(g.texture(&sg_core::terrain::shore_picture(&w, &f, &gr, mask), true)),
+            _ => self.texture_for(g, &water),
+        };
+        self.textures.insert(key, id);
+        id
+    }
+
     pub(crate) fn theme_texture(&mut self, g: &mut Gfx, file: &str) -> Option<TextureId> {
         let p = self.game_path(&format!("Data/Textures/{}/{}", THEMES[self.theme], file));
         self.texture_for(g, &p)
@@ -1642,6 +1672,8 @@ impl App {
         self.terrain.sand_phase = ((self.rot / 90.0).round() as i32).rem_euclid(4);
         // the free base set draws all its water in one look with a shore against land (sg_core::terrain::Terrain::water_one)
         self.terrain.water_one = self.content.loaded.first().is_some_and(|b| b == sg_core::packs::FREE);
+        // the Shore corners extra (#250): rounded shore where water meets land only at a corner
+        self.terrain.shore_corners = crate::extras::shore_corners();
         // Classic shades the ground with Terrain.dll's normals, smooth across tile edges (issue #112); Enhanced graphics
         // keeps the per-tile normals its look was made with (sg_core::terrain::vertex_normals)
         self.terrain.own_tile_normals = crate::enhanced::settings().enabled || crate::fx::active();
@@ -1661,8 +1693,12 @@ impl App {
                 }
                 build_tile_triangles(&self.terrain, x, y, &mut tris);
                 for t in &tris {
-                    let path = self.catalog.pick(t.tex_type, t.set, t.variation).cloned();
-                    let tex = path.and_then(|p| self.texture_for(g, &p));
+                    let tex = if t.shore != 0 {
+                        self.shore_texture(g, t.set, t.shore)
+                    } else {
+                        let path = self.catalog.pick(t.tex_type, t.set, t.variation).cloned();
+                        path.and_then(|p| self.texture_for(g, &p))
+                    };
                     let next = order.len();
                     let key = *order.entry(tex).or_insert(next);
                     let m = if fx_water && crate::fx::is_water_tex(t.tex_type) { &mut water } else { &mut map };
@@ -3581,7 +3617,8 @@ impl App {
         self.theme_pack = s.theme_pack.clone();
         self.terrain = s.terrain;
         self.land = s.land;
-        if let Some(l) = &self.land {
+        if let Some(l) = &mut self.land {
+            l.mark_upgrade_rings();
             l.green_looks_to(&mut self.terrain);
         }
         self.course_name = s.course_name;

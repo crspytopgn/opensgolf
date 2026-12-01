@@ -8,6 +8,14 @@ Almost everything OpenSGolf adds to the original game is **off until you switch 
 unless you choose otherwise. Most of it is in Preferences: *Game options* holds the extras and presets, *Graphics* holds
 Enhanced graphics and HD.
 
+## 0.9.13 (1 December 2026)
+
+- **Upgraded putting greens** no longer show a mottled "tricky green" ring along their edge after a game is loaded
+  (#249). Games already saved are put right when loaded.
+- **Shore corners (optional):** a new extra on the Looks page, on in *Original + helpers* and *OpenSGolf*. With the
+  original art, the shore round water now runs on round the corners of islands and of tiles placed in water, and into
+  their notches, where the original leaves open water (#250).
+
 ## 0.9.12 (28 November 2026)
 
 - **More zoom and tilt (optional):** a new extra on the Play page, on in *Original + helpers*. Zoom closer and further

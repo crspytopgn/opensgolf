@@ -195,8 +195,9 @@ const PAGE_LINES: [&[ExtrasLine]; 8] = {
         // unlock all, no new dandelions, freeze moods, the calendar (slower seasons, pause)
         &[G(9), G(x::NO_WEEDS), G(8), Calendar],
         // the interface at the edges, path styles and lamps, random trees, Tab turns buildings (only the picture turns),
-        // home names on hover, playing upright, the first-person view (computers only), staff names, the dark launcher
-        &[U(26), G(x::PATHS), U(21), G(0), U(28), U(34), U(FIRST_PERSON), U(36), U(45)],
+        // home names on hover, playing upright, the first-person view (computers only), staff names, the dark launcher,
+        // rounded shore corners
+        &[U(26), G(x::PATHS), U(21), G(0), U(28), U(34), U(FIRST_PERSON), U(36), U(45), U(47)],
         // People, extra reports, messages, loan interest on its own line, home-site details, path help, unlock info,
         // design names, editing what golfers say
         &[Group(0), Group(1), Group(2), U(39), U(19), U(4), U(32), U(37), U(43)],
@@ -351,6 +352,7 @@ const UI_DESC: [&str; crate::extras::UI_KEYS.len()] = [
     "STR_EXTRAS_DESC_FINE_HEIGHT",
     "STR_EXTRAS_DESC_DARK_MENUS",
     "STR_EXTRAS_DESC_CAMERA_MORE",
+    "STR_EXTRAS_DESC_SHORE_CORNERS",
 ];
 
 /// A line's description (what ticking it changes; for the preset line, what the preset in use is).

@@ -1,0 +1,1 @@
+Upgraded putting greens no longer show a mottled ring round their edge. New optional extra: Shore corners, so the shore runs on round the corners of islands and into notches (on in the helper presets).

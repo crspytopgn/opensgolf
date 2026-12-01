@@ -788,16 +788,11 @@ impl Land {
                 self.objects.len() - 1
             }
         };
-        let size = crate::data::buildings()[kind as usize].1;
-        for r in 0..size {
-            for c in 0..size {
-                let i = (a + r) * mn() + b + c;
-                if (0..nn() as i32).contains(&i) {
-                    self.var[i as usize] = n as u8;
-                    self.flags[i as usize] = self.flags[i as usize] & 0xfeff | flag::FOOTPRINT;
-                }
-            }
-        }
+        // The exe marks the lot at the kind's edge plus its level (0x40e360: record edge + level table 0x5a8c38), so an
+        // upgrade's outer ring is marked too; the Snack Bar's level stays 0. Marking only the base edge left that ring with
+        // no object (0xff), which drew an upgraded putting green's outer ring as tricky green (#249).
+        let size = crate::data::buildings()[kind as usize].1 + if kind_has_levels(kind) { extra.clamp(0, 1) } else { 0 };
+        self.mark_footprint(n, a, b, size);
         n
     }
 
@@ -1807,6 +1802,40 @@ impl Land {
         self.lots_to(t);
     }
 
+    /// Marks an object's lot: each tile keeps the object's index and the footprint flag.
+    fn mark_footprint(&mut self, n: usize, a: i32, b: i32, size: i32) {
+        for r in 0..size {
+            for c in 0..size {
+                let i = (a + r) * mn() + b + c;
+                if (0..nn() as i32).contains(&i) {
+                    self.var[i as usize] = n as u8;
+                    self.flags[i as usize] = self.flags[i as usize] & 0xfeff | flag::FOOTPRINT;
+                }
+            }
+        }
+    }
+
+    /// Games saved before #249 have their upgraded buildings' outer ring unmarked (no object, 0xff): marks the ring tiles
+    /// that still have no object.
+    pub fn mark_upgrade_rings(&mut self) {
+        for n in 0..self.objects.len() {
+            let o = self.objects[n];
+            if !kind_has_levels(o.kind) || o.sub < 1 {
+                continue;
+            }
+            let s = self.footprint_size(&o);
+            for r in 0..s {
+                for c in 0..s {
+                    let i = (o.a + r) * mn() + o.b + c;
+                    if (0..nn() as i32).contains(&i) && self.var[i as usize] == 0xff {
+                        self.var[i as usize] = n as u8;
+                        self.flags[i as usize] = self.flags[i as usize] & 0xfeff | flag::FOOTPRINT;
+                    }
+                }
+            }
+        }
+    }
+
     /// Edge of an object's footprint in tiles as the exe counts it for lookup and removal: an upgraded building (kinds 6 and
     /// up) is one larger, except the Snack Bar, which is placed larger but looked up at its base size (its outer ring is then
     /// neither found by clicks nor cleared on removal, as in the exe).
@@ -1957,6 +1986,7 @@ impl Land {
             clubhouse_size: 0,
             sand_phase: 0,
             water_one: false,
+            shore_corners: false,
             tile_corner: Vec::new(),
             own_tile_normals: false,
             lot: Vec::new(),
@@ -2467,11 +2497,37 @@ mod tile_item_tests {
             clubhouse_size: 0,
             sand_phase: 0,
             water_one: false,
+            shore_corners: false,
             tile_corner: Vec::new(),
             own_tile_normals: false,
             lot: Vec::new(),
         };
         Land::from_terrain(&t, 0)
+    }
+
+    /// #249: an upgraded putting green's outer ring belongs to it (not 0xff, which drew the ring as tricky green), and old
+    /// saves get the ring marked when loaded.
+    #[test]
+    fn upgraded_putting_green_marks_its_ring() {
+        let mut l = rough_land();
+        let mut rng = ExeRng::from_clock(1);
+        let n = l.place_sized(&mut rng, 10, 10, K_PUTTING_GREEN, 0, 0, 1);
+        l.objects[n].sub = 1;
+        for (a, b) in [(13, 10), (10, 13), (13, 13), (12, 12)] {
+            assert_eq!(l.var[idx(a, b)], n as u8, "tile ({a}, {b})");
+            assert_ne!(l.flags[idx(a, b)] & flag::FOOTPRINT, 0);
+        }
+        let mut t = l.to_terrain();
+        l.green_looks_to(&mut t);
+        assert_eq!(t.variation[t.tile_index(13, 13)] & 0x80, 0, "not tricky");
+        // a game saved with the ring unmarked
+        for k in 0..4 {
+            l.var[idx(13, 10 + k)] = 0xff;
+            l.var[idx(10 + k, 13)] = 0xff;
+        }
+        l.mark_upgrade_rings();
+        assert_eq!(l.var[idx(13, 13)], n as u8);
+        assert_eq!(l.var[idx(10, 13)], n as u8);
     }
 
     /// #128: a green painted beside a putting green blends into it as in the exe; with "Fix original bugs" the putting

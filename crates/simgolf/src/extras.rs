@@ -91,6 +91,10 @@
 //!   PageDown, or Ctrl with the wheel). The camera starts at the original's view, and Shift+Z puts the zoom and the angle
 //!   back. A look: the rules keyed to the zoom read the nearest of the original's three levels. On the Play page.
 //!
+//! * shore corners (terrain.rs `shore_mask`): where a shore ends, turns a corner or closes into a notch, the water draws
+//!   its shore from the distance to the land, made from its own pictures, so the shore runs on round an island's outside
+//!   corners and into its notches where the original leaves open water (#250). A look. On the Looks page.
+//!
 //! With every extra off the game draws and plays exactly as before they existed (each hook asks its switch first).
 use serde::{Deserialize, Serialize};
 use std::cell::Cell;
@@ -211,6 +215,10 @@ pub struct Settings {
     /// view; the reset key puts it back.
     #[serde(default)]
     pub camera_more: bool,
+    /// The shore runs on round corners and into notches (sg_core::terrain `shore_mask`, #250). Off by default (the
+    /// original's shore stops short there); on with the "Original + helpers" and "OpenSGolf" presets.
+    #[serde(default)]
+    pub shore_corners: bool,
 }
 
 impl Settings {
@@ -267,6 +275,7 @@ impl Settings {
         fine_height: false,
         dark_menus: false,
         camera_more: true,
+        shore_corners: true,
     };
     pub const ALL_OFF: Settings = Settings {
         people: false,
@@ -316,6 +325,7 @@ impl Settings {
         fine_height: false,
         dark_menus: false,
         camera_more: false,
+        shore_corners: false,
     };
 
     /// The ticks as the Extras box's checkbox bits (in `UI_KEYS` order).
@@ -368,6 +378,7 @@ impl Settings {
             self.fine_height,
             self.dark_menus,
             self.camera_more,
+            self.shore_corners,
         ]
         .iter()
         .enumerate()
@@ -424,6 +435,7 @@ impl Settings {
             fine_height: on(44),
             dark_menus: on(45),
             camera_more: on(46),
+            shore_corners: on(47),
         }
     }
 
@@ -467,7 +479,7 @@ impl Default for Settings {
 
 /// The interface extras' lines on the Extras box's Interface page (extras_ui.rs), one tick per extra in `Settings::bits`
 /// order (text keys in lang/en.txt).
-pub const UI_KEYS: [&str; 47] = [
+pub const UI_KEYS: [&str; 48] = [
     "STR_EXTRAS_PEOPLE",
     "STR_EXTRAS_HISTORY",
     "STR_EXTRAS_NAME_TAGS",
@@ -515,6 +527,7 @@ pub const UI_KEYS: [&str; 47] = [
     "STR_EXTRAS_FINE_HEIGHT",
     "STR_EXTRAS_DARK_MENUS",
     "STR_EXTRAS_CAMERA_MORE",
+    "STR_EXTRAS_SHORE_CORNERS",
 ];
 
 /// The update check's value when settings.json has none (`Settings::update_check`).
@@ -700,6 +713,10 @@ pub fn dark_menus() -> bool {
 /// Whether the more zoom and tilt extra is ticked.
 pub fn camera_more() -> bool {
     settings().camera_more
+}
+/// Whether the shore corners extra is ticked.
+pub fn shore_corners() -> bool {
+    settings().shore_corners
 }
 pub fn random_trees() -> bool {
     settings().random_trees
@@ -1533,7 +1550,7 @@ mod tests {
         let f = Settings { save_files: true, ..Settings::ALL_OFF };
         assert_eq!(f.bits(), 1 << 22);
         assert_eq!(Settings::from_bits(f.bits()), f);
-        assert_eq!(UI_KEYS.len(), 47);
+        assert_eq!(UI_KEYS.len(), 48);
     }
 
     #[test]

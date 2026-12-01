@@ -308,6 +308,10 @@ pub struct Terrain {
     /// original's textures, which are drawn exactly as Terrain.dll draws them.
     #[serde(skip)]
     pub water_one: bool,
+    /// The Shore corners extra (#250): water tiles where a shore ends, turns or closes into a notch draw their shore from
+    /// the distance to the land (`shore_mask`, `shore_picture`), where the original's pieces leave open water.
+    #[serde(skip)]
+    pub shore_corners: bool,
     /// Each tile's own corner levels (north-west, north-east, south-west, south-east), as Terrain.dll keeps them: its vertex
     /// array is 3W x 3H, so tiles share no vertices, and golf.exe raises each tile's corners to the course's corner as the
     /// ground uses it (0x449540: `elevateCorner` (level - 3) times per corner from 0x40bfe0, water left at sea level), so a
@@ -720,6 +724,7 @@ impl Terrain {
             clubhouse_size: 0,
             sand_phase: 0,
             water_one: false,
+            shore_corners: false,
             ..Default::default()
         };
         let mut rng = Rng::new(if seed != 0 { seed } else { 1 });
@@ -879,6 +884,9 @@ pub struct TileTri {
     pub set: i32,
     /// 0..8 -> file suffix 0001..0009.
     pub variation: i32,
+    /// The Shore corners extra: when not 0, the tile's `shore_mask`, and the triangle is drawn with that tile's
+    /// `shore_picture` in place of `tex_type` and `variation`.
+    pub shore: u16,
     pub v: [Vertex; 3],
 }
 
@@ -978,6 +986,141 @@ fn desert_grass_edges(t: &Terrain, tx: i32, ty: i32) -> [bool; 4] {
     for (d, o) in out.iter_mut().enumerate() {
         let (nx, ny) = (tx + DX4[d], ty + DY4[d]);
         *o = t.inside(nx, ny) && matches!(t.ty[t.tile_index(nx, ny)], 0 | 1 | 2 | 3 | 7 | 8 | 9);
+    }
+    out
+}
+
+/// The Shore corners extra (#250): what a shallow water tile at sea level meets, for `shore_picture`, or 0 where the
+/// original's pieces stay. Two bits per neighbour, in the order north, east, south, west, north-west, north-east,
+/// south-west, south-east: 1 land, 2 land taking the Desert's grass shore (the types `desert_grass_edges` gives it), 0
+/// water. A corner counts only when both edges beside it are water. Zero unless the tile meets land and every other
+/// neighbour is the same shallow water (a tile beside deeper water keeps the original's depth blending), and with the
+/// free base set's one-look water, whose shore pieces are drawn to other shapes.
+///
+/// The original's blend table (`blend_variation`) has no piece for water meeting land only at a corner, none for a notch
+/// with land on three sides, and cuts the shore along an edge off on the diagonal where it ends, so an island's corners
+/// and notches show open water; `shore_picture` draws the whole tile's shore from the distance to the land instead.
+pub fn shore_mask(t: &Terrain, tx: i32, ty: i32) -> u16 {
+    let me = t.tile_index(tx, ty);
+    if !t.shore_corners || t.water_one || t.ty[me] != TT_WATER_SHALLOW || t.variation[me] != 0 {
+        return 0;
+    }
+    const AT: [(i32, i32); 8] = [(0, -1), (1, 0), (0, 1), (-1, 0), (-1, -1), (1, -1), (-1, 1), (1, 1)];
+    let mut rel = [0; 8];
+    for (k, &(dx, dy)) in AT.iter().enumerate() {
+        rel[k] = tile_relation(t, tx, ty, tx + dx, ty + dy);
+        if rel[k] == 2 {
+            return 0;
+        }
+    }
+    // a corner's two edges: north-west N and W, north-east N and E, south-west S and W, south-east S and E
+    const SIDES: [(usize, usize); 4] = [(0, 3), (0, 1), (2, 3), (2, 1)];
+    let mut mask = 0u16;
+    for (k, &(dx, dy)) in AT.iter().enumerate() {
+        let land = rel[k] == 1 && (k < 4 || (rel[SIDES[k - 4].0] == 0 && rel[SIDES[k - 4].1] == 0));
+        if land {
+            let grass = t.desert && matches!(t.ty[t.tile_index(tx + dx, ty + dy)], 0 | 1 | 2 | 3 | 7 | 8 | 9);
+            mask |= (1 + grass as u16) << (2 * k);
+        }
+    }
+    // a tile whose land is all one straight edge keeps the original's pieces, which draw that alone well; the tiles where
+    // a shore ends, turns or closes in take the picture
+    let edges = (0..4).filter(|&k| mask >> (2 * k) & 3 != 0).count();
+    let corners = (4..8).filter(|&k| mask >> (2 * k) & 3 != 0).count();
+    let ends = (0..4).any(|k| {
+        // a lone land edge whose shore stops at one of its ends: the next tile along it has water on that side
+        mask >> (2 * k) & 3 != 0 && {
+            let (dx, dy) = AT[k];
+            let (ax, ay) = (dy.abs(), dx.abs());
+            [1, -1].iter().any(|&s| {
+                let (nx, ny) = (tx + ax * s, ty + ay * s);
+                t.inside(nx, ny) && tile_relation(t, tx, ty, nx + dx, ny + dy) != 1 && tile_relation(t, tx, ty, nx, ny) == 0
+            })
+        }
+    });
+    if mask == 0 || (edges == 1 && corners == 0 && !ends) {
+        return 0;
+    }
+    mask
+}
+
+/// The Shore corners extra's picture of a water tile by its `shore_mask`, made from the water type's own pictures: open
+/// water (`water`, variation 1) and the shore frame (variation 2, shore along all four edges), `frame` for the water's own
+/// shore and `grass_frame` for the Desert's grass shore. Each point takes the shore of the nearest land: along a land edge
+/// the frame's band at the same depth from that edge, round a land corner a quarter circle of the same band turning from
+/// one edge's to the other's, so the shore runs on round corners and into notches. The band is taken from the middle of the
+/// frame's edges, mirrored at the middle of the tile so neighbouring tiles meet; past half a tile from all land it is open
+/// water.
+pub fn shore_picture(
+    water: &crate::assets::Rgba,
+    frame: &crate::assets::Rgba,
+    grass_frame: &crate::assets::Rgba,
+    mask: u16,
+) -> crate::assets::Rgba {
+    let (w, h) = (frame.w as usize, frame.h as usize);
+    let at = |img: &crate::assets::Rgba, u: f32, v: f32| -> [f32; 4] {
+        let x = ((u * img.w as f32) as usize).min(img.w as usize - 1);
+        let y = ((v * img.h as f32) as usize).min(img.h as usize - 1);
+        let i = (y * img.w as usize + x) * 4;
+        [img.px[i] as f32, img.px[i + 1] as f32, img.px[i + 2] as f32, img.px[i + 3] as f32]
+    };
+    // the band along edge `dir` (0 north, 1 east, 2 south, 3 west) at `depth` (0..0.5 of a tile), `s` along the edge
+    let strip = |img: &crate::assets::Rgba, dir: usize, depth: f32, s: f32| match dir {
+        0 => at(img, s, depth),
+        2 => at(img, s, 1.0 - depth),
+        3 => at(img, depth, s),
+        _ => at(img, 1.0 - depth, s),
+    };
+    let fold = |p: f32| 0.5 + (p - 0.5).abs() * 0.5;
+    let kind = |k: usize| (mask >> (2 * k) & 3) as u8;
+    let mut out = crate::assets::Rgba::new(w as u32, h as u32);
+    for y in 0..h {
+        for x in 0..w {
+            let (u, v) = ((x as f32 + 0.5) / w as f32, (y as f32 + 0.5) / h as f32);
+            // (distance, colour) of the nearest land
+            let mut best: Option<(f32, [f32; 4])> = None;
+            let mut offer = |d: f32, c: &dyn Fn() -> [f32; 4]| {
+                if d < 0.5 && best.is_none_or(|(b, _)| d < b) {
+                    best = Some((d, c()));
+                }
+            };
+            for dir in 0..4 {
+                let g = kind(dir);
+                if g == 0 {
+                    continue;
+                }
+                let img = if g == 2 { grass_frame } else { frame };
+                let (d, along) = match dir {
+                    0 => (v, u),
+                    2 => (1.0 - v, u),
+                    3 => (u, v),
+                    _ => (1.0 - u, v),
+                };
+                offer(d, &|| strip(img, dir, d, fold(along)));
+            }
+            // corners: north-west, north-east, south-west, south-east, each with its vertical and horizontal edge
+            for (c, (cu, cv, ev, eh)) in [(0.0, 0.0, 0, 3), (1.0, 0.0, 0, 1), (0.0, 1.0, 2, 3), (1.0, 1.0, 2, 1)].into_iter().enumerate() {
+                let g = kind(4 + c);
+                if g == 0 {
+                    continue;
+                }
+                let img = if g == 2 { grass_frame } else { frame };
+                let (dx, dy) = ((u - cu).abs(), (v - cv).abs());
+                let d = dx.hypot(dy);
+                offer(d, &|| {
+                    // along the vertical edge's neighbour the band runs along the horizontal edge's line, and the other way
+                    let k = dy.atan2(dx) / std::f32::consts::FRAC_PI_2;
+                    let a = strip(img, eh, d, 0.75);
+                    let b = strip(img, ev, d, 0.75);
+                    std::array::from_fn(|i| a[i] * (1.0 - k) + b[i] * k)
+                });
+            }
+            let c = best.map(|(_, c)| c).unwrap_or_else(|| at(water, u, v));
+            let i = (y * w + x) * 4;
+            for (o, v) in out.px[i..i + 4].iter_mut().zip(c) {
+                *o = v.round().clamp(0.0, 255.0) as u8;
+            }
+        }
     }
     out
 }
@@ -1153,6 +1296,7 @@ pub fn build_tile_triangles(t: &Terrain, tx: i32, ty: i32, out: &mut Vec<TileTri
     };
     let use_set = if ttype == TT_TEE as i32 { vbyte } else { set };
     let grass_edge = desert_grass_edges(t, tx, ty);
+    let shore = shore_mask(t, tx, ty);
     type Tri = ([Vertex; 3], [(usize, usize); 3], usize);
     let mut tris_all: Vec<Tri> = Vec::with_capacity(8);
     for (r, ix) in TILE_TRIS.iter().enumerate() {
@@ -1167,7 +1311,10 @@ pub fn build_tile_triangles(t: &Terrain, tx: i32, ty: i32, out: &mut Vec<TileTri
     for (tri, ix, r) in tris_all {
         let tex_type =
             if grass_edge[EDGE_OF_REC[r]] { texture_type_for(ttype, vbyte, TT_WATER_SHALLOW_DESERT as i32, 0) } else { tex_type };
-        let mut tt = TileTri { tex_type, set: use_set, variation: var[r], v: tri };
+        let mut tt = TileTri { tex_type, set: use_set, variation: var[r], shore, v: tri };
+        if shore != 0 {
+            tt.tex_type = TT_WATER_SHALLOW as i32;
+        }
         for (v, &(j, k)) in tt.v.iter_mut().zip(&ix) {
             (v.nx, v.ny, v.nz) = (normals[j][k][0], normals[j][k][1], normals[j][k][2]);
         }
@@ -1242,6 +1389,66 @@ mod tests {
                 assert_eq!(c[q], want, "mask {m} quadrant {q}");
             }
         }
+    }
+
+    /// #250: a lake with an island; the tiles round its corners and notches take the shore picture, a straight shore's
+    /// middle keeps the original's pieces, and nothing changes with the extra off or the free set's water.
+    #[test]
+    fn shore_corners_round_an_island() {
+        // a fairway island in a 7 x 5 lake: a row of three at y = 1 and a notch below its middle, (2, 2) and (4, 2) land
+        let lake = |on: bool| {
+            let mut t =
+                Terrain { w: 7, h: 5, ty: vec![TT_WATER_SHALLOW; 35], variation: vec![0; 35], set: vec![0; 35], ..Default::default() };
+            t.corner = vec![0; 48];
+            t.path_kind = vec![0; 35];
+            t.wall_mask = vec![0; 35];
+            t.desert = true;
+            for (x, y) in [(2, 1), (3, 1), (4, 1), (2, 2), (4, 2)] {
+                t.ty[y * 7 + x] = TT_FAIRWAY;
+            }
+            t.shore_corners = on;
+            t
+        };
+        let t = lake(true);
+        let k = |n: usize| 2u16 << (2 * n);
+        // the outside corner at (1, 0): only its south-east corner meets land
+        assert_eq!(shore_mask(&t, 1, 0), k(7));
+        // the notch (3, 2): land north, east and west, grass shore
+        assert_eq!(shore_mask(&t, 3, 2), k(0) | k(1) | k(3));
+        // the middle of the island's north shore (3, 0) keeps the original's pieces; its ends (2, 0) and (4, 0) do not
+        assert_eq!(shore_mask(&t, 3, 0), 0);
+        assert_eq!(shore_mask(&t, 2, 0), k(2));
+        let mut out = Vec::new();
+        build_tile_triangles(&t, 3, 2, &mut out);
+        assert!(out.iter().all(|tri| tri.shore == k(0) | k(1) | k(3)));
+        // off, and with the free set's water, nothing changes
+        assert_eq!(shore_mask(&lake(false), 3, 2), 0);
+        let mut free = lake(true);
+        free.water_one = true;
+        assert_eq!(shore_mask(&free, 1, 0), 0);
+    }
+
+    /// The picture takes the frame's band along a land edge, rounds a land corner, and is open water past half a tile.
+    #[test]
+    fn shore_picture_follows_the_land() {
+        let solid = |c: u8| crate::assets::Rgba { w: 8, h: 8, px: vec![c; 8 * 8 * 4] };
+        let mut frame = solid(100);
+        // the frame's shore: bright in the outer ring
+        for y in 0..8 {
+            for x in 0..8 {
+                if x == 0 || y == 0 || x == 7 || y == 7 {
+                    let k = (y * 8 + x) * 4;
+                    frame.px[k..k + 4].fill(250);
+                }
+            }
+        }
+        let px = |p: &crate::assets::Rgba, x: usize, y: usize| p.px[(y * 8 + x) * 4];
+        // land north: shore along the top row, water at the bottom
+        let north = shore_picture(&solid(20), &frame, &frame, 1);
+        assert_eq!((px(&north, 3, 0), px(&north, 3, 7)), (250, 20));
+        // land at the south-east corner only: shore in that corner, water at the others
+        let corner = shore_picture(&solid(20), &frame, &frame, 1 << 14);
+        assert_eq!((px(&corner, 7, 7), px(&corner, 0, 0)), (250, 20));
     }
 
     #[test]
