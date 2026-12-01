@@ -8,6 +8,11 @@ Almost everything OpenSGolf adds to the original game is **off until you switch 
 unless you choose otherwise. Most of it is in Preferences: *Game options* holds the extras and presets, *Graphics* holds
 Enhanced graphics and HD.
 
+## 0.9.14 (1 December 2026)
+
+- **Shore corners** is now switched on for players who already had *Original + helpers* or *OpenSGolf* chosen, not
+  only for those picking the preset afresh.
+
 ## 0.9.13 (1 December 2026)
 
 - **Upgraded putting greens** no longer show a mottled "tricky green" ring along their edge after a game is loaded
