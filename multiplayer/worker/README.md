@@ -22,6 +22,12 @@ work in `multiplayer/`. Deployed at https://opensgolf-board.openmcm2-laps.worker
   hiding a result (`{challenge, player}`) or a nickname everywhere (`{nick}`; `show: true` undoes either). A hidden
   nickname shows as a generated one (`src/names.js`).
 
+* **The Monday Discord post** (`src/discord.js`): the Worker's cron (`wrangler.toml` `[triggers]`, Mondays at 11:00
+  and 12:00 UTC) sends this week's challenge and last week's top 3 to the community Discord; only the run that is midday
+  in London posts (GMT or BST), and never one that starts over an hour late. It needs the webhook as a secret:
+  `npx wrangler@4.152.0 secret put DISCORD_CHALLENGE_WEBHOOK` (or the dashboard's Settings > Variables and Secrets).
+  Posting by hand stays in GitHub Actions (Weekly challenge posts, `tools/weekly_challenge.py`), which says the same.
+
 For the play-time stats page's Multiplayer section, `src/activity.js` counts, per day, each player's club joins, league
 visits (made, joined, reported to) and results sent, in the `activity` table (day, mode, club id / league code / week,
 player id, count). The stats page reads it and shows only totals.

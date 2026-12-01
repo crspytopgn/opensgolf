@@ -15,6 +15,11 @@ database_id = "f9841ce7-7018-47cf-9c3a-0bc85ef1cdcc"
 binding = "SAVES"
 bucket_name = "opensgolf-saves"
 
+# The weekly challenge's Monday post in the community Discord (src/discord.js): crons are in UTC, so it runs at 11:00 and
+# 12:00 and only the run that is midday in London posts. Needs the DISCORD_CHALLENGE_WEBHOOK secret.
+[triggers]
+crons = ["0 11 * * 1", "0 12 * * 1"]
+
 [observability]
 enabled = true
 
