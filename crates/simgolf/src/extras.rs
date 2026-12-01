@@ -215,8 +215,8 @@ pub struct Settings {
     /// view; the reset key puts it back.
     #[serde(default)]
     pub camera_more: bool,
-    /// The shore runs on round corners and into notches (sg_core::terrain `shore_mask`, #250). Off by default: the
-    /// original's shore stops short there.
+    /// The shore runs on round corners and into notches (sg_core::terrain `shore_mask`, #250). Off by default (the
+    /// original's shore stops short there); on with the "Original + helpers" and "OpenSGolf" presets.
     #[serde(default)]
     pub shore_corners: bool,
 }
@@ -275,7 +275,7 @@ impl Settings {
         fine_height: false,
         dark_menus: false,
         camera_more: true,
-        shore_corners: false,
+        shore_corners: true,
     };
     pub const ALL_OFF: Settings = Settings {
         people: false,

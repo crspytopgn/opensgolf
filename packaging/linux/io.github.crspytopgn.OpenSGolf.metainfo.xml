@@ -107,6 +107,11 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="0.9.13" date="2026-12-01">
+      <description>
+        <p>Upgraded putting greens no longer show a tricky-green ring round their edge after loading; new optional extra Shore corners (in Original + helpers) runs the shore round the corners of islands and into notches.</p>
+      </description>
+    </release>
     <release version="0.9.12" date="2026-11-28">
       <description>
         <p>New optional extra More zoom and tilt for the overhead camera (in Original + helpers); tournament spectators now stand in a roped gallery round the greens (optional, off by default); free-set scorecard title no longer overlaps.</p>

@@ -815,7 +815,7 @@ On the **Looks** page:
   random design when you pick a flower bed, scenic tree or bridge (and the first bench); you then choose from the strip.
 - **Random trees.** Every tree the brushes plant takes a random look of its kind (see *Random trees* under *Camera
   bookmarks and the mouse*).
-- **Shore corners.** With the original game's art, the shore along water runs on round the outside corners of an island
+- **Shore corners** (on in the helper presets). With the original game's art, the shore along water runs on round the outside corners of an island
   or of a tile placed in water, and into its notches, as one rounded band. In the original the shore stops short there:
   its pieces have none for water that meets land only at a corner or on three sides, and the shore along an edge is cut
   off on the diagonal where it ends (#250). Those water tiles draw their shore from the distance to the land instead,
