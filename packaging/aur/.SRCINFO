@@ -1,0 +1,27 @@
+pkgbase = opensgolf-bin
+	pkgdesc = Open source engine that plays the 2002 golf course management game SimGolf, with free art included
+	pkgver = 0.9.13
+	pkgrel = 1
+	url = https://github.com/crspytopgn/opensgolf
+	arch = x86_64
+	arch = aarch64
+	license = GPL-2.0-or-later
+	depends = alsa-lib
+	depends = gcc-libs
+	depends = glibc
+	depends = hicolor-icon-theme
+	depends = libglvnd
+	depends = libx11
+	depends = libxi
+	depends = libxkbcommon
+	depends = systemd-libs
+	provides = opensgolf
+	conflicts = opensgolf
+	options = !strip
+	options = !debug
+	source_x86_64 = opensgolf-0.9.13-x86_64.tar.gz::https://github.com/crspytopgn/opensgolf/releases/download/v0.9.13/opensgolf-linux-x86_64.tar.gz
+	sha256sums_x86_64 = 213b013a15248849731cd5ed46f42acc301cf4e467098c97b405ca5764921565
+	source_aarch64 = opensgolf-0.9.13-aarch64.tar.gz::https://github.com/crspytopgn/opensgolf/releases/download/v0.9.13/opensgolf-linux-arm64.tar.gz
+	sha256sums_aarch64 = 687755cf4122e38ecd116f6e8b4fc01db54a8ad942db6426ca76036d41829af3
+
+pkgname = opensgolf-bin

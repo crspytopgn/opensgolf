@@ -1,0 +1,42 @@
+# Maintainer: crspytopgn <https://github.com/crspytopgn>
+#
+# The AUR package opensgolf-bin: the release's prebuilt Linux .tar.gz (x86_64 or aarch64), installed under
+# /opt/opensgolf with a launcher in /usr/bin. The release workflow (.github/workflows/release.yml, job "aur") sets pkgver
+# and the sums and pushes this file with .SRCINFO to aur.archlinux.org after each release (docs/RELEASING.md).
+# libglvnd, libx11, libxi and libxkbcommon are loaded at run time (miniquad), so namcap does not see them. No SimGolf
+# files are included: the game uses its own free art, or the player's own copy of the original game.
+pkgname=opensgolf-bin
+pkgver=0.9.13
+pkgrel=1
+pkgdesc='Open source engine that plays the 2002 golf course management game SimGolf, with free art included'
+arch=('x86_64' 'aarch64')
+url='https://github.com/crspytopgn/opensgolf'
+license=('GPL-2.0-or-later')
+depends=('alsa-lib' 'gcc-libs' 'glibc' 'hicolor-icon-theme' 'libglvnd' 'libx11' 'libxi' 'libxkbcommon' 'systemd-libs')
+provides=('opensgolf')
+conflicts=('opensgolf')
+options=('!strip' '!debug')
+source_x86_64=("opensgolf-$pkgver-x86_64.tar.gz::$url/releases/download/v$pkgver/opensgolf-linux-x86_64.tar.gz")
+source_aarch64=("opensgolf-$pkgver-aarch64.tar.gz::$url/releases/download/v$pkgver/opensgolf-linux-arm64.tar.gz")
+sha256sums_x86_64=('213b013a15248849731cd5ed46f42acc301cf4e467098c97b405ca5764921565')
+sha256sums_aarch64=('687755cf4122e38ecd116f6e8b4fc01db54a8ad942db6426ca76036d41829af3')
+
+package() {
+  local dir=opensgolf-linux-x86_64
+  [ "$CARCH" = aarch64 ] && dir=opensgolf-linux-arm64
+  cd "$srcdir/$dir"
+
+  # the game finds its packs and translations beside the program, and keeps saves in ~/.local/share/opensgolf
+  install -d "$pkgdir/opt/opensgolf"
+  install -m755 opensgolf sgtool "$pkgdir/opt/opensgolf/"
+  cp -r --no-preserve=ownership packs lang "$pkgdir/opt/opensgolf/"
+
+  install -d "$pkgdir/usr/bin"
+  printf '#!/bin/sh\nexec /opt/opensgolf/opensgolf "$@"\n' > "$pkgdir/usr/bin/opensgolf"
+  chmod 755 "$pkgdir/usr/bin/opensgolf"
+
+  install -Dm644 opensgolf.desktop "$pkgdir/usr/share/applications/opensgolf.desktop"
+  install -Dm644 opensgolf.png "$pkgdir/usr/share/icons/hicolor/256x256/apps/opensgolf.png"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  install -Dm644 -t "$pkgdir/usr/share/doc/$pkgname" README.md PLAYING.md MODDING.md
+}
