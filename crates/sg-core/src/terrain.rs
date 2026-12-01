@@ -1044,13 +1044,19 @@ pub fn shore_mask(t: &Terrain, tx: i32, ty: i32) -> u16 {
     mask
 }
 
+/// Where `shore_picture`'s band fades from the frame into open water, as depths in tiles: the frame's sand ends at about a
+/// fifth of a tile.
+const SHORE_FADE: (f32, f32) = (0.2, 0.45);
+
 /// The Shore corners extra's picture of a water tile by its `shore_mask`, made from the water type's own pictures: open
 /// water (`water`, variation 1) and the shore frame (variation 2, shore along all four edges), `frame` for the water's own
 /// shore and `grass_frame` for the Desert's grass shore. Each point takes the shore of the nearest land: along a land edge
 /// the frame's band at the same depth from that edge, round a land corner a quarter circle of the same band turning from
-/// one edge's to the other's, so the shore runs on round corners and into notches. The band is taken from the middle of the
-/// frame's edges, mirrored at the middle of the tile so neighbouring tiles meet; past half a tile from all land it is open
-/// water.
+/// one edge's to the other's, so the shore runs on round corners and into notches. The band is taken from the middle half of
+/// the frame's edges at its own scale, mirrored back and forth so neighbouring tiles meet and the picture keeps the frame's
+/// sharpness (stretching it blurred the shore, #254); round a corner it runs along the arc. Past the sand the band fades
+/// into open water by half a tile from all land: the frame's inside is murky shallow water, which filled a one-tile-wide
+/// channel (#254).
 pub fn shore_picture(
     water: &crate::assets::Rgba,
     frame: &crate::assets::Rgba,
@@ -1071,7 +1077,21 @@ pub fn shore_picture(
         3 => at(img, depth, s),
         _ => at(img, 1.0 - depth, s),
     };
-    let fold = |p: f32| 0.5 + (p - 0.5).abs() * 0.5;
+    // a position along an edge, mirrored back and forth over the middle half of the frame's edge (0.25..0.75) at 1:1, so
+    // the frame's own ends, where its shore turns, are never used, and both ends of every tile land on 0.5
+    let fold = |p: f32| {
+        let t = (p - 0.25).rem_euclid(1.0);
+        if t < 0.5 {
+            0.25 + t
+        } else {
+            1.25 - t
+        }
+    };
+    // how much of the frame shows at a depth: all of its sand, then fading into open water by half a tile
+    let shore = |d: f32| {
+        let t = ((d - SHORE_FADE.0) / (SHORE_FADE.1 - SHORE_FADE.0)).clamp(0.0, 1.0);
+        1.0 - t * t * (3.0 - 2.0 * t)
+    };
     let kind = |k: usize| (mask >> (2 * k) & 3) as u8;
     let mut out = crate::assets::Rgba::new(w as u32, h as u32);
     for y in 0..h {
@@ -1110,12 +1130,20 @@ pub fn shore_picture(
                 offer(d, &|| {
                     // along the vertical edge's neighbour the band runs along the horizontal edge's line, and the other way
                     let k = dy.atan2(dx) / std::f32::consts::FRAC_PI_2;
-                    let a = strip(img, eh, d, 0.75);
-                    let b = strip(img, ev, d, 0.75);
+                    let along = fold(0.5 + k * d * std::f32::consts::FRAC_PI_2);
+                    let a = strip(img, eh, d, along);
+                    let b = strip(img, ev, d, along);
                     std::array::from_fn(|i| a[i] * (1.0 - k) + b[i] * k)
                 });
             }
-            let c = best.map(|(_, c)| c).unwrap_or_else(|| at(water, u, v));
+            let open = at(water, u, v);
+            let c = match best {
+                Some((d, c)) => {
+                    let k = shore(d);
+                    std::array::from_fn(|i| c[i] * k + open[i] * (1.0 - k))
+                }
+                None => open,
+            };
             let i = (y * w + x) * 4;
             for (o, v) in out.px[i..i + 4].iter_mut().zip(c) {
                 *o = v.round().clamp(0.0, 255.0) as u8;
@@ -1449,6 +1477,27 @@ mod tests {
         // land at the south-east corner only: shore in that corner, water at the others
         let corner = shore_picture(&solid(20), &frame, &frame, 1 << 14);
         assert_eq!((px(&corner, 7, 7), px(&corner, 0, 0)), (250, 20));
+    }
+
+    /// #254: a one-tile-wide channel is open water down its middle, and the shore keeps the frame's own scale.
+    #[test]
+    fn shore_picture_channel_and_sharpness() {
+        let (w, h) = (16usize, 16usize);
+        let open = crate::assets::Rgba { w: 16, h: 16, px: vec![20; w * h * 4] };
+        // a frame whose top row has a different value in every column
+        let mut frame = crate::assets::Rgba { w: 16, h: 16, px: vec![100; w * h * 4] };
+        for x in 0..w {
+            frame.px[x * 4..x * 4 + 4].fill(10 * x as u8);
+        }
+        let px = |p: &crate::assets::Rgba, x: usize, y: usize| p.px[(y * w + x) * 4];
+        // land north and south
+        let channel = shore_picture(&open, &frame, &frame, 1 | 1 << 4);
+        assert_eq!(px(&channel, 8, 7), 20, "open water down the middle");
+        assert_eq!(px(&channel, 8, 8), 20);
+        // along the north edge, the middle half of the tile is the frame's own top row, pixel for pixel
+        for x in 4..12 {
+            assert_eq!(px(&channel, x, 0), px(&frame, x, 0));
+        }
     }
 
     #[test]
