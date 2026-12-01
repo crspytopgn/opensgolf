@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The weekly challenge's posts in the community Discord (.github/workflows/weekly-challenge.yml).
+"""The weekly challenge's posts in the community Discord, by hand (.github/workflows/weekly-challenge.yml).
 
   weekly_challenge.py new      Monday: this week's challenge, and last week's top 3
   weekly_challenge.py leaders  this week's leaders so far (by hand only)
@@ -9,6 +9,9 @@
 Prints a Discord webhook payload (JSON) for new, leaders and test. Everything comes from the multiplayer Worker's public
 /board (OPENSGOLF_BOARD_URL overrides it), so the post always says what the game and the board say. Nicknames are shown
 as typed and never ping anyone.
+
+The Monday post itself is sent by the multiplayer Worker's cron (multiplayer/worker/src/discord.js), which says the
+same as "new" here: change both together.
 
 Copyright the OpenSGolf contributors. GPL-2.0-or-later.
 """

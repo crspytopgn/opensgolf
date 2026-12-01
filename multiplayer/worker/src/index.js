@@ -11,6 +11,7 @@
 //   /leagues/<code>/save?p=<player> (the save's bytes) and GET /leagues/<code>/save/<seat> keep and hand out saves.
 // * /cloud/<code>[/<file>]: cloud saves, the browser version's optional copy of a player's saved games in R2 (cloud.js).
 // * GET /admin (password): the latest results, hidden ones too; POST /admin/hide hides a result or a nickname.
+// * The cron (wrangler.toml): the Monday midday (UK time) post of the weekly challenge in the community Discord (discord.js).
 //
 // Nothing about the player is kept but the random id their game made, the nickname they typed, their group code, the
 // result's numbers and the game's platform and version: no address, no country, no cookies.
@@ -22,6 +23,7 @@ import { clean, cleanNick, generatedNick } from "./names.js";
 import { isCompat } from "./club.js";
 import { noteActivity } from "./activity.js";
 import { cloudRequest } from "./cloud.js";
+import { postsNow, sendMondayPost } from "./discord.js";
 import {
   isLeagueCode, joinLeague, league, LEAGUE_SAVE_MAX, makeLeague, readFacts, readNewLeague, report, seatSave, storeSave,
 } from "./league.js";
@@ -404,5 +406,12 @@ export default {
       }
     }
     return json({ ok: false, error: "not found" }, 404);
+  },
+
+  async scheduled(event, env) {
+    // Mondays at 11:00 and 12:00 UTC: the run that is midday in London sends the weekly challenge's Discord post
+    if (!env.DISCORD_CHALLENGE_WEBHOOK || !postsNow(new Date(event.scheduledTime), new Date())) return;
+    const now = new Date(event.scheduledTime);
+    await sendMondayPost(env.DISCORD_CHALLENGE_WEBHOOK, (c) => board(env.DB, c, "", ""), now);
   },
 };
