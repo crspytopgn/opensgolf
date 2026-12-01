@@ -364,7 +364,9 @@ jobs:
           # a new version starts again at pkgrel 1; the sums replace the ones in the template
           sed -i -E "s/^pkgver=.*/pkgver=$v/; s/^pkgrel=.*/pkgrel=1/; s/^sha256sums_x86_64=.*/sha256sums_x86_64=('$x86')/; s/^sha256sums_aarch64=.*/sha256sums_aarch64=('$arm')/" PKGBUILD
           sed -i -E "s/$old/$v/g; s/^(\tpkgrel = ).*/\11/; s/^(\tsha256sums_x86_64 = ).*/\1$x86/; s/^(\tsha256sums_aarch64 = ).*/\1$arm/" .SRCINFO
-          git diff --stat
-          if git diff --quiet; then echo "the AUR package is already at $v"; exit 0; fi
-          git -c user.name="crspytopgn" -c user.email="18727737+crspytopgn@users.noreply.github.com" commit -qam "opensgolf-bin $v"
+          # git add: on the very first push the AUR repository is empty and the files are new
+          git add PKGBUILD .SRCINFO
+          git diff --cached --stat
+          if git diff --cached --quiet; then echo "the AUR package is already at $v"; exit 0; fi
+          git -c user.name="crspytopgn" -c user.email="18727737+crspytopgn@users.noreply.github.com" commit -qm "opensgolf-bin $v"
           git push -q origin HEAD:master
