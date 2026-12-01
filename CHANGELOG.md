@@ -12,6 +12,8 @@ Enhanced graphics and HD.
 
 - **Shore corners** is now switched on for players who already had *Original + helpers* or *OpenSGolf* chosen, not
   only for those picking the preset afresh.
+- **Shore corners** no longer blurs the shore or fills narrow water with murky shallows (#254). The rounded shore keeps
+  the original picture's sharpness, and a channel one tile wide is open water down its middle.
 
 ## 0.9.13 (1 December 2026)
 
