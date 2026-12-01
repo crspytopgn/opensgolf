@@ -3779,6 +3779,10 @@ impl EventHandler for Stage {
         app.screen_audio();
         self.pointer_preview();
         let app = &mut self.app;
+        // the Shore corners extra was ticked or cleared: the ground is drawn again
+        if app.terrain.shore_corners != crate::extras::shore_corners() {
+            app.dirty = true;
+        }
         if app.dirty {
             let t0 = now();
             app.rebuild_batches(&mut self.g);

@@ -535,7 +535,7 @@ page's ticks do:
   the calendar; below)
 - **Looks** (looks): "Changes how it looks. Play is unchanged." (the interface at the screen's edges, path styles and
   lamps, random trees, Tab turns buildings, home names only under the pointer, playing upright, the first-person view,
-  staff names, the dark launcher; below)
+  staff names, the dark launcher, shore corners; below)
 - **Info** (helpers): "Adds screens and maps about your club. Play is unchanged." Three lines that each tick a group of the
   helpers described under *OpenSGolf extras* further down (**People screen, name tags and live scorecards**; **Extra
   reports**: landing map, comments by hole, history graphs, the year in numbers, tabs over the reports; **Message history
@@ -815,6 +815,13 @@ On the **Looks** page:
   random design when you pick a flower bed, scenic tree or bridge (and the first bench); you then choose from the strip.
 - **Random trees.** Every tree the brushes plant takes a random look of its kind (see *Random trees* under *Camera
   bookmarks and the mouse*).
+- **Shore corners.** With the original game's art, the shore along water runs on round the outside corners of an island
+  or of a tile placed in water, as a rounded corner of the same shore. In the original the shore stops short there: its
+  pieces have none for water that meets land only at a corner, and the shore along an edge is cut off on the diagonal
+  where it ends (#250). The rounded corner is made from the theme's own shore picture as the game runs (no new art), in
+  the Desert's grass shore where the land is a tee, green, fairway or bunker as the original chooses it. Only how the
+  water is drawn changes. The free art set draws its shore its own way and is unchanged. Kept as `shore_corners` under
+  `ui_extras` in `settings.json`.
 - **Staff names** (on in the helper presets). In the original every employee of a job shares one name ("Randy
   Groundskeeper", "Sally Soda Vendor"). With this on each employee gets a first and last name of their own when hired
   (employees hired before it was ticked get one too), kept with the game and shown wherever the original names them: the
