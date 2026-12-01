@@ -765,7 +765,17 @@ fn from_json(v: &serde_json::Value) -> Settings {
     }
     follow_sharing(v, &mut s);
     upgrade_off(v, &mut s);
+    follow_helpers(v, &mut s);
     s
+}
+
+/// Ticks saved before Shore corners (0.9.13) that are the helper presets' ticks get it too, as the presets now tick it;
+/// any other ticks read it as off.
+fn follow_helpers(v: &serde_json::Value, s: &mut Settings) {
+    if v.get("shore_corners").is_none() {
+        let with = Settings { shore_corners: true, ..*s };
+        s.shore_corners = with.preset_part() == Settings::HELPERS.preset_part();
+    }
 }
 
 /// Ticks saved before Import and export saved games (0.5), whose buttons came with Course sharing: it follows that tick.
@@ -1588,6 +1598,15 @@ mod tests {
         upgrade_off(&v, &mut s);
         assert!(s.random_trees);
         assert!(Settings::HELPERS.random_trees && !Settings::ALL_OFF.random_trees, "a look: the helper presets tick it");
+        // helper ticks saved before Shore corners get it; others don't
+        let mut h = serde_json::to_value(Settings::HELPERS).unwrap();
+        h.as_object_mut().unwrap().remove("shore_corners");
+        assert!(from_json(&h).shore_corners);
+        let mut o = serde_json::to_value(Settings { graphs: false, ..Settings::HELPERS }).unwrap();
+        o.as_object_mut().unwrap().remove("shore_corners");
+        assert!(!from_json(&o).shore_corners);
+        let off = serde_json::to_value(Settings { shore_corners: false, ..Settings::HELPERS }).unwrap();
+        assert!(!from_json(&off).shore_corners, "unticked since stays off");
         let r = Settings { random_trees: true, ..Settings::ALL_OFF };
         assert_eq!(r.bits(), 1 << 21);
         assert_eq!(Settings::from_bits(r.bits()), r);
