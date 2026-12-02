@@ -3798,6 +3798,12 @@ impl App {
         let parsed: Vec<_> =
             pro_files.iter().filter_map(sg_core::fsutil::read_file).filter_map(|b| sg_core::championship::parse_pro(&b)).collect();
         sg_core::vips::append_pro_files(&mut pros, &parsed);
+        // the pros the player renamed in this game (the profile page's Rename)
+        for (&u, name) in &self.club.pro_names {
+            if let Some(p) = pros.get_mut(u) {
+                p.name = name.clone();
+            }
+        }
         self.club.celebrities = celebs;
         self.club.pros = pros;
     }

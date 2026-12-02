@@ -1003,6 +1003,8 @@ pub enum RenameFor {
     /// One of a golfer's lines (the Edit what golfers say extra, profile_ui.rs): the person record and the Customise
     /// table's row.
     Saying(i32, usize),
+    /// A golfer's name (the profile page's Rename): the person record.
+    Golfer(i32),
 }
 
 /// The extras' state in the game (`App::xs`).
@@ -1245,6 +1247,8 @@ impl crate::app::App {
         let Some(t) = self.xs.test_open.clone() else { return };
         let first = (0..sg_core::golfer::SLOTS)
             .filter(|&g| (1..19).contains(&self.club.g[g].hole) && self.club.g[g].roster >= 0)
+            // SG_PROFILE_FAMOUS=1: a famous golfer (a tournament field's pro)
+            .filter(|&g| std::env::var_os("SG_PROFILE_FAMOUS").is_none() || self.club.g[g].famous > 0)
             .find(|&g| self.screen_of(self.club.g[g].x, self.club.g[g].y).is_some());
         match t.as_str() {
             "profile" => {

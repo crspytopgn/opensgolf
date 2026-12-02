@@ -11,7 +11,8 @@
 //! own; an empty line gives the stock one back.
 //!
 //! In the look of the port's other own screens (keys_ui). Keys: Up, Down, PageUp, PageDown and the wheel scroll what was
-//! said; L locates, C opens the card, B edits the bio; Esc, Enter, a right click or the OK tick go back.
+//! said; L locates, C opens the card, B edits the bio, N renames the golfer (a famous pro keeps the new name in later
+//! tournaments of this game); Esc, Enter, a right click or the OK tick go back.
 use crate::app::*;
 use crate::extras::{draw_arrow, draw_button, wrap, RenameFor};
 use crate::gfx::Gfx;
@@ -40,7 +41,8 @@ fn button_rect(i: usize) -> Rect {
     Rect::new(BOX.x + 24.0 + 92.0 * i as f32, BUTTON_Y, 84.0, 20.0)
 }
 
-const BUTTONS: [&str; 5] = ["STR_PEOPLE_LOCATE", "STR_PEOPLE_CARD", "STR_GPROFILE_EDIT_BIO", "STR_GPROFILE_ROUNDS", "STR_GPROFILE_LINES"];
+const BUTTONS: [&str; 6] =
+    ["STR_PEOPLE_LOCATE", "STR_PEOPLE_CARD", "STR_GPROFILE_EDIT_BIO", "STR_GPROFILE_ROUNDS", "STR_GPROFILE_RENAME", "STR_GPROFILE_LINES"];
 
 /// The buttons shown: Lines only with the Edit what golfers say extra.
 fn buttons() -> usize {
@@ -127,6 +129,13 @@ impl App {
                 self.xs.profile.off = 0;
             }
             4 => {
+                if r < 0 || r as usize >= self.club.roster.len() {
+                    return self.ui_sound(0x18);
+                }
+                self.xs.rename_for = Some(RenameFor::Golfer(r));
+                self.rename = Some(self.club.roster[r as usize].name.clone());
+            }
+            5 => {
                 self.xs.profile.lines = !self.xs.profile.lines && crate::extras::golfer_lines();
                 self.xs.profile.off = 0;
             }
@@ -207,7 +216,8 @@ impl App {
             KeyCode::C => self.profile_action(1),
             KeyCode::B => self.profile_action(2),
             KeyCode::R => self.profile_action(3),
-            KeyCode::S if crate::extras::golfer_lines() => self.profile_action(4),
+            KeyCode::N => self.profile_action(4),
+            KeyCode::S if crate::extras::golfer_lines() => self.profile_action(5),
             _ => {}
         }
     }

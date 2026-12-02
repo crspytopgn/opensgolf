@@ -27,6 +27,7 @@ impl App {
             let mut c = self.club.clone();
             c.celebrities.iter_mut().for_each(|x| x.name.clear());
             c.pros.iter_mut().for_each(|x| x.name.clear());
+            c.pro_names.clear();
             for p in c.roster.iter_mut() {
                 (p.name, p.job, p.sayings, p.bio) = Default::default();
             }

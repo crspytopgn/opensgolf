@@ -1491,6 +1491,20 @@ impl App {
                                 self.xs.kept.staff_names.insert(i, n);
                             }
                         }
+                        crate::extras::RenameFor::Golfer(r) => {
+                            // an empty name keeps the old one; a famous pro keeps the new one in later tournaments
+                            if !n.is_empty() {
+                                let record = r.max(0) as usize;
+                                let pro = self
+                                    .club
+                                    .g
+                                    .iter()
+                                    .find(|g| g.roster == r && g.famous > 0)
+                                    .map(|g| g.famous as usize)
+                                    .filter(|&u| u < self.club.pros.len());
+                                self.act(sg_core::action::Action::GolferName { record, name: n, pro });
+                            }
+                        }
                         crate::extras::RenameFor::Hole(h) => {
                             // the hole's record is the club's: an action (replay.rs); empty gives the original's name back
                             self.act(sg_core::action::Action::HoleName { hole: h, name: n });
@@ -1553,6 +1567,7 @@ impl App {
             Some(crate::extras::RenameFor::Bio(_)) => 500,
             Some(crate::extras::RenameFor::Saying(..)) => SAYING_MOST,
             Some(crate::extras::RenameFor::Hole(_)) => 24,
+            Some(crate::extras::RenameFor::Golfer(_)) => 24,
             _ => 32,
         };
         if let Some(name) = self.rename.as_mut() {
@@ -1578,6 +1593,7 @@ impl App {
             Some(crate::extras::RenameFor::Bio(_)) => tr("STR_RENAME_BIO"),
             Some(crate::extras::RenameFor::Hole(_)) => tr("STR_RENAME_HOLE"),
             Some(crate::extras::RenameFor::Saying(..)) => tr("STR_RENAME_SAYING"),
+            Some(crate::extras::RenameFor::Golfer(_)) => tr("STR_RENAME_GOLFER"),
             None => tr("STR_RENAME_COURSE"),
         };
         if free {
