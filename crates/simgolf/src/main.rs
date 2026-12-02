@@ -74,6 +74,7 @@ mod hd;
 mod hd_make;
 mod height_pick;
 mod heightview_ui;
+mod high_ground;
 mod history_ui;
 mod holemarks;
 mod homes_ui;
@@ -1009,6 +1010,17 @@ fn apply_edit_spec(app: &mut App, spec: &str) {
                         app.terrain.raise_corner(x + dx, y + dy, n);
                     }
                 }
+                app.dirty = true;
+            }
+            b'v' if item.len() > 2 && v.len() >= 5 => {
+                // v:x,y,tool,up,clicks: the Elevation panel's tool (0 point, 1 square, 2 area) clicked at corner x,y, up 1
+                // raising and 0 lowering, as a player's clicks (the actions and the replay included)
+                let tool = app.pstate.elev_tool;
+                app.pstate.elev_tool = at(2).clamp(0, 2) as _;
+                for _ in 0..at(4).clamp(0, 500) {
+                    app.edit_elevation(at(0), at(1), if at(3) != 0 { 1 } else { -1 });
+                }
+                app.pstate.elev_tool = tool;
                 app.dirty = true;
             }
             b't' if item.len() > 2 && v.len() >= 3 => {
@@ -3781,6 +3793,10 @@ impl EventHandler for Stage {
         let app = &mut self.app;
         // the Shore corners extra was ticked or cleared: the ground is drawn again
         if app.terrain.shore_corners != crate::extras::shore_corners() {
+            app.dirty = true;
+        }
+        // and the same for Rock and snow on high ground (high_ground.rs)
+        if app.high_ground_on != crate::extras::high_ground() {
             app.dirty = true;
         }
         if app.dirty {

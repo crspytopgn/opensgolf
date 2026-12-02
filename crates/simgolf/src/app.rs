@@ -594,6 +594,11 @@ pub struct App {
     /// Paths not joined to the clubhouse, drawn as mud tracks (manual p. 18).
     pub mud_batches: Vec<Batch>,
     pub wall_batches: Vec<Batch>,
+    /// The Rock and snow on high ground extra's overlays (high_ground.rs), and its snow picture once made.
+    pub high_batches: Vec<Batch>,
+    pub high_snow: Option<TextureId>,
+    /// The extra's tick when the ground was last built.
+    pub high_ground_on: bool,
     pub last_report: String,
     pub econ: Economy,
     pub cam_x: f32,
@@ -1056,6 +1061,9 @@ impl App {
             path_batches: Vec::new(),
             mud_batches: Vec::new(),
             wall_batches: Vec::new(),
+            high_batches: Vec::new(),
+            high_snow: None,
+            high_ground_on: false,
             last_report: String::new(),
             econ: Economy::default(),
             cam_x: 0.0,
@@ -1659,8 +1667,13 @@ impl App {
     }
 
     fn clear_batches(&mut self, g: &mut Gfx) {
-        for b in
-            self.batches.drain(..).chain(self.path_batches.drain(..)).chain(self.mud_batches.drain(..)).chain(self.wall_batches.drain(..))
+        for b in self
+            .batches
+            .drain(..)
+            .chain(self.path_batches.drain(..))
+            .chain(self.mud_batches.drain(..))
+            .chain(self.wall_batches.drain(..))
+            .chain(self.high_batches.drain(..))
         {
             g.delete_mesh(b.mesh);
         }
@@ -1678,6 +1691,8 @@ impl App {
         // keeps the per-tile normals its look was made with (sg_core::terrain::vertex_normals)
         self.terrain.own_tile_normals = crate::enhanced::settings().enabled || crate::fx::active();
         self.sync_tile_corners();
+        // a Giant map's tall hills: how high the land round each corner stands, for their shading (sg_core::terrain)
+        self.terrain.refresh_peaks();
         let mut map: BTreeMap<usize, (TextureId, Vec<Vert>)> = BTreeMap::new();
         let mut tris = Vec::new();
         let mut order: HashMap<Option<TextureId>, usize> = HashMap::new();
@@ -1712,6 +1727,7 @@ impl App {
             let water = Self::upload(g, water);
             self.fx_terrain_built(g, water);
         }
+        self.build_high_ground(g);
         self.build_paths(g);
         self.build_walls(g);
         self.build_edge_walls(g);
