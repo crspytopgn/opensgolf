@@ -124,7 +124,16 @@ pub enum ExtrasLine {
     Group(usize),
     /// The preset line at the top of the box, over the tabs (`Preset`).
     Preset,
+    /// The Play page's Beyond your land line (beside the camera, the Looks page being full): black as the original, the sky, or blurred land (the interface extras
+    /// `sky_beyond` and `land_beyond`, `BEYOND_KEYS`).
+    Beyond,
 }
+
+/// The interface extras the Beyond your land line sets: the sky, the blurred land.
+pub const SKY_BEYOND: usize = 49;
+pub const LAND_BEYOND: usize = 50;
+/// The Beyond your land line's values: black (the original), the sky, blurred land.
+pub const BEYOND_KEYS: [&str; 3] = ["STR_EXTRAS_BEYOND_BLACK", "STR_EXTRAS_BEYOND_SKY", "STR_EXTRAS_BEYOND_LAND"];
 
 /// How much a gameplay or sandbox extra changes the game: the coloured pill at the right end of its line.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -225,8 +234,9 @@ const PAGE_LINES: [&[ExtrasLine]; 8] = {
         // design names, editing what golfers say
         &[Group(0), Group(1), Group(2), U(39), U(19), U(4), U(32), U(37), U(43)],
         // the faster top speed, the hole flyover, showing a whole hole, practising a hole, challenges and the design lab,
-        // pausing while the pro aims, more zoom and tilt, rock and snow on a Giant map's high ground (the Looks page is full)
-        &[U(38), U(29), U(40), U(42), U(33), U(30), U(46), U(48)],
+        // pausing while the pro aims, more zoom and tilt, rock and snow on a Giant map's high ground, what the camera shows
+        // beyond the land (looks, here beside the camera as the Looks page is full)
+        &[U(38), U(29), U(40), U(42), U(33), U(30), U(46), U(48), ExtrasLine::Beyond],
         // autosave, the Load list newest first (with backups), import and export saved games, sharing, save pictures
         &[U(5), U(31), U(22), U(7), U(6)],
         // zoom towards the pointer, right click puts the tool away, drag to place, right-drag panning, edge scrolling, mouse
@@ -378,6 +388,8 @@ const UI_DESC: [&str; crate::extras::UI_KEYS.len()] = [
     "STR_EXTRAS_DESC_CAMERA_MORE",
     "STR_EXTRAS_DESC_SHORE_CORNERS",
     "STR_EXTRAS_DESC_HIGH_GROUND",
+    "STR_EXTRAS_DESC_BEYOND",
+    "STR_EXTRAS_DESC_BEYOND",
 ];
 
 /// A line's description (what ticking it changes; for the preset line, what the preset in use is).
@@ -386,6 +398,7 @@ pub fn desc_key(l: ExtrasLine, e: &Extras, ui: &crate::extras::Settings) -> &'st
         ExtrasLine::Game(i) => GAME_DESC[i],
         ExtrasLine::Ui(i) => UI_DESC[i],
         ExtrasLine::Calendar => "STR_EXTRAS_DESC_CALENDAR",
+        ExtrasLine::Beyond => "STR_EXTRAS_DESC_BEYOND",
         ExtrasLine::Group(g) => GROUPS[g].1,
         ExtrasLine::Preset => Preset::of(e, ui).desc(),
     }
@@ -432,6 +445,7 @@ pub fn line_value(l: ExtrasLine, e: &Extras, ui: &crate::extras::Settings) -> u8
         ExtrasLine::Game(i) => e.option(i),
         ExtrasLine::Ui(i) => (ui.bits() >> i & 1) as u8,
         ExtrasLine::Calendar => e.calendar(),
+        ExtrasLine::Beyond => beyond_value(ui),
         ExtrasLine::Group(g) => {
             let on = GROUPS[g].2.iter().filter(|&&b| ui.bits() & 1 << b != 0).count();
             if on == 0 {
@@ -463,6 +477,7 @@ pub fn line_text(l: ExtrasLine, e: &Extras, ui: &crate::extras::Settings) -> (St
         ExtrasLine::Game(i) => (tr(OPTION_KEYS[i]).to_string(), v != 0),
         ExtrasLine::Ui(i) => (tr(crate::extras::UI_KEYS[i]).to_string(), v != 0),
         ExtrasLine::Calendar => (trf("STR_EXTRAS_CALENDAR", &[("VALUE", &tr(CALENDAR_KEYS[v as usize]))]), v != 0),
+        ExtrasLine::Beyond => (trf("STR_EXTRAS_BEYOND", &[("VALUE", &tr(BEYOND_KEYS[v as usize]))]), v != 0),
         ExtrasLine::Group(g) if v == 2 => (trf("STR_EXTRAS_SOME_ON", &[("LINE", &tr(GROUPS[g].0))]), false),
         ExtrasLine::Group(g) => (tr(GROUPS[g].0).to_string(), v != 0),
         ExtrasLine::Preset => (trf("STR_EXTRAS_PRESET", &[("VALUE", &tr(Preset::ALL[v as usize].key()))]), false),
@@ -473,9 +488,24 @@ pub fn line_text(l: ExtrasLine, e: &Extras, ui: &crate::extras::Settings) -> (St
 pub fn is_plain(l: ExtrasLine) -> bool {
     match l {
         ExtrasLine::Game(i) => Extras::choices(i) > 2,
-        ExtrasLine::Calendar | ExtrasLine::Preset => true,
+        ExtrasLine::Calendar | ExtrasLine::Preset | ExtrasLine::Beyond => true,
         ExtrasLine::Ui(_) | ExtrasLine::Group(_) => false,
     }
+}
+
+/// The Beyond your land line's value: 0 black, 1 the sky, 2 blurred land.
+pub fn beyond_value(ui: &crate::extras::Settings) -> u8 {
+    let b = ui.bits();
+    if b >> LAND_BEYOND & 1 != 0 {
+        2
+    } else {
+        (b >> SKY_BEYOND & 1) as u8
+    }
+}
+
+/// These ticks with the Beyond your land line at value v.
+pub fn with_beyond(ui: &crate::extras::Settings, v: u8) -> crate::extras::Settings {
+    crate::extras::Settings { sky_beyond: v == 1, land_beyond: v == 2, ..*ui }
 }
 
 /// A click on a line: a tick flips, a setting steps on, a group's ticks all go off when all were on and else all on, the
@@ -485,6 +515,7 @@ pub fn toggle_line(l: ExtrasLine, e: &mut Extras, ui: &mut crate::extras::Settin
         ExtrasLine::Game(i) => e.step_option(i),
         ExtrasLine::Ui(i) => *ui = crate::extras::Settings::from_bits(ui.bits() ^ 1 << i),
         ExtrasLine::Calendar => e.step_calendar(),
+        ExtrasLine::Beyond => *ui = with_beyond(ui, (beyond_value(ui) + 1) % BEYOND_KEYS.len() as u8),
         ExtrasLine::Group(g) => {
             let all = line_value(l, e, ui) == 1;
             let m = GROUPS[g].2.iter().fold(0, |m, &b| m | 1 << b);
@@ -555,6 +586,7 @@ fn line_texts(l: ExtrasLine, e: &Extras, ui: &crate::extras::Settings) -> Vec<St
                 line_text(l, &x, ui).0
             })
             .collect(),
+        ExtrasLine::Beyond => (0..BEYOND_KEYS.len() as u8).map(|v| line_text(l, e, &with_beyond(ui, v)).0).collect(),
         ExtrasLine::Group(g) => vec![tr(GROUPS[g].0).to_string(), trf("STR_EXTRAS_SOME_ON", &[("LINE", &tr(GROUPS[g].0))])],
         ExtrasLine::Preset => Preset::ALL.iter().map(|p| trf("STR_EXTRAS_PRESET", &[("VALUE", &tr(p.key()))])).collect(),
         ExtrasLine::Ui(_) => vec![line_text(l, e, ui).0],
@@ -1145,6 +1177,27 @@ mod tests {
     }
 
     #[test]
+    fn beyond_your_land_steps_black_sky_land() {
+        let e = Extras::default();
+        let mut ui = Settings::ALL_OFF;
+        assert_eq!(line_value(ExtrasLine::Beyond, &e, &ui), 0, "black as the original by default");
+        assert_eq!(page_of(ExtrasLine::Beyond), Some(5), "on the Play page, beside the camera (the Looks page is full)");
+        assert_eq!(tag(ExtrasLine::Beyond), None);
+        toggle_line(ExtrasLine::Beyond, &mut e.clone(), &mut ui);
+        assert!(ui.sky_beyond && !ui.land_beyond);
+        assert!(crate::extras::Settings::from_bits(ui.bits()).sky_beyond, "kept in the bits");
+        toggle_line(ExtrasLine::Beyond, &mut e.clone(), &mut ui);
+        assert!(!ui.sky_beyond && ui.land_beyond);
+        assert_eq!(line_texts(ExtrasLine::Beyond, &e, &ui).len(), 3);
+        toggle_line(ExtrasLine::Beyond, &mut e.clone(), &mut ui);
+        assert_eq!(ui.bits(), Settings::ALL_OFF.bits());
+        // the presets leave it as the player has it
+        let land = Settings { land_beyond: true, ..Settings::ALL_OFF };
+        assert!(Settings::HELPERS.with_kept(&land).land_beyond);
+        assert!(!Settings::HELPERS.land_beyond && !Settings::HELPERS.sky_beyond);
+    }
+
+    #[test]
     fn every_option_is_on_exactly_one_page() {
         let all: Vec<ExtrasLine> = PAGE_LINES.iter().flat_map(|p| p.iter().copied()).collect();
         for l in &all {
@@ -1161,7 +1214,8 @@ mod tests {
         for b in 0..crate::extras::UI_KEYS.len() {
             let places = all.contains(&ExtrasLine::Ui(b)) as usize
                 + GROUPS.iter().filter(|g| g.2.contains(&b)).count()
-                + (b == UPDATE_CHECK || b == RETIRED_DESERT_ART) as usize;
+                + (b == UPDATE_CHECK || b == RETIRED_DESERT_ART) as usize
+                + (b == SKY_BEYOND || b == LAND_BEYOND) as usize;
             assert_eq!(places, 1, "interface extra {b}");
         }
         assert_eq!(PAGES.len(), PAGE_LINES.len());
@@ -1197,8 +1251,10 @@ mod tests {
         assert_eq!(page_lines(7), [14, 25, 15, 20, 27, 24, 41, 44, 8, 9].map(ExtrasLine::Ui));
         // the Saves page holds the saving and sharing ticks only, autosave first
         assert_eq!(page_lines(6), [5, 31, 22, 7, 6].map(ExtrasLine::Ui));
-        // the Play page: the speed, the hole tools, the pro, the camera, the mountains' look
-        assert_eq!(page_lines(5), [38, 29, 40, 42, 33, 30, 46, 48].map(ExtrasLine::Ui));
+        // the Play page: the speed, the hole tools, the pro, the camera, the mountains' look, beyond the land
+        let mut play = [38, 29, 40, 42, 33, 30, 46, 48].map(ExtrasLine::Ui).to_vec();
+        play.push(ExtrasLine::Beyond);
+        assert_eq!(page_lines(5), play);
         // walk-ins and hole boundaries are gameplay; walk-ins a light touch
         assert_eq!((page_of(ExtrasLine::Game(x::WALK_INS)), tag(ExtrasLine::Game(x::WALK_INS))), (Some(0), Some(Tag::Light)));
         assert_eq!((page_of(ExtrasLine::Game(x::BOUNDS)), tag(ExtrasLine::Game(x::BOUNDS))), (Some(0), Some(Tag::Noticeable)));

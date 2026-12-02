@@ -94,6 +94,9 @@ pub struct Prop {
     pub hidden: bool,
     /// Scenery regenerated from the terrain after edits.
     pub tree: bool,
+    /// A tree on the land past the property (the Beyond your land line's blurred land, beyond.rs): how far it has faded into
+    /// the haze (0 for everything on the course). Only drawn, softened, on the course view.
+    pub beyond: f32,
     /// A scenic tree (and the flowers round its foot) on a scenic tile: hidden with the trees by the clear view
     /// (`App::scenery_hidden`).
     pub scenic: bool,
@@ -159,6 +162,7 @@ impl Default for Prop {
             golfer: None,
             hidden: false,
             tree: false,
+            beyond: 0.0,
             scenic: false,
             grow_tile: None,
             sprout: None,
@@ -599,6 +603,8 @@ pub struct App {
     pub high_snow: Option<TextureId>,
     /// The extra's tick when the ground was last built.
     pub high_ground_on: bool,
+    /// The Beyond your land line's blurred land past the property (beyond.rs).
+    pub beyond: crate::beyond::Beyond,
     pub last_report: String,
     pub econ: Economy,
     pub cam_x: f32,
@@ -1064,6 +1070,7 @@ impl App {
             high_batches: Vec::new(),
             high_snow: None,
             high_ground_on: false,
+            beyond: Default::default(),
             last_report: String::new(),
             econ: Economy::default(),
             cam_x: 0.0,
@@ -1731,6 +1738,7 @@ impl App {
         self.build_paths(g);
         self.build_walls(g);
         self.build_edge_walls(g);
+        self.build_beyond(g);
     }
 
     /// Path overlay, as Terrain.dll draws a path tile (0x100108f0): an arm toward each neighbour with a path, a third of the
@@ -2008,7 +2016,11 @@ impl App {
     /// and 3, -x in views 0 and 1, +x in views 2 and 3, the view being the camera's quarter turns. Each side's normal comes
     /// from a table at 0x10063c40, one of two by the view's parity, and is not unit length (OpenGL does not normalise it).
     /// The map's own border has no neighbour, so no cliff. Built for the current view: a quarter turn rebuilds the batches.
+    /// With the Beyond your land line's blurred land (beyond.rs) the land goes on past the property, so there is no cliff.
     fn build_edge_walls(&mut self, g: &mut Gfx) {
+        if crate::extras::land_beyond() {
+            return;
+        }
         let Some(tex) = self.theme_texture(g, "strata.bmp") else { return };
         let t = &self.terrain;
         let view = ((self.rot / 90.0).round() as i32).rem_euclid(4);
@@ -2158,6 +2170,9 @@ impl App {
                 ..Default::default()
             });
         }
+        // and the trees on the land past the property (beyond.rs)
+        let beyond = self.beyond_trees();
+        self.props.extend(beyond);
     }
 
     /// Pushes a decoration sprite as a prop on tile (a, b).
@@ -2565,6 +2580,8 @@ impl App {
         for (_, t) in self.red_tex.drain() {
             g.ctx.delete_texture(t);
         }
+        // and the Beyond your land line's softened trees and ground pictures (beyond.rs)
+        self.forget_beyond(g);
         let lighting = sg_core::fsutil::read_file(self.game_path(&format!("{}Lighting.txt", THEMES[theme])))
             .map(|d| sg_core::terrain::parse_lighting(&sg_core::formats::latin1(&d)))
             .unwrap_or_default();

@@ -498,6 +498,11 @@ const LOOKS: [Look; 4] = [
     },
 ];
 
+/// A theme's sky and haze (by the exe's theme order), for the Beyond your land line's sky with Classic graphics (beyond.rs).
+pub(crate) fn theme_look(exe_theme: u8) -> &'static Look {
+    &LOOKS[exe_theme.min(3) as usize]
+}
+
 // ---- GPU state (in Gfx) -------------------------------------------------------------------------------------------------------
 
 #[repr(C)]
@@ -559,6 +564,8 @@ pub struct FxGpu {
     ground_solid: Pipeline,
     ground_overlay: Pipeline,
     water: Pipeline,
+    /// The water blended over the land (the Beyond your land line's water past the property, beyond.rs).
+    water_overlay: Pipeline,
     down: Pipeline,
     blur: Pipeline,
     composite: Pipeline,
@@ -568,6 +575,8 @@ pub struct FxGpu {
     pub(crate) quad_ib: BufferId,
     /// A 1 x 1 light map (full sun, no occlusion, far from water) for when none is built.
     no_lightmap: TextureId,
+    /// The same far out at sea (open water, away from any shore).
+    sea_lightmap: TextureId,
     /// The clouds' tiling noise (fx_light.rs).
     pub(crate) clouds: TextureId,
     /// A soft round dot (the balls' impacts and the rain's splashes, fx_ball.rs).
@@ -706,6 +715,7 @@ impl FxGpu {
         let ground_solid = pipe(ctx, terrain_sh, Comparison::Less, true, false);
         let ground_overlay = pipe(ctx, terrain_sh, Comparison::Less, false, true);
         let water = pipe(ctx, water_sh, Comparison::Less, true, false);
+        let water_overlay = pipe(ctx, water_sh, Comparison::Less, false, true);
         let down = pipe(ctx, down_sh, Comparison::Always, false, false);
         let blur = pipe(ctx, blur_sh, Comparison::Always, false, false);
         let composite = pipe(ctx, comp_sh, Comparison::Always, false, false);
@@ -727,6 +737,7 @@ impl FxGpu {
         let quad_vb = ctx.new_buffer(BufferType::VertexBuffer, BufferUsage::Immutable, BufferSource::slice(&quad));
         let quad_ib = ctx.new_buffer(BufferType::IndexBuffer, BufferUsage::Immutable, BufferSource::slice(&[0u32, 1, 2, 3, 4, 5]));
         let no_lightmap = ctx.new_texture_from_rgba8(1, 1, &[255, 255, 255, 0]);
+        let sea_lightmap = ctx.new_texture_from_rgba8(1, 1, &[255, 255, 255, 255]);
         let clouds = crate::fx_light::cloud_texture(ctx);
         let dot = crate::fx_ball::dot_texture(ctx);
         let no_detail = ctx.new_texture_from_rgba8(1, 1, &[0, 255, 0, 0]);
@@ -739,6 +750,7 @@ impl FxGpu {
             ground_solid,
             ground_overlay,
             water,
+            water_overlay,
             down,
             blur,
             composite,
@@ -746,6 +758,7 @@ impl FxGpu {
             quad_vb,
             quad_ib,
             no_lightmap,
+            sea_lightmap,
             clouds,
             dot,
             no_detail,
@@ -1091,8 +1104,23 @@ impl App {
             }
         }
         let (lit, overlay) = (&lit, &overlay);
-        if s.sky {
+        if crate::extras::land_beyond() {
+            // the Beyond your land line's blurred land fading into its haze (beyond.rs), in the season (built again when it
+            // turns) and taking the sky's colour low down (the time of day, the weather)
+            let q = |v: f32| (v.clamp(0.0, 1.0) * 8.0).round() as u8;
+            let season = [q(atm.season.snow.max(atm.snow)), q(atm.season.autumn)];
+            if season != self.beyond.season {
+                self.beyond.season = season;
+                self.build_beyond(g);
+                self.refresh_trees();
+            }
+            let tint = atm.tinted.then_some(atm.sky_low);
+            self.draw_beyond_background(g, true, lit, tint);
+        } else if s.sky {
             self.fx_sky(g, &atm);
+        } else {
+            // the Beyond your land line's sky (beyond.rs) when Enhanced graphics' own is off
+            self.draw_beyond_background(g, false, lit, None);
         }
         let season_on = atm.season.fresh + atm.season.autumn + atm.season.frost + atm.season.dew + atm.snow + atm.parched > 0.0;
         let terrain_fx = s.lighting || s.occlusion || s.shadows || atm.cloud > 0.0 || atm.mist > 0.0 || atm.wet > 0.0 || season_on;
@@ -1178,6 +1206,43 @@ impl App {
         for b in &self.fx.water {
             g.draw_mesh_with(&p.water, &b.mesh, &imgs(b.tex), UniformsSource::table(&uw));
         }
+        if crate::extras::land_beyond() {
+            // the Beyond your land line's land past the property (beyond.rs) in the course's own light: the clouds' shadows
+            // drift on over it, and its water moves as the course's does. Nothing of the course's own maps (shadows,
+            // occlusion, wet ground, the seasons, which the land outside is built with already) reaches out there.
+            let mut ub = u;
+            ub.lm_rect = [0.0; 4];
+            ub.params[1] = 0.0;
+            ub.params[2] = 0.0;
+            ub.params[3] = -1.0;
+            ub.fx1 = [0.0; 4];
+            ub.fx2 = [0.0; 4];
+            ub.fx3[0] = 0.0;
+            ub.fx3[1] = 0.0;
+            ub.fx3[2] = 0.0;
+            let mut ubw = uw;
+            ubw.lm_rect = [0.0; 4];
+            ubw.params[1] = 0.0;
+            ubw.params[2] = 0.0;
+            ubw.fx3[0] = 0.0;
+            ubw.fx3[2] = 0.0;
+            let land = |t: TextureId| [t, p.no_lightmap, clouds, detail, reflt];
+            let white = g.white;
+            let b = &self.beyond;
+            if let Some(m) = &b.far {
+                g.draw_mesh_with(&p.ground_solid, m, &land(white), UniformsSource::table(&ub));
+            }
+            for gb in &b.ground {
+                g.draw_mesh_with(&p.ground_solid, &gb.mesh, &land(gb.tex), UniformsSource::table(&ub));
+            }
+            for m in [&b.mesh, &b.road].into_iter().flatten() {
+                g.draw_mesh_with(&p.ground_overlay, m, &land(white), UniformsSource::table(&ub));
+            }
+            if let (Some(m), Some(wt)) = (&b.water, self.fx.water.first().map(|w| w.tex)) {
+                g.draw_mesh_with(&p.water_overlay, m, &[wt, p.sea_lightmap, clouds, detail, reflt], UniformsSource::table(&ubw));
+            }
+            self.draw_beyond_haze_tint(g, lit, atm.tinted.then_some(atm.sky_low));
+        }
         let mut uo = u;
         uo.params[3] = overlay.alpha_ref;
         for b in self.high_batches.iter().chain(&self.path_batches).chain(&self.mud_batches) {
@@ -1244,6 +1309,8 @@ impl App {
         g.ctx.begin_pass(Some(p.pass), PassAction::clear_color(b[0], b[1], b[2], 1.0));
         self.fx.pass_now = Some(p.pass);
         self.fx.post_on = true;
+        // (the scene's own target is cleared to the haze below the map, not the Beyond your land line's)
+        self.beyond.cleared = None;
         true
     }
 

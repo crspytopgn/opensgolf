@@ -1257,6 +1257,13 @@ pub fn shore_picture(
     out
 }
 
+/// The texture type a whole tile of type `tile_type` with variation byte `vbyte` shows as its plain picture (water by its
+/// depth, the free set's one water look, trees as the ground under them): for a tile's colour as a whole (the Beyond your
+/// land extra's blurred land, simgolf beyond.rs).
+pub fn plain_texture_type(t: &Terrain, tile_type: i32, vbyte: i32) -> i32 {
+    water_one_type(t, tile_type).unwrap_or_else(|| texture_type_for(tile_type, vbyte, tile_type, 0))
+}
+
 /// Texture type the original picks for a tile type (Tile::m116d, 0x10012ec0): it switches on the tile's own type, so a water
 /// tile's depth turns `param` into WaterMiddle or WaterDeep whatever `param` is; shallow water keeps `param` (WaterShallow,
 /// or WaterShallowDesert for the triangles `desert_grass_edges` swaps).
