@@ -421,9 +421,9 @@ Select Difficulty (the world map for Sandbox Mode) has a **Game** box next to Co
 - **Original**: every OpenSGolf extra off and Classic graphics; the game exactly as it was. A new player starts here.
 - **Original + helpers** (recommended): every helper and every look on, nothing that changes how the game plays.
 - **OpenSGolf**: the helpers and looks, plus OpenSGolf's own additions to play with: weather that matters, forward and
-  middle tees, a second course once your 18 holes are open, higher staff limits, turning buildings and buyable animals
-  (not more visitors, hardcore, left-handed golfers, set par, the cut content, the calendar or the sandbox switches,
-  which you tick yourself).
+  middle tees, a second course once your 18 holes are open, higher staff limits, turning buildings, buyable animals and
+  golfers who quit coming back (not more visitors, hardcore, left-handed golfers, set par, the cut content, the calendar
+  or the sandbox switches, which you tick yourself).
 - **Custom**: your own mix, as you ticked it in Preferences. Once you have a mix of your own, Custom brings it back after
   you tried a preset; until then the Game box skips it.
 
@@ -527,7 +527,7 @@ describes the preset in use while the pointer is on it). Below it the options ar
 along its top; a click on a tab, Left and Right or Tab turn them), one topic each. A banner under the tabs says what the
 page's ticks do:
 
-- **Gameplay** (gameplay): "Changes how the game plays." (weather, more visitors, walk-ins, left-handed
+- **Gameplay** (gameplay): "Changes how the game plays." (weather, more visitors, walk-ins, golfers who quit coming back, left-handed
   golfers, multiple tees, set par, hole boundaries, the second course, hardcore economy; below)
 - **Club** (gameplay): "Changes how you run the club: staff, land and buildings." (higher staff limits, staff reach,
   buyable animals, keep the land offer, eyesore demolition, moving the clubhouse, the cut content; below)
@@ -563,8 +563,8 @@ box (see *The title menu* and docs/FIXES.md).
 
 Each line on the Gameplay, Club and Sandbox pages carries a coloured tag at its right end saying how much it changes the game:
 green **Small change** (walk-ins, left-handed golfers, multiple tees, staff reach, buyable animals, keep the land offer,
-eyesore demolition, moving the clubhouse), amber **Medium change** (weather that matters, more visitors, set par, hole
-boundaries, higher staff limits, no new dandelions, the calendar), red **Big change** (hardcore economy, second course,
+eyesore demolition, moving the clubhouse), amber **Medium change** (weather that matters, more visitors, golfers who quit
+coming back, set par, hole boundaries, higher staff limits, no new dandelions, the calendar), red **Big change** (hardcore economy, second course,
 freeze golfer happiness, unlock all) or
 slate **Experimental** (the cut content). The foot of the box describes the line under the pointer in a sentence (on a
 touch screen the line last tapped); with none, it says how to read the box. Preferences > More > Search lists every option with
@@ -629,6 +629,14 @@ On the **Gameplay** page:
   member comes anyway, plays and pays the usual green fee (and may apply for membership afterwards, as any visitor may).
   The odds are `WALK_IN_ODDS` in sg-core's golfer.rs. With the extra off no draw is made, so a game plays exactly as
   before.
+- **Golfers who quit come back.** *(Medium change; in the OpenSGolf preset)* The town has a pool of 75 golfers. In the
+  original, a golfer who quits (storms off mid round, or leaves fed up with waiting, or is dropped on the clubhouse) is
+  struck off for good: a member resigns, and neither ever comes to play again. Nothing but a new game brings them back,
+  so after a bad spell fewer and fewer golfers come and the course empties. With this on, at the start of each month
+  about a quarter of those who quit (rounded up, so the last one too) decide to give the club another try: they come back
+  as visitors and can earn a membership again, and the ticker says who. Their quits still count against the hole they
+  left on. It can be ticked in a game already under way, and a club that lost most of its golfers fills up again within
+  a few months. The share is `COMEBACK_SHARE` in sg-core's golfer.rs. With the extra off nothing changes.
 - **Left-handed golfers.** *(Small change)* About one golfer in ten who arrives from now on is left-handed (decided by the game's own
   random draws when the golfer is made, and kept with the saved game). A left-hander is drawn as the mirror image of a
   right-hander while addressing the ball, swinging and following through, still facing the shot's target; walking,
