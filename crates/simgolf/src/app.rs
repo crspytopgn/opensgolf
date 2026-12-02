@@ -3784,6 +3784,10 @@ impl App {
         };
         let celebs = read("celebrities.dta").map(|t| sg_core::vips::parse_celebrities(&t)).unwrap_or_default();
         let mut pros = read("progolfers.dta").map(|t| sg_core::vips::parse_pros(&t)).unwrap_or_default();
+        // a pack's name list (only names change: the field, looks and play stay the table's)
+        if let Some(names) = read("pronames.dta") {
+            sg_core::vips::rename_pros(&mut pros, &names);
+        }
         // the pack's own pro files join the table (0x4659a0: Themes\<pack>\*.pro in directory order, which the port takes
         // as case-insensitive name order)
         let mut pro_files: Vec<PathBuf> = sg_core::fsutil::list_dir(self.game_path(&format!("Themes/{pack}")))

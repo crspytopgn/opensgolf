@@ -14,7 +14,7 @@ id = "my-desert-courses"          # unique, lower case, letters, digits and dash
 name = "Desert Courses"
 version = "1.2.0"                 # semantic version
 kind = "mod"                      # base | mod | translation | scenario
-api = 2                           # the mod API it was made for (section 12; 1 when left out)
+api = 3                           # the mod API it was made for (section 12; 1 when left out)
 authors = ["Your Name"]
 license = "CC-BY-SA-4.0"          # SPDX identifier
 description = "Adds two desert properties and a cactus garden."
@@ -338,6 +338,7 @@ my-pack/
   sfx/Sounds/Applause.ogg       replaces Sounds/Applause.wav
   music/Sounds/...              music lives under Sounds/ in the game folder too
   text/Themes/Standard/...      stories (TXT), characters (CHR, GLF), golfer lists (DTA), terrain descriptions
+  text/Themes/Standard/pronames.dta  new names for the pro golfers (below; OpenSGolf 0.9.15 or later, api = 3)
   fonts/manu3_.TTF              the game's fonts (KLEPTO__.TTF for titles, manu3_.TTF for most text)
   video/Flics/...               the intro videos (planned: not read yet)
   lang/en.txt, lang/de.txt      text over the string table (section 4)
@@ -372,6 +373,27 @@ What to know about replacement art and sound:
 * Sprites and animations (`.flc`) are replaced by FLC files or by PNG sprite sheets (section 11).
 * Bigger, sharper art than the original's: a high-resolution pack (`scale = 2` or `4`, section 11).
 * OGG Vorbis, mono or stereo, any sample rate; WAV 8 or 16 bit PCM. The game converts both to 44.1 kHz stereo.
+
+### Pro golfer names
+
+`text/Themes/Standard/pronames.dta` (or `text/Themes/<theme>/pronames.dta` for one theme) renames the professional
+golfers of the tournament fields and the touring pros without touching `progolfers.dta`: each pro keeps the looks and
+skills of the table in use (the player's own or the free set's), so tournaments, multiplayer and saved games play exactly
+as before. The file has a `[men]` and a `[women]` list, one name per line, strongest first, and `*` starts a comment:
+
+```
+* My pro names
+[men]
+Strongest Man
+Second Man
+[women]
+Strongest Woman
+```
+
+Each sex's pros are ranked by the sum of their skills and take the list's names in that order; pros past the end of a list
+keep their own names, and names are cut at 40 characters. Pros added by a theme's `*.pro` files keep theirs. Packs that
+use it need `api = 3` (older games would ignore the file, and refuse the pack instead). A saved game keeps the names its
+golfers already had.
 
 ### Data files
 
@@ -823,8 +845,8 @@ show_panel("association", #{
 
 ### Mod API version
 
-`api = 2` in the `[pack]` table of pack.toml says which mod API the pack was made for (1 when it is not given: packs made
-up to 0.9.3). The number goes up when a release changes what packs see in a way that can break them. A pack made for a
+`api = 3` in the `[pack]` table of pack.toml says which mod API the pack was made for (1 when it is not given: packs made
+up to 0.9.3; 2 from 0.9.4; 3 from 0.9.15, which reads `pronames.dta`). The number goes up when a release changes what packs see in a way that can break them. A pack made for a
 newer API than the game's is not loaded, and the Content screen says the game needs updating. Old packs are not kept
 working by the game: when one has a problem, the message adds that it was made for an older OpenSGolf, so its maker knows
 to update it.
