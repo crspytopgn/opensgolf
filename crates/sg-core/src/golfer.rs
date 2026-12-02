@@ -396,6 +396,9 @@ pub struct Club {
     /// celebrities.dta and progolfers.dta of the theme.
     pub celebrities: Vec<crate::vips::Celebrity>,
     pub pros: Vec<crate::vips::Pro>,
+    /// Pros the player renamed on a golfer's profile (row of `pros`: the name), laid over the theme's names when the
+    /// tables are read again (a loaded game).
+    pub pro_names: std::collections::BTreeMap<usize, String>,
     /// The pro's skill bytes (0x5a5a04) and which he has (0x4c2c9c), points left to hand out, the wager level L (0x59b730),
     /// the famous golfer who challenged the club (0x4c2e14) and matches won.
     pub pro_skill: [u8; 16],
@@ -606,6 +609,7 @@ impl Club {
             aim_corner: false,
             aim_lock: 0,
             pros: Vec::new(),
+            pro_names: Default::default(),
             year: 0,
             fees_this_year: 0,
             cash: 0,

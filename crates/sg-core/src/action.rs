@@ -493,6 +493,16 @@ pub enum Action {
     /// A hole given the player's own name (empty: the original's name again).
     #[serde(rename = "hole_name")]
     HoleName { hole: usize, name: String },
+    /// A golfer renamed on the profile page: person record `record`, and famous pro row `pro` too when the golfer is one
+    /// (so the pro keeps the name in later tournaments).
+    #[serde(rename = "golfer_name")]
+    GolferName {
+        #[serde(rename = "r")]
+        record: usize,
+        name: String,
+        #[serde(default)]
+        pro: Option<usize>,
+    },
     /// The career over: the game goes on as a sandbox.
     #[serde(rename = "sandbox")]
     ContinueSandbox,

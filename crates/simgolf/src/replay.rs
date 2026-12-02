@@ -475,6 +475,19 @@ impl App {
                 }
                 _ => false,
             },
+            Action::GolferName { record, name, pro } => {
+                if name.trim().is_empty() || *record >= self.club.roster.len() {
+                    return false;
+                }
+                self.club.roster[*record].name = name.clone();
+                if let Some(u) = *pro {
+                    if let Some(p) = self.club.pros.get_mut(u) {
+                        p.name = name.clone();
+                        self.club.pro_names.insert(u, name.clone());
+                    }
+                }
+                true
+            }
             Action::Rename(n) => {
                 self.club.course_name = n.clone();
                 self.course_name = n.clone();

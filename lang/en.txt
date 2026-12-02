@@ -3066,6 +3066,7 @@ STR_GPROFILE_NOT_HERE                    :Not on the course now.
 STR_GPROFILE_BIO                         :Bio
 STR_GPROFILE_NO_BIO                      :No bio yet: Edit bio writes one.
 STR_GPROFILE_EDIT_BIO                    :Edit bio
+STR_GPROFILE_RENAME                      :Rename
 STR_GPROFILE_SAID                        :What {GOLFER} has said
 STR_GPROFILE_NOTHING_SAID                :Nothing heard yet this game.
 STR_GPROFILE_ROUNDS                      :Rounds
@@ -3115,9 +3116,10 @@ STR_LAB_NO_ROUNDS                        :no rounds played yet
 STR_LAB_FIGURES                          :fun {FUN}, average {AVG} over {ROUNDS} rounds
 STR_LAB_BEFORE                           :Before ({DATE}): {YARDS} yds, par {PAR}, {FIGURES}
 STR_LAB_SINCE                            :Since: {YARDS} yds, par {PAR}, {FIGURES}
-STR_GPROFILE_HELP                        :L locate, C card, B edit bio, R rounds, Up/Down scroll; Esc, Enter or a click outside the box goes back.
+STR_GPROFILE_HELP                        :L locate, C card, B edit bio, R rounds, N rename, Up/Down scroll; Esc, Enter or a click outside the box goes back.
 STR_RENAME_EMPLOYEE                     :Rename the employee:
 STR_RENAME_BIO                          :The golfer's bio:
+STR_RENAME_GOLFER                       :The golfer's name:
 STR_RENAME_HOLE                         :Name this hole (empty for its own name):
 # The path view
 STR_PATHVIEW_TITLE                      :Path view (Shift+V)
@@ -3965,5 +3967,5 @@ STR_EXTRAS_DESC_SHORE_CORNERS           :The shore runs on round the corners of 
 STR_TOAST_HEIGHT_PICKED                 :Corner picked: Raise and Lower step it.
 STR_GPROFILE_LINES                      :Lines
 STR_GPROFILE_LINES_HEAD                 :What {GOLFER} says: click a line to write the golfer's own
-STR_GPROFILE_HELP_LINES                 :L locate, C card, B edit bio, R rounds, S lines, Up/Down scroll; Esc, Enter or a click outside goes back.
+STR_GPROFILE_HELP_LINES                 :L locate, C card, B edit bio, R rounds, N rename, S lines, Up/Down scroll; Esc, Enter or a click outside goes back.
 STR_RENAME_SAYING                       :The golfer's line (empty for the usual one)
