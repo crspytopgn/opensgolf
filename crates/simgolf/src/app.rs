@@ -94,6 +94,9 @@ pub struct Prop {
     pub hidden: bool,
     /// Scenery regenerated from the terrain after edits.
     pub tree: bool,
+    /// A tree on the land past the property (the Beyond your land line's blurred land, beyond.rs): how far it has faded into
+    /// the haze (0 for everything on the course). Only drawn, softened, on the course view.
+    pub beyond: f32,
     /// A scenic tree (and the flowers round its foot) on a scenic tile: hidden with the trees by the clear view
     /// (`App::scenery_hidden`).
     pub scenic: bool,
@@ -159,6 +162,7 @@ impl Default for Prop {
             golfer: None,
             hidden: false,
             tree: false,
+            beyond: 0.0,
             scenic: false,
             grow_tile: None,
             sprout: None,
@@ -2150,6 +2154,9 @@ impl App {
                 ..Default::default()
             });
         }
+        // and the trees on the land past the property (beyond.rs)
+        let beyond = self.beyond_trees();
+        self.props.extend(beyond);
     }
 
     /// Pushes a decoration sprite as a prop on tile (a, b).

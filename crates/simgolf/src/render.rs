@@ -74,9 +74,15 @@ impl App {
             // Enhanced graphics (fx.rs): the sky, the ground with the effects' light, the water shader
             self.fx_draw_ground(g, &proj, &mv, &lit, &overlay);
         } else {
-            // the Beyond your land line (beyond.rs): the sky or the haze behind, the blurred land past the property
-            self.draw_beyond_background(g, false, &lit);
-            self.draw_beyond_land(g, &lit);
+            // the Beyond your land line (beyond.rs): the sky or the haze behind, the blurred land past the property (built
+            // again without Enhanced graphics' season)
+            if self.beyond.season != [0; 2] && crate::extras::land_beyond() {
+                self.beyond.season = [0; 2];
+                self.build_beyond(g);
+                self.refresh_trees();
+            }
+            self.draw_beyond_background(g, false, &lit, None);
+            self.draw_beyond_land(g, &lit, None);
             for b in &self.batches {
                 g.draw_mesh(Mode::Solid, &b.mesh, b.tex, &lit);
             }
@@ -321,7 +327,7 @@ impl App {
                 continue;
             }
             let (x, z) = if smooth { (shown[i].0, shown[i].1) } else { (p.x, p.z) };
-            let y = self.terrain.height_at(x, z);
+            let y = if p.beyond > 0.0 { self.beyond_height(x, z) } else { self.terrain.height_at(x, z) };
             items.push((mv[2] * x + mv[6] * y + mv[10] * z, i));
         }
         items.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
@@ -345,9 +351,23 @@ impl App {
             // Enhanced graphics only: the time of day, rain and clouds tint the pre-lit sprite (fx_light.rs); the seasons
             // recolour trees, the wind bends them, lit windows glow at dusk (fx_nature.rs, fx_night.rs)
             let tint = if crate::fx::active() { app.fx_sprite_tint(p.x, p.z, shadow) } else { None };
+            // a tree past the property (beyond.rs): no wind or glow, faded into the haze, and drawn softened below
+            let soft = p.beyond > 0.0;
+            let tint = if soft {
+                let t = tint.unwrap_or([1.0; 4]);
+                let a = 1.0 - 0.9 * p.beyond;
+                // (drawn as four overlapping copies: each one's share of the whole)
+                let each = 1.0 - (1.0 - a).powf(0.25);
+                Some([t[0] * 0.94, t[1] * 0.96, t[2] * 0.94, t[3] * each])
+            } else {
+                tint
+            };
             let (tex, bend, glow) =
                 if crate::fx::active() && !shadow { app.fx_sprite_extras(g, si, view, &p, tex) } else { (tex, None, None) };
-            let y = app.terrain.height_at(p.x, p.z) + if shadow { 0.0 } else { p.lift };
+            // (a softened tree keeps the season's colours, not the wind)
+            let (bend, glow) = if soft { (None, None) } else { (bend, glow) };
+            let ground = if soft { app.beyond_height(p.x, p.z) } else { app.terrain.height_at(p.x, p.z) };
+            let y = ground + if shadow { 0.0 } else { p.lift };
             // the exe's screen offset, in world units along the eye's axes
             let (ox, oy) = (p.shift.0 * px, -p.shift.1 * px);
             let p = Prop { x: p.x + rx * ox + ux * oy, z: p.z + rz * ox + uz * oy, ..p };
@@ -438,6 +458,23 @@ impl App {
                             let (y0, y1) = (t + (b - t) * v0, t + (b - t) * v1);
                             g.quad(Mode::Flat, Some(tex), u, [c(x0, y0, u0, v0), c(x1, y0, u1, v0), c(x1, y1, u1, v1), c(x0, y1, u0, v1)]);
                         }
+                    }
+                }
+                // softened: four copies apart by a share of the picture's height, so the land past the property stays out of
+                // focus at any zoom
+                None if soft => {
+                    let j = (0.04 * (t - b)).max(1.5 * px);
+                    for (dx, dy) in [(-j, 0.0), (j, 0.0), (0.0, -j), (0.0, j)] {
+                        let o = |v: Vert| Vert {
+                            pos: [v.pos[0] + rx * dx + ux * dy, v.pos[1] + ry * dx + uy * dy, v.pos[2] + rz * dx + uz * dy],
+                            ..v
+                        };
+                        g.quad(
+                            Mode::Flat,
+                            Some(tex),
+                            u,
+                            [c(l, t, 0.0, 0.0), c(r, t, 1.0, 0.0), c(r, b, 1.0, 1.0), c(l, b, 0.0, 1.0)].map(o),
+                        );
                     }
                 }
                 None => g.quad(Mode::Flat, Some(tex), u, [c(l, t, 0.0, 0.0), c(r, t, 1.0, 0.0), c(r, b, 1.0, 1.0), c(l, b, 0.0, 1.0)]),

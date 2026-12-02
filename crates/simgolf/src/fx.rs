@@ -1097,14 +1097,23 @@ impl App {
         }
         let (lit, overlay) = (&lit, &overlay);
         if crate::extras::land_beyond() {
-            // the Beyond your land line's blurred land fading into its haze (beyond.rs)
-            self.draw_beyond_background(g, true, lit);
-            self.draw_beyond_land(g, lit);
+            // the Beyond your land line's blurred land fading into its haze (beyond.rs), in the season (built again when it
+            // turns) and taking the sky's colour low down (the time of day, the weather)
+            let q = |v: f32| (v.clamp(0.0, 1.0) * 8.0).round() as u8;
+            let season = [q(atm.season.snow.max(atm.snow)), q(atm.season.autumn)];
+            if season != self.beyond.season {
+                self.beyond.season = season;
+                self.build_beyond(g);
+                self.refresh_trees();
+            }
+            let tint = atm.tinted.then_some(atm.sky_low);
+            self.draw_beyond_background(g, true, lit, tint);
+            self.draw_beyond_land(g, lit, tint);
         } else if s.sky {
             self.fx_sky(g, &atm);
         } else {
             // the Beyond your land line's sky (beyond.rs) when Enhanced graphics' own is off
-            self.draw_beyond_background(g, false, lit);
+            self.draw_beyond_background(g, false, lit, None);
         }
         let season_on = atm.season.fresh + atm.season.autumn + atm.season.frost + atm.season.dew + atm.snow + atm.parched > 0.0;
         let terrain_fx = s.lighting || s.occlusion || s.shadows || atm.cloud > 0.0 || atm.mist > 0.0 || atm.wet > 0.0 || season_on;

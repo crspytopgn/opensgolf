@@ -12,8 +12,9 @@ Enhanced graphics and HD.
 
 - **Beyond your land (optional):** a new line on the Play page of Game options, off by default. *Sky* puts a blue sky where the original
   shows black past your land, as Enhanced graphics does, now with Classic graphics too. *Blurred land* shows the real
-  land you may buy later, blurred, and land going on past the map's edge into the haze, with a clear white line round
-  the land you own.
+  land you may buy later, blurred, with its trees, and land going on past the map's edge into the haze, with a faint line
+  and a soft shadow round the land you own. Each course type has its own land outside, and with Enhanced graphics it
+  follows the seasons and the time of day.
 
 ## 0.9.14 (1 December 2026)
 

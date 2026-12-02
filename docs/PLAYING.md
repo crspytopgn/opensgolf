@@ -828,7 +828,11 @@ On the **Looks** page:
   graphics draws behind the course with Classic graphics too. *Blurred land* draws the land the property does not own yet
   as a soft, blurred picture of what it really is (the woods, rough and water the land generator made there, which is what
   buying a tract on the land screen gives you), carries land on past the map's edge into a haze so the world looks
-  endless, and draws a white line round the land you own. The land outside stays as it was: you still buy it only through
+  endless, and draws a faint pale line and a soft shadow round the land you own. Land you could buy shows a little
+  clearer than land past the map's edge, which can never be bought. The woods outside keep their trees, softened and
+  thinning out past the map's edge; desert, tropical and links courses get their own land outside (sand and rock, palms,
+  dunes and gorse). With Enhanced graphics the land outside follows the seasons (autumn colours, snow) and the far haze
+  takes the sky's colour at dawn and dusk. The land outside stays as it was: you still buy it only through
   the land screen, after the County Commissioner approves an expansion (or whenever you like with *Keep the land offer*).
   The one-tile ring at the map's very edge belongs to no tract and can never be bought, and past the map there is nothing
   to buy: that land is only scenery. Kept as `sky_beyond` and `land_beyond` under `ui_extras` in `settings.json`.

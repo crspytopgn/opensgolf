@@ -27,6 +27,9 @@ pub struct Beyond {
     /// The veil over the land past the property: its blurred colours, the woods' canopy and the haze, alpha blended over
     /// `ground` (None while the extra is off).
     pub mesh: Option<Mesh>,
+    /// The haze again, white with its strength as alpha, drawn over the veil in the sky's colour of the hour (Enhanced
+    /// graphics' time of day and weather).
+    sky: Option<Mesh>,
     /// The land past the property in its own ground pictures, softened (`blurred`), one batch per picture.
     pub ground: Vec<crate::app::Batch>,
     /// The line round the owned land: segments in world units.
@@ -35,6 +38,14 @@ pub struct Beyond {
     pub haze: [f32; 3],
     /// Whether the batches were built with the blurred land (a change rebuilds them).
     pub built: bool,
+    /// The land's height at each tile corner of the grown grid (world units, `corners` across), for the trees on it.
+    heights: Vec<f32>,
+    corners: i32,
+    /// The trees drawn past the property, softened (`App::beyond_trees`): tile, tree type and how far each has faded.
+    trees: Vec<(i32, i32, u8, f32)>,
+    /// The season the land was built in (Enhanced graphics' seasons, in eighths: snow lying, autumn), rebuilt when it
+    /// changes.
+    pub season: [u8; 2],
     /// Average colour of each texture file (None when it could not be read).
     colours: HashMap<PathBuf, Option<[f32; 3]>>,
     /// A softened copy of each texture file on the GPU (None when it could not be read).
@@ -91,6 +102,42 @@ fn is_water(ty: u8) -> bool {
 fn is_trees(ty: u8) -> bool {
     (land::T_TREE..=land::T_ELM).contains(&ty)
 }
+
+/// The land past the map's edge for a theme (the exe's theme number), from two noises in 0..1: `n` picks the patch, `m` the
+/// kind of tree from `kinds` (the map's own trees, by how many of each it has).
+fn patch(theme: u8, n: f32, m: f32, kinds: &[(u8, f32)]) -> u8 {
+    let tree = || {
+        let total: f32 = kinds.iter().map(|k| k.1).sum();
+        let mut at = m * total;
+        for &(t, w) in kinds {
+            if at < w {
+                return t;
+            }
+            at -= w;
+        }
+        kinds.last().map_or(land::T_TREE, |k| k.0)
+    };
+    match theme {
+        // Desert: sand with outcrops of rock and a few cacti and Joshua trees
+        1 if n > 0.72 => tree(),
+        1 if n < 0.24 => land::T_ROCKS,
+        1 if n < 0.34 => land::T_DEEP_ROUGH,
+        // Tropical: thick with palms and tropical trees
+        2 if n > 0.55 => tree(),
+        // Links: open dunes, gorse and a few stands of pines
+        3 if n > 0.7 => tree(),
+        3 if n > 0.58 => land::T_BRUSH,
+        3 if n < 0.33 => land::T_DEEP_ROUGH,
+        1 | 3 => land::T_ROUGH,
+        // Parkland: woods and rough
+        _ if n > 0.6 => tree(),
+        _ if n < 0.3 => land::T_DEEP_ROUGH,
+        _ => land::T_ROUGH,
+    }
+}
+
+/// Tiles past the map's edge that get real (softened) trees; further out the woods are only their canopy's colour.
+const TREE_REACH: f32 = 6.0;
 
 impl App {
     /// A tile's real type: its own, or for out-of-bounds land the type the land generator gave it before it marked the border
@@ -200,7 +247,7 @@ impl App {
     /// Builds the blurred land past the property and the line round the owned land (with the course's batches), or drops
     /// them when the extra is off.
     pub(crate) fn build_beyond(&mut self, g: &mut Gfx) {
-        if let Some(m) = self.beyond.mesh.take() {
+        for m in [self.beyond.mesh.take(), self.beyond.sky.take()].into_iter().flatten() {
             g.delete_mesh(m);
         }
         for b in self.beyond.ground.drain(..) {
@@ -219,9 +266,12 @@ impl App {
         let out = |x: i32, y: i32| (-x).max(x - (w - 1)).max(-y).max(y - (h - 1)).max(0) as f32;
         // the haze: the theme's rough, paled towards the sky low down
         let rough = self.beyond_colour(land::T_ROUGH, 0, set_at(&self.terrain, w / 2, h / 2));
+        // the colours and pictures looked up once each (a tile type, its depth, the texture set)
+        let mut colour_of: HashMap<(u8, u8, u8), [f32; 3]> = HashMap::new();
+        let mut colour =
+            |app: &mut App, ty: u8, var: u8, set: u8| *colour_of.entry((ty, var, set)).or_insert_with(|| app.beyond_colour(ty, var, set));
         let look = crate::fx::theme_look(self.exe_theme());
-        let haze = mix(desaturate(rough, 0.15), look.sky_low, 0.45);
-        self.beyond.haze = haze;
+        let mut haze = mix(desaturate(rough, 0.15), look.sky_low, 0.45);
         // how much of the edge round an edge tile is water (the sea, when most of it is)
         let edge_water: Vec<bool> = (0..w * h).map(|i| is_water(self.beyond_real(i % w, i / w).0)).collect();
         let sea_at = |cx: i32, cy: i32| {
@@ -241,6 +291,31 @@ impl App {
                 0.0
             }
         };
+        // the map's own kinds of tree, for the woods past its edge (the theme's own when it has none)
+        let theme = self.exe_theme();
+        let mut kinds: Vec<(u8, f32)> = [land::T_TREE, land::T_PINE, land::T_PALM].iter().map(|&t| (t, 0.0)).collect();
+        for y in 0..h {
+            for x in 0..w {
+                let t = self.beyond_real(x, y).0;
+                if let Some(k) = kinds.iter_mut().find(|k| k.0 == t) {
+                    k.1 += 1.0;
+                }
+            }
+        }
+        kinds.retain(|k| k.1 > 0.0);
+        if kinds.is_empty() {
+            kinds = match theme {
+                2 => vec![(land::T_PALM, 2.0), (land::T_PINE, 1.0)],
+                3 => vec![(land::T_PINE, 2.0), (land::T_PALM, 1.0)],
+                _ => vec![(land::T_TREE, 2.0), (land::T_PINE, 1.0)],
+            };
+        }
+        // Enhanced graphics' season (fx_nature.rs, fx_winter.rs): snow lying, autumn's colours
+        let [snow, autumn] = self.beyond.season.map(|q| q as f32 / 8.0);
+        // the far land under snow too
+        haze = mix(haze, [0.88, 0.9, 0.94], 0.7 * snow);
+        self.beyond.haze = haze;
+        self.beyond.trees.clear();
         // each tile's type and colour on the grown grid
         let mut types = vec![(land::T_ROUGH, 0u8); (gw * gh) as usize];
         let mut cols = vec![[0f32; 3]; (gw * gh) as usize];
@@ -262,33 +337,44 @@ impl App {
                     // past the map's edge: the edge's land for a couple of tiles, then a patchwork of rough and woods
                     let n = fbm(x as f32 * 0.11, y as f32 * 0.11);
                     if d > 2.0 || !matches!(ty, land::T_ROUGH | land::T_DEEP_ROUGH | land::T_BRUSH | 13..=16 | land::T_ROCKS) {
-                        ty = if n > 0.6 {
-                            land::T_TREE
-                        } else if n < 0.3 {
-                            land::T_DEEP_ROUGH
-                        } else {
-                            land::T_ROUGH
-                        };
+                        ty = patch(theme, n, noise(x as f32 * 0.21 + 50.0, y as f32 * 0.21 + 3.0), &kinds);
                         var = 0;
                     }
                 }
-                if self.terrain.desert && is_trees(ty) {
-                    ty = land::T_BRUSH;
+                if ty == land::T_ELM {
+                    ty = land::T_TREE;
+                }
+                // real trees on the land the property does not own, and for a few tiles past the map's edge
+                let off_course = !self.terrain.inside(x, y) || self.terrain.type_at(x, y) == land::T_OUT as i32;
+                // (thinning out with the distance, so the woods' trees do not end in a line)
+                let thin = noise(x as f32 * 0.9 + 0.5, y as f32 * 0.9 + 0.5) < 1.0 - d / (TREE_REACH + 1.0);
+                if is_trees(ty) && off_course && d <= TREE_REACH && thin {
+                    let fade = if d > 0.0 { 0.15 + 0.75 * smoothstep(0.0, TREE_REACH + 1.0, d) } else { 0.15 };
+                    self.beyond.trees.push((x, y, ty, fade));
                 }
                 let i = (gy * gw + gx) as usize;
                 types[i] = (ty, var);
-                cols[i] = self.beyond_colour(ty, var, set_at(&self.terrain, x, y));
+                let set = set_at(&self.terrain, x, y);
+                cols[i] = colour(self, ty, var, set);
                 cover[i] = match ty {
                     land::T_ROUGH => 0.0,
                     land::T_DEEP_ROUGH | land::T_BRUSH => 0.55,
+                    // a desert's trees stand apart on the sand
+                    t if is_trees(t) && theme == 1 => 0.35,
                     t if is_trees(t) => 0.9,
                     t if is_water(t) => 0.95,
                     _ => 0.8,
                 };
-                if is_trees(ty) {
-                    // a wood from above is its canopy: the trees' green, darker than the rough
-                    let c = self.beyond_colour(land::T_ROUGH, 0, set_at(&self.terrain, x, y));
-                    cols[i] = [c[0] * 0.55, c[1] * 0.72, c[2] * 0.5];
+                if is_trees(ty) && theme != 1 {
+                    // a wood from above is its canopy: the trees' green, darker than the rough, turning in the autumn
+                    let c = colour(self, land::T_ROUGH, 0, set);
+                    cols[i] = mix([c[0] * 0.55, c[1] * 0.72, c[2] * 0.5], [0.50, 0.33, 0.14], 0.65 * autumn);
+                }
+                if snow > 0.0 && !is_water(ty) {
+                    // snow lying hides the ground's picture (the woods' canopy less)
+                    let k = (snow * if is_trees(ty) { 0.9 } else { 1.4 }).min(0.95);
+                    cols[i] = mix(cols[i], [0.92, 0.94, 0.98], k);
+                    cover[i] = cover[i].max(k);
                 }
             }
         }
@@ -324,6 +410,12 @@ impl App {
         // the veil over the ground pictures: the blurred colours (so the pictures' detail softens further away), the woods'
         // canopy, and the haze past the map's edge
         let mut alpha = vec![0f32; (gw * gh) as usize];
+        let mut fade = vec![0f32; (gw * gh) as usize];
+        // land the tracts can sell (sg_core::tracts: the map but its one-tile edge ring) shows clearer than land that can
+        // never be bought
+        let side = sg_core::tracts::side();
+        let buyable = |x: i32, y: i32| (1..1 + 3 * side).contains(&x) && (1..1 + 3 * side).contains(&y) && x < w && y < h;
+        let owned = |x: i32, y: i32| self.terrain.inside(x, y) && self.terrain.type_at(x, y) != land::T_OUT as i32;
         for gy in 0..gh {
             for gx in 0..gw {
                 let (x, y) = (gx - r, gy - r);
@@ -334,9 +426,32 @@ impl App {
                 let round = (ox * ox + oy * oy).sqrt() * (0.85 + 0.3 * fbm(x as f32 * 0.07 + 31.0, y as f32 * 0.07 - 17.0));
                 let f = if d > 0.0 { smoothstep(0.0, r as f32 * 0.8, round) } else { 0.0 };
                 cols[i] = mix(desaturate(cols[i], 0.08), haze, f);
+                fade[i] = f;
                 // a light veil even over the rough (softer and paler than the owned land), more past the map's edge
-                let near = if d > 0.0 { 0.25 + 0.2 * smoothstep(0.0, 8.0, d) } else { 0.15 };
-                alpha[i] = (near + (1.0 - near) * cover[i]).max(f).min(1.0);
+                let near = if d > 0.0 {
+                    0.25 + 0.2 * smoothstep(0.0, 8.0, d)
+                } else if buyable(x, y) {
+                    0.08
+                } else {
+                    0.22
+                };
+                let mut a = (near + (1.0 - near) * cover[i]).max(f).min(1.0);
+                // a soft shadow just outside the owned land, so it stands out without a stronger line
+                let mut gap = f32::MAX;
+                for dy in if owned(x, y) || d > 3.0 { 0..0 } else { -3..4 } {
+                    for dx in -3..4 {
+                        if owned(x + dx, y + dy) {
+                            gap = gap.min(((dx * dx + dy * dy) as f32).sqrt());
+                        }
+                    }
+                }
+                let shade = 1.0 - smoothstep(1.0, 3.2, gap);
+                if shade > 0.0 {
+                    cols[i] = cols[i].map(|c| c * (1.0 - 0.3 * shade));
+                    a = a.max(0.4 * shade);
+                }
+                // the grid's outer ring dissolves into the haze behind it (drawn without its ground picture)
+                alpha[i] = a * (1.0 - smoothstep(r as f32 - 8.0, r as f32, d));
             }
         }
         // corner heights on the grown grid: the map's own, and past the edge the edge's height easing into low hills (the
@@ -353,6 +468,23 @@ impl App {
         if sea == f32::MAX {
             sea = 3.0;
         }
+        // water tiles summed over the grid (a summed-area table), for the share of water in a 14 x 14 window round a corner
+        // (the window's tiles past the grid count as the edge tile's, as when clamped)
+        let (sw, sh) = (gw + 14, gh + 14);
+        let mut sat = vec![0i32; ((sw + 1) * (sh + 1)) as usize];
+        for sy in 0..sh {
+            for sx in 0..sw {
+                let t = types[((sy - 7).clamp(0, gh - 1) * gw + (sx - 7).clamp(0, gw - 1)) as usize].0;
+                let k = ((sy + 1) * (sw + 1) + sx + 1) as usize;
+                sat[k] = is_water(t) as i32 + sat[k - 1] + sat[k - (sw + 1) as usize] - sat[k - (sw + 2) as usize];
+            }
+        }
+        let wet_in = |gx: i32, gy: i32| {
+            // tiles gx - 7 .. gx + 6 (grid), i.e. gx .. gx + 13 in the padded table
+            let at = |x: i32, y: i32| sat[(y * (sw + 1) + x) as usize];
+            let (x0, y0, x1, y1) = (gx, gy, gx + 14, gy + 14);
+            (at(x1, y1) - at(x0, y1) - at(x1, y0) + at(x0, y0)) as f32 / 196.0
+        };
         let (cw, ch) = (gw + 1, gh + 1);
         let mut hgt = vec![0f32; (cw * ch) as usize];
         for gy in 0..ch {
@@ -363,26 +495,29 @@ impl App {
                 let d = (-x).max(x - w).max(-y).max(y - h).max(0) as f32;
                 // the share of water in the tiles round the corner: the land flattens towards the water, so a shore past
                 // the map is a soft beach, not a step
-                let mut wet = 0.0;
-                for dy in -7..7 {
-                    for dx in -7..7 {
-                        let t = types[((gy + dy).clamp(0, gh - 1) * gw + (gx + dx).clamp(0, gw - 1)) as usize].0;
-                        wet += is_water(t) as i32 as f32 / 196.0;
-                    }
-                }
+                let wet = if d == 0.0 { 0.0 } else { wet_in(gx, gy) };
                 let level = if d == 0.0 {
                     edge
                 } else {
-                    let hills = 3.0 + 2.5 * fbm(x as f32 * 0.07 + 40.0, y as f32 * 0.07 - 9.0);
+                    // low hills; dunes on a links course, smaller and closer together
+                    let hills = if theme == 3 {
+                        3.0 + 3.0 * fbm(x as f32 * 0.16 + 40.0, y as f32 * 0.16 - 9.0)
+                    } else {
+                        3.0 + 2.5 * fbm(x as f32 * 0.07 + 40.0, y as f32 * 0.07 - 9.0)
+                    };
                     let away = edge + (hills - edge) * smoothstep(0.0, 10.0, d);
                     // down to the sea's level by the water
                     let by_water = edge + (sea - edge) * smoothstep(0.0, 4.0, d);
-                    away + (by_water - away) * smoothstep(0.0, 0.9, wet)
+                    let near = away + (by_water - away) * smoothstep(0.0, 0.9, wet);
+                    // level by the grid's far edge, so it meets the flat haze behind it unseen (the light on a slope differs)
+                    near + (4.0 - near) * smoothstep(r as f32 - 18.0, r as f32 - 3.0, d)
                 };
                 hgt[(gy * cw + gx) as usize] = level * HEIGHT_STEP;
             }
         }
         let (ox, oz) = (-(w as f32) * TILE_SIZE * 0.5, -(h as f32) * TILE_SIZE * 0.5);
+        self.beyond.heights = hgt.clone();
+        self.beyond.corners = cw;
         let hc = |gx: i32, gy: i32| hgt[(gy.clamp(0, ch - 1) * cw + gx.clamp(0, cw - 1)) as usize];
         // a corner's colour: the four tiles round it
         let cc = |gx: i32, gy: i32| {
@@ -397,17 +532,37 @@ impl App {
             s
         };
         // the veil sits a hair above the ground pictures (the overlay's depth test passes only nearer)
+        // each corner's veil vertex, made once
+        let mut at_corner = Vec::with_capacity((cw * ch) as usize);
+        for gy in 0..ch {
+            for gx in 0..cw {
+                let (x, z) = (ox + (gx - r) as f32 * TILE_SIZE, oz + (gy - r) as f32 * TILE_SIZE);
+                let (dx, dz) = (hc(gx + 1, gy) - hc(gx - 1, gy), hc(gx, gy + 1) - hc(gx, gy - 1));
+                let n = [-dx / (2.0 * TILE_SIZE), 1.0, -dz / (2.0 * TILE_SIZE)];
+                let l = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
+                let mut q = Vert::new(x, hc(gx, gy) + 4.0, z, 0.0, 0.0).col(cc(gx, gy));
+                q.normal = n.map(|k| k / l);
+                at_corner.push(q);
+            }
+        }
         let vert = |gx: i32, gy: i32, u: f32, v: f32, veil: bool| {
-            let (x, z) = (ox + (gx - r) as f32 * TILE_SIZE, oz + (gy - r) as f32 * TILE_SIZE);
-            let (dx, dz) = (hc(gx + 1, gy) - hc(gx - 1, gy), hc(gx, gy + 1) - hc(gx, gy - 1));
-            let n = [-dx / (2.0 * TILE_SIZE), 1.0, -dz / (2.0 * TILE_SIZE)];
-            let l = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
-            let c = if veil { cc(gx, gy) } else { [1.0; 4] };
-            let mut q = Vert::new(x, hc(gx, gy) + if veil { 4.0 } else { 0.0 }, z, u, v).col(c);
-            q.normal = n.map(|k| k / l);
-            q
+            let q = at_corner[(gy * cw + gx) as usize];
+            if veil {
+                q
+            } else {
+                Vert { pos: [q.pos[0], q.pos[1] - 4.0, q.pos[2]], uv: [u, v], color: [1.0; 4], ..q }
+            }
         };
+        let mut picture: HashMap<u8, Option<miniquad::TextureId>> = HashMap::new();
         let mut veil = Vec::new();
+        let mut sky = Vec::new();
+        let fc = |gx: i32, gy: i32| {
+            let mut s = 0.0;
+            for (dx, dy) in [(-1, -1), (0, -1), (-1, 0), (0, 0)] {
+                s += fade[((gy + dy).clamp(0, gh - 1) * gw + (gx + dx).clamp(0, gw - 1)) as usize] * 0.25;
+            }
+            s
+        };
         let mut ground: std::collections::BTreeMap<u32, (miniquad::TextureId, Vec<Vert>)> = Default::default();
         let mut keys: HashMap<miniquad::TextureId, u32> = HashMap::new();
         for gy in 0..gh {
@@ -423,12 +578,28 @@ impl App {
                     vert(gx + 1, gy + 1, 0.0, 0.0, true),
                 );
                 veil.extend_from_slice(&[a, c, d, a, d, b]);
+                let hz = |q: Vert, gx: i32, gy: i32| {
+                    let up = Vert { pos: [q.pos[0], q.pos[1] + 2.0, q.pos[2]], ..q };
+                    up.col([1.0, 1.0, 1.0, fc(gx, gy)])
+                };
+                sky.extend_from_slice(&[
+                    hz(a, gx, gy),
+                    hz(c, gx, gy + 1),
+                    hz(d, gx + 1, gy + 1),
+                    hz(a, gx, gy),
+                    hz(d, gx + 1, gy + 1),
+                    hz(b, gx + 1, gy),
+                ]);
                 // the ground picture, once a tile as the course's own, where the haze has not yet hidden it; further out the
                 // veil's own colours, opaque
                 let (ty, var) = types[(gy * gw + gx) as usize];
                 // the rough's picture under every tile: woods, water and the rest come from the veil, which blends them softly
                 let _ = (ty, var);
-                let tex = self.beyond_texture(g, land::T_ROUGH, 0, set_at(&self.terrain, x, y));
+                if out(x, y) >= r as f32 - 8.0 {
+                    continue;
+                }
+                let set = set_at(&self.terrain, x, y);
+                let tex = *picture.entry(set).or_insert_with(|| self.beyond_texture(g, land::T_ROUGH, 0, set));
                 let opaque = |q: Vert| Vert { color: [q.color[0], q.color[1], q.color[2], 1.0], ..q };
                 let (tex, quad) = match tex {
                     Some(t) => (
@@ -449,6 +620,7 @@ impl App {
             }
         }
         self.beyond.mesh = Some(g.mesh(&veil));
+        self.beyond.sky = Some(g.mesh(&sky));
         self.beyond.ground = ground.into_values().map(|(tex, v)| crate::app::Batch { tex, mesh: g.mesh(&v) }).collect();
         // the line round the owned land: every side of an owned tile whose neighbour is out of bounds or off the map
         let lift = 2.0;
@@ -478,30 +650,107 @@ impl App {
         }
     }
 
+    /// The blurred land's height at a world point (the course's own where there is none).
+    pub(crate) fn beyond_height(&self, x: f32, z: f32) -> f32 {
+        let cw = self.beyond.corners;
+        if self.beyond.heights.is_empty() || cw < 2 {
+            return self.terrain.height_at(x, z);
+        }
+        let ch = self.beyond.heights.len() as i32 / cw;
+        let gx = x / TILE_SIZE + self.terrain.w as f32 * 0.5 + REACH as f32;
+        let gz = z / TILE_SIZE + self.terrain.h as f32 * 0.5 + REACH as f32;
+        let (ix, iz) = (gx.floor() as i32, gz.floor() as i32);
+        let (fx, fz) = (gx - ix as f32, gz - iz as f32);
+        let at = |a: i32, b: i32| self.beyond.heights[(b.clamp(0, ch - 1) * cw + a.clamp(0, cw - 1)) as usize];
+        let top = at(ix, iz) + (at(ix + 1, iz) - at(ix, iz)) * fx;
+        let bottom = at(ix, iz + 1) + (at(ix + 1, iz + 1) - at(ix, iz + 1)) * fx;
+        top + (bottom - top) * fz
+    }
+
+    /// The trees on the land past the property, chosen as the exe's tile loop chooses the course's (sg_core::decor): on the
+    /// map, from the land as it really is; past its edge, as in the middle of a wood of that kind.
+    pub(crate) fn beyond_trees(&mut self) -> Vec<crate::app::Prop> {
+        let Some(l) = self.land.as_ref() else { return Vec::new() };
+        if self.beyond.trees.is_empty() || l.n != self.terrain.w {
+            return Vec::new();
+        }
+        let n = land::mn();
+        let mut real = l.ty.clone();
+        if l.original.len() == real.len() {
+            for (k, t) in real.iter_mut().enumerate() {
+                if *t == land::T_OUT && is_trees(l.original[k]) {
+                    *t = l.original[k];
+                }
+            }
+        }
+        let woods: Vec<Vec<u8>> = (0..3).map(|k| vec![land::T_TREE + k as u8; (n * n) as usize]).collect();
+        let theme = self.exe_theme();
+        let noise = &self.noise;
+        let field = |x: i32, y: i32| noise.field(x, y);
+        let mut draws = Vec::new();
+        for &(x, y, ty, fade) in &self.beyond.trees {
+            let ds = if self.terrain.inside(x, y) {
+                let var = l.var.get((x * n + y) as usize).copied().unwrap_or(0);
+                sg_core::decor::trees(&real, var, false, x, y, theme, true, &field)
+            } else {
+                let wood = &woods[(ty - land::T_TREE).min(2) as usize];
+                sg_core::decor::trees(wood, 0, false, x.rem_euclid(n), y.rem_euclid(n), theme, true, &field)
+            };
+            draws.extend(ds.into_iter().map(|d| (x, y, fade, d)));
+        }
+        let mut out = Vec::new();
+        for (x, y, fade, d) in draws {
+            let (body, shadow) = self.decor_sprite(d.sprite, d.pal);
+            let Some(bi) = body else { continue };
+            let (cx, cz) = self.terrain.tile_centre(x, y);
+            let frames = self.sprites[bi].s.frames_per_view;
+            out.push(crate::app::Prop {
+                tree: true,
+                beyond: fade,
+                x: cx + d.da * TILE_SIZE,
+                z: cz + d.db * TILE_SIZE,
+                body,
+                shadow,
+                frame: d.frame.unwrap_or(frames - 1).min(frames - 1),
+                facing: d.view,
+                ..Default::default()
+            });
+        }
+        out
+    }
+
     /// The background past the land: the haze behind the blurred land, or with Sky (and Classic graphics) the sky's colours
     /// from the top of the screen down. Nothing with both off (the original's black).
-    pub(crate) fn draw_beyond_background(&self, g: &mut Gfx, enhanced_sky: bool, lit: &Uniforms) {
+    /// The haze as the ground's light leaves it on flat ground (the shader's light in gfx.rs), so the land's far edge meets it
+    /// unseen; with the sky's colour of the hour `sky` (Enhanced graphics' time of day), half way to it.
+    fn beyond_haze(&self, lit: &Uniforms, sky: Option<[f32; 3]>) -> [f32; 3] {
+        let m = &lit.mv;
+        let n = [m[4], m[5], m[6]];
+        let d = n[0] * lit.light_dir[0] + n[1] * lit.light_dir[1] + n[2] * lit.light_dir[2];
+        let mut l = [0f32; 3];
+        for k in 0..3 {
+            l[k] = 0.04 + 0.2 * lit.light_amb[k];
+        }
+        if d > 0.0 {
+            let hv = [lit.light_dir[0], lit.light_dir[1], lit.light_dir[2] + 1.0];
+            let hl = (hv[0] * hv[0] + hv[1] * hv[1] + hv[2] * hv[2]).sqrt().max(1e-6);
+            let spec = ((n[0] * hv[0] + n[1] * hv[1] + n[2] * hv[2]) / hl).max(0.0).powf(13.0);
+            for k in 0..3 {
+                l[k] += 0.8 * lit.light_dif[k] * d + lit.light_spec[k] * spec;
+            }
+        }
+        let c = [0, 1, 2].map(|k| self.beyond.haze[k] * l[k].min(1.0));
+        match sky {
+            Some(s) => mix(c, s, 0.5),
+            None => c,
+        }
+    }
+
+    pub(crate) fn draw_beyond_background(&self, g: &mut Gfx, enhanced_sky: bool, lit: &Uniforms, sky: Option<[f32; 3]>) {
         let u = Uniforms::flat(&crate::gfx::Mat4::identity(), &crate::gfx::Mat4::identity());
         let v = |x: f32, y: f32, c: [f32; 3]| Vert::new(x, y, 0.0, 0.0, 0.0).col([c[0], c[1], c[2], 1.0]);
         if crate::extras::land_beyond() {
-            // the haze as the ground's light leaves it on flat ground (the shader's light in gfx.rs), so the land's far edge
-            // meets it unseen
-            let m = &lit.mv;
-            let n = [m[4], m[5], m[6]];
-            let d = n[0] * lit.light_dir[0] + n[1] * lit.light_dir[1] + n[2] * lit.light_dir[2];
-            let mut l = [0f32; 3];
-            for k in 0..3 {
-                l[k] = 0.04 + 0.2 * lit.light_amb[k];
-            }
-            if d > 0.0 {
-                let hv = [lit.light_dir[0], lit.light_dir[1], lit.light_dir[2] + 1.0];
-                let hl = (hv[0] * hv[0] + hv[1] * hv[1] + hv[2] * hv[2]).sqrt().max(1e-6);
-                let spec = ((n[0] * hv[0] + n[1] * hv[1] + n[2] * hv[2]) / hl).max(0.0).powf(13.0);
-                for k in 0..3 {
-                    l[k] += 0.8 * lit.light_dif[k] * d + lit.light_spec[k] * spec;
-                }
-            }
-            let c = [0, 1, 2].map(|k| self.beyond.haze[k] * l[k].min(1.0));
+            let c = self.beyond_haze(lit, sky);
             g.quad(Mode::Flat, None, &u, [v(-1.0, 1.0, c), v(1.0, 1.0, c), v(1.0, -1.0, c), v(-1.0, -1.0, c)]);
         } else if crate::extras::sky_beyond() && !enhanced_sky {
             let look = crate::fx::theme_look(self.exe_theme());
@@ -512,13 +761,22 @@ impl App {
     }
 
     /// The blurred land, lit as the ground is: the softened ground pictures, then the veil over them.
-    pub(crate) fn draw_beyond_land(&self, g: &mut Gfx, lit: &Uniforms) {
+    pub(crate) fn draw_beyond_land(&self, g: &mut Gfx, lit: &Uniforms, sky: Option<[f32; 3]>) {
         let Some(m) = &self.beyond.mesh else { return };
         let white = g.white;
         for b in &self.beyond.ground {
             g.draw_mesh(Mode::Solid, &b.mesh, b.tex, lit);
         }
         g.draw_mesh(Mode::Overlay, m, white, lit);
+        // the haze in the hour's colour: lit by ambient light alone, set so that white comes out as that colour
+        if let (Some(s), Some(hz)) = (sky, &self.beyond.sky) {
+            let c = self.beyond_haze(lit, Some(s));
+            let mut u = *lit;
+            u.light_dif = [0.0; 3];
+            u.light_spec = [0.0; 3];
+            u.light_amb = c.map(|k| ((k - 0.04) / 0.2).max(0.0));
+            g.draw_mesh(Mode::Overlay, hz, white, &u);
+        }
     }
 
     /// The line round the owned land: a faint light line over a fainter dark one, about a pixel wide at any zoom.
