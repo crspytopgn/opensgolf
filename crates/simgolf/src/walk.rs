@@ -1131,7 +1131,7 @@ impl App {
         // what is blended over the ground, the things and the sky: the paths, the shadows, the balls' trails
         let mut paths = art(cat::PATH, 0.02);
         paths.pull[3] = 0.0008;
-        for bt in self.path_batches.iter().chain(&self.mud_batches) {
+        for bt in self.high_batches.iter().chain(&self.path_batches).chain(&self.mud_batches) {
             gpu.draw_mesh(g, Pipe::Blend, &bt.mesh, bt.tex, bt.tex, &paths);
         }
         gpu.submit_late(g);

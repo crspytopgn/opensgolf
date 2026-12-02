@@ -1990,6 +1990,7 @@ impl Land {
             tile_corner: Vec::new(),
             own_tile_normals: false,
             lot: Vec::new(),
+            peak: Vec::new(),
         };
         let mut seed = crate::rng::Rng::new(0x9e37_79b9 ^ self.slot.property as u32);
         for a in 0..mn() {
@@ -2501,6 +2502,7 @@ mod tile_item_tests {
             tile_corner: Vec::new(),
             own_tile_normals: false,
             lot: Vec::new(),
+            peak: Vec::new(),
         };
         Land::from_terrain(&t, 0)
     }

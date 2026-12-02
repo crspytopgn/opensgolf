@@ -19,9 +19,12 @@ pub const ORIGINAL: i32 = 50;
 /// types at this size; see docs/MODDING.md, "Course size").
 pub const MAX: i32 = 200;
 
+/// The Giant size's edge in tiles. A Giant map lets the Elevation tools build up to `terrain::TALL_TOP` (crate::terrain).
+pub const GIANT: i32 = 128;
+
 /// The sizes the New Game screen offers: (edge in tiles, name text key). The first is the original's.
 pub const SIZES: [(i32, &str); 4] =
-    [(ORIGINAL, "STR_COURSE_SIZE_ORIGINAL"), (74, "STR_COURSE_SIZE_LARGE"), (98, "STR_COURSE_SIZE_HUGE"), (128, "STR_COURSE_SIZE_GIANT")];
+    [(ORIGINAL, "STR_COURSE_SIZE_ORIGINAL"), (74, "STR_COURSE_SIZE_LARGE"), (98, "STR_COURSE_SIZE_HUGE"), (GIANT, "STR_COURSE_SIZE_GIANT")];
 
 static GLOBAL: AtomicI32 = AtomicI32::new(ORIGINAL);
 

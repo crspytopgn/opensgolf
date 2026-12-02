@@ -1291,7 +1291,7 @@ impl App {
             .collect();
         for idx in 0..self.props.len() {
             let p = self.props[idx].clone();
-            if p.hidden {
+            if p.hidden || p.beyond > 0.0 {
                 continue;
             }
             let Some(si) = p.body else { continue };
@@ -2264,7 +2264,7 @@ impl App {
         let mut kinds: Vec<(usize, usize)> = self
             .props
             .iter()
-            .filter(|p| p.tree && !p.hidden && p.sprout.is_none())
+            .filter(|p| p.tree && !p.hidden && p.beyond == 0.0 && p.sprout.is_none())
             .filter_map(|p| p.body.map(|si| (si, self.sprites[si].s.frame_index(self.prop_view(p, si, 0), p.frame))))
             .collect();
         kinds.sort_unstable();

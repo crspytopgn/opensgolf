@@ -1020,8 +1020,8 @@ impl App {
         println!("hole {from} moved to {to}");
     }
 
-    /// F6, the world map: the property chooser, to move the club to another property. Cash, the calendar and the pro's
-    /// career go along; the course starts afresh (0x407d30).
+    /// F6, the world map: the property chooser, to move the club to another property. Cash, the calendar, the pro's
+    /// career and the game's extras go along; the course starts afresh (0x407d30).
     pub fn open_world_map(&mut self) {
         // the course editor stays on its property (editor.rs)
         if self.club.game & sg_core::golfer::game::REPEAT != 0 || self.editor.is_some() {
@@ -1047,7 +1047,11 @@ impl App {
         let c = self.club.clone();
         let bought = std::mem::take(&mut self.bought);
         self.world_move = false;
+        // the new course is built with this game's extras, not the next new game's (a player's report: extras ticked in
+        // the game after it started were lost on the move); the title's choice for new games is put back afterwards
+        let next = std::mem::replace(&mut self.extras_next, c.extras);
         self.start_game(g, prop, self.econ.sandbox);
+        self.extras_next = next;
         self.econ.cash = cash;
         self.econ.tick = tick;
         // the properties bought before stay bought; the new one is bought this year
@@ -1073,7 +1077,7 @@ impl App {
         k.event_log = c.event_log;
         k.history = c.history;
         k.roster[0] = c.roster[0].clone();
-        println!("moved to {}, cash {:.0}", self.course_name, self.econ.cash);
+        println!("moved to {}, cash {:.0}, extras {:#x}", self.course_name, self.econ.cash, self.club.extras.bits());
     }
 }
 

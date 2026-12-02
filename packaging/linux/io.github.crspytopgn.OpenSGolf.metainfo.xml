@@ -107,6 +107,11 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="0.9.15" date="2026-12-02">
+      <description>
+        <p>Hills up to +50 on Giant maps, with optional rock and snow; optional extras Golfers who quit come back and Beyond your land (sky or blurred land past the property); rename golfers; buying a new course keeps the game's extras; packs can rename the pro golfers.</p>
+      </description>
+    </release>
     <release version="0.9.14" date="2026-12-01">
       <description>
         <p>Players already using Original + helpers or OpenSGolf get the new Shore corners extra switched on too.</p>

@@ -322,6 +322,18 @@ What changes with the size (n is the map's edge in tiles, 50 on the original's m
 - **Golfers and staff** walk across the whole map: the path search's cost limits scale with n. Weeds sprout n^2/2500 times as
   often (the same pace per acre), and the club may employ 20 x n^2/2500 people (at most 64). The routing map and the tract
   screen draw the whole map in the original's diamond, with tiles 50/n as large.
+- **Taller hills on Giant:** on a Giant map (128 tiles and up) the Elevation tools raise a corner up to +50, the
+  original's heights 3 to 53, instead of +10 (13). Every tool works as before up to +10; above it the land just keeps
+  rising one level a click, and lowering such a corner takes it down one level (the original's cap on a lowered corner
+  off hilly land, +7, still applies from +10 down). Once the Area tool's centre passes +10, the land round it follows in
+  a round slope of 5 levels a tile, so a tall hill grows as a small, steep cone (a +50 peak about 12 tiles from its foot)
+  instead of a spike with a cliff round it (ground within the
+  original's heights is never moved by this). Slopes on and round ground above +10 are shaded softer, so a tall hill's
+  far side does not go black, and with Enhanced graphics a tall hill's shadow reaches at most 6 tiles and is never fully
+  dark. The *Rock and snow on high ground* look (Preferences, Game options, Play page) turns ground above about +24 to rock and above
+  about +40 to snow (Links a little higher; Desert sandstone rock from lower down and Tropical dark volcanic rock, both with no
+  snow); fairways, greens, tees, bunkers and water keep their own look. The heightmap import keeps the
+  original's +10 top. Original, Large and Huge maps keep +10.
 - **One original bug is fixed on the larger sizes only:** the exe's distance function comes out 8 times too long when both
   legs are over 16 tiles; on a larger map the distance is the true one. The original's map keeps the original behaviour.
 - **Saves** record the size: a game on a larger map is saved as version 2 with its size and loads at that size; version 1
@@ -421,9 +433,9 @@ Select Difficulty (the world map for Sandbox Mode) has a **Game** box next to Co
 - **Original**: every OpenSGolf extra off and Classic graphics; the game exactly as it was. A new player starts here.
 - **Original + helpers** (recommended): every helper and every look on, nothing that changes how the game plays.
 - **OpenSGolf**: the helpers and looks, plus OpenSGolf's own additions to play with: weather that matters, forward and
-  middle tees, a second course once your 18 holes are open, higher staff limits, turning buildings and buyable animals
-  (not more visitors, hardcore, left-handed golfers, set par, the cut content, the calendar or the sandbox switches,
-  which you tick yourself).
+  middle tees, a second course once your 18 holes are open, higher staff limits, turning buildings, buyable animals and
+  golfers who quit coming back (not more visitors, hardcore, left-handed golfers, set par, the cut content, the calendar
+  or the sandbox switches, which you tick yourself).
 - **Custom**: your own mix, as you ticked it in Preferences. Once you have a mix of your own, Custom brings it back after
   you tried a preset; until then the Game box skips it.
 
@@ -527,7 +539,7 @@ describes the preset in use while the pointer is on it). Below it the options ar
 along its top; a click on a tab, Left and Right or Tab turn them), one topic each. A banner under the tabs says what the
 page's ticks do:
 
-- **Gameplay** (gameplay): "Changes how the game plays." (weather, more visitors, walk-ins, left-handed
+- **Gameplay** (gameplay): "Changes how the game plays." (weather, more visitors, walk-ins, golfers who quit coming back, left-handed
   golfers, multiple tees, set par, hole boundaries, the second course, hardcore economy; below)
 - **Club** (gameplay): "Changes how you run the club: staff, land and buildings." (higher staff limits, staff reach,
   buyable animals, keep the land offer, eyesore demolition, moving the clubhouse, the cut content; below)
@@ -563,8 +575,8 @@ box (see *The title menu* and docs/FIXES.md).
 
 Each line on the Gameplay, Club and Sandbox pages carries a coloured tag at its right end saying how much it changes the game:
 green **Small change** (walk-ins, left-handed golfers, multiple tees, staff reach, buyable animals, keep the land offer,
-eyesore demolition, moving the clubhouse), amber **Medium change** (weather that matters, more visitors, set par, hole
-boundaries, higher staff limits, no new dandelions, the calendar), red **Big change** (hardcore economy, second course,
+eyesore demolition, moving the clubhouse), amber **Medium change** (weather that matters, more visitors, golfers who quit
+coming back, set par, hole boundaries, higher staff limits, no new dandelions, the calendar), red **Big change** (hardcore economy, second course,
 freeze golfer happiness, unlock all) or
 slate **Experimental** (the cut content). The foot of the box describes the line under the pointer in a sentence (on a
 touch screen the line last tapped); with none, it says how to read the box. Preferences > More > Search lists every option with
@@ -629,6 +641,14 @@ On the **Gameplay** page:
   member comes anyway, plays and pays the usual green fee (and may apply for membership afterwards, as any visitor may).
   The odds are `WALK_IN_ODDS` in sg-core's golfer.rs. With the extra off no draw is made, so a game plays exactly as
   before.
+- **Golfers who quit come back.** *(Medium change; in the OpenSGolf preset)* The town has a pool of 75 golfers. In the
+  original, a golfer who quits (storms off mid round, or leaves fed up with waiting, or is dropped on the clubhouse) is
+  struck off for good: a member resigns, and neither ever comes to play again. Nothing but a new game brings them back,
+  so after a bad spell fewer and fewer golfers come and the course empties. With this on, at the start of each month
+  about a quarter of those who quit (rounded up, so the last one too) decide to give the club another try: they come back
+  as visitors and can earn a membership again, and the ticker says who. Their quits still count against the hole they
+  left on. It can be ticked in a game already under way, and a club that lost most of its golfers fills up again within
+  a few months. The share is `COMEBACK_SHARE` in sg-core's golfer.rs. With the extra off nothing changes.
 - **Left-handed golfers.** *(Small change)* About one golfer in ten who arrives from now on is left-handed (decided by the game's own
   random draws when the golfer is made, and kept with the saved game). A left-hander is drawn as the mirror image of a
   right-hander while addressing the ball, swinging and following through, still facing the shot's target; walking,
@@ -823,6 +843,23 @@ On the **Looks** page:
   grass shore where the land is a tee, green, fairway or bunker as the original chooses it. The middle of a straight
   shore, and water beside deeper water, keep the original's pieces. Only how the water is drawn changes. The free art set
   draws its shore its own way and is unchanged. Kept as `shore_corners` under `ui_extras` in `settings.json`.
+- **Beyond your land** (on the Play page, beside the camera's extras). What shows past the land your club owns. *Black* is the original: the game does not draw land
+  outside the property, so it shows black, and the property sits on a cliff above it. *Sky* draws the blue sky Enhanced
+  graphics draws behind the course with Classic graphics too. *Blurred land* draws the land the property does not own yet
+  as a soft, blurred picture of what it really is (the woods, rough and water the land generator made there, which is what
+  buying a tract on the land screen gives you), carries land on past the map's edge into a haze so the world looks
+  endless, and draws a faint pale line and a soft shadow round the land you own. Land you could buy shows a little
+  clearer than land past the map's edge, which can never be bought. The woods outside keep their trees, softened and
+  thinning out past the map's edge; desert, tropical and links courses get their own land outside (sand and rock, palms,
+  dunes and gorse). With Enhanced graphics the land outside follows the seasons (autumn colours, snow) and the far haze
+  takes the sky's colour at dawn and dusk; water outside shimmers like the course's and cloud shadows drift across the
+  land. A winding road leads off the map to your clubhouse, with a few homes beside it (the homes need the full game's
+  Homes pictures, so the free art set shows only the road). Desert land rises to mesas, parkland and tropical land to
+  low wooded hills, and links land runs out to the sea on its seaward side. The land outside is built once and only
+  rebuilt when the land you own, the course type or the season changes, so it costs little each frame. The land outside stays as it was: you still buy it only through
+  the land screen, after the County Commissioner approves an expansion (or whenever you like with *Keep the land offer*).
+  The one-tile ring at the map's very edge belongs to no tract and can never be bought, and past the map there is nothing
+  to buy: that land is only scenery. Kept as `sky_beyond` and `land_beyond` under `ui_extras` in `settings.json`.
 - **Staff names** (on in the helper presets). In the original every employee of a job shares one name ("Randy
   Groundskeeper", "Sally Soda Vendor"). With this on each employee gets a first and last name of their own when hired
   (employees hired before it was ticked get one too), kept with the game and shown wherever the original names them: the
