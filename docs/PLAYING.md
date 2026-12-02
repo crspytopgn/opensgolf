@@ -331,7 +331,8 @@ What changes with the size (n is the map's edge in tiles, 50 on the original's m
   original's heights is never moved by this). Slopes on and round ground above +10 are shaded softer, so a tall hill's
   far side does not go black, and with Enhanced graphics a tall hill's shadow reaches at most 6 tiles and is never fully
   dark. The *Rock and snow on high ground* look (Preferences, Game options, Play page) turns ground above about +24 to rock and above
-  about +40 to snow; fairways, greens, tees, bunkers and water keep their own look. The heightmap import keeps the
+  about +40 to snow (Links a little higher; Desert sandstone rock from lower down and Tropical dark volcanic rock, both with no
+  snow); fairways, greens, tees, bunkers and water keep their own look. The heightmap import keeps the
   original's +10 top. Original, Large and Huge maps keep +10.
 - **One original bug is fixed on the larger sizes only:** the exe's distance function comes out 8 times too long when both
   legs are over 16 tiles; on a larger map the distance is the true one. The original's map keeps the original behaviour.
