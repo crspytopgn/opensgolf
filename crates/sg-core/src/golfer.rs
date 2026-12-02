@@ -14,6 +14,9 @@ use crate::roster::Person;
 pub const SLOTS: usize = 152;
 /// The Walk-ins extra: one in this many arrivals that find no member free to come bring a golfer who is not a member.
 pub const WALK_IN_ODDS: i32 = 4;
+/// The Golfers who quit come back extra: at each month's start one in this many of the golfers who quit (rounded up) come
+/// back.
+pub const COMEBACK_SHARE: usize = 4;
 /// Hole records 0..=19; 1..18 are holes, 19 is the walk back to the clubhouse.
 pub const HOLE_RECORDS: usize = 20;
 
@@ -1714,6 +1717,10 @@ impl Club {
         // the month start goes by the date (sg_core::extras::Calendar; the game tick itself with the extras off)
         if self.date() > 0 && self.cal.new_month(tick) {
             self.month_decay();
+            // the Golfers who quit come back extra (the port's own; no draw with it off)
+            if self.extras.comebacks {
+                self.comebacks(rng);
+            }
         }
         self.arrivals(c, rng);
         for g in 0..SLOTS {
@@ -1969,6 +1976,33 @@ impl Club {
         if gg.flags & flag::GARY != 0 {
             self.gary = -1;
         }
+    }
+
+    /// The Golfers who quit come back extra (the port's own), at a month's start: in the original a golfer who quits is
+    /// marked gone for good (`Member::gone`, byte +0x29 of the membership record, set by the exe at 0x42b79a, 0x4297ac and
+    /// 0x41e602 and cleared only by a new game), so the arrival picker (0x421bc0) never sends him again and the pool of
+    /// golfers who come to play only shrinks. Here about a quarter of those gone (rounded up) give the club another try:
+    /// their mark is cleared and they come back as visitors, ready to earn a membership again. Returns how many came back.
+    pub fn comebacks(&mut self, rng: &mut ExeRng) -> usize {
+        let mut gone: Vec<usize> = (1..self.members.len().min(76)).filter(|&r| self.members[r].gone == 0xff).collect();
+        let n = gone.len().div_ceil(COMEBACK_SHARE);
+        let mut back = Vec::with_capacity(n);
+        for _ in 0..n {
+            let r = gone.swap_remove(rng.below(gone.len() as i32) as usize % gone.len());
+            let m = &mut self.members[r];
+            m.gone = 0;
+            m.level = (m.level & !7) | 1;
+            back.push(r);
+        }
+        match back[..] {
+            [] => {}
+            [r] => {
+                let name = self.roster.get(r).map(|p| p.name.clone()).unwrap_or_default();
+                self.message(trf("STR_MSG_COMEBACK_ONE", &[("GOLFER", &name)]));
+            }
+            _ => self.message(trf("STR_MSG_COMEBACK_MANY", &[("COUNT", &back.len())])),
+        }
+        back.len()
     }
 
     /// Walking: where to go next and the steps there (the movement branch of 0x4289e0).
@@ -3850,6 +3884,34 @@ pub(crate) mod tests {
         club.holes[19].pin = (3, 22);
         club.next_hole = 2;
         (c, club)
+    }
+
+    #[test]
+    fn golfers_who_quit_come_back_with_the_extra() {
+        let (_c, mut club) = test_course();
+        let mut rng = ExeRng { state: 5 };
+        club.new_game(&mut rng);
+        // 40 of the pool quit, members among them (a member who quits resigns: level 0)
+        for r in 1..41 {
+            club.members[r].gone = 0xff;
+            club.members[r].level = if r % 2 == 0 { 0 } else { 1 };
+        }
+        let gone = |club: &Club| club.members.iter().filter(|m| m.gone == 0xff).count();
+        assert_eq!(club.comebacks(&mut rng), 10, "a quarter of 40");
+        assert_eq!(gone(&club), 30);
+        // those back are visitors again, so the arrival picker may send them
+        let back: Vec<usize> = (1..41).filter(|&r| club.members[r].gone != 0xff).collect();
+        assert_eq!(back.len(), 10);
+        assert!(back.iter().all(|&r| club.members[r].level & 7 == 1));
+        assert!(club.out.iter().any(|e| matches!(e, Event::Message { text, .. } if text.contains("10"))));
+        // a month at a time the pool fills up again; the last one comes back on his own
+        let mut months = 1;
+        while gone(&club) > 0 {
+            club.comebacks(&mut rng);
+            months += 1;
+        }
+        assert!(months < 12, "{months} months");
+        assert_eq!(club.comebacks(&mut rng), 0, "nobody left to come back");
     }
 
     #[test]

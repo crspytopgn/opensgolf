@@ -22,7 +22,28 @@ fn settings_json() -> serde_json::Value {
 
 /// The extras new games start with (all off when none were saved).
 pub fn saved() -> Extras {
-    serde_json::from_value(settings_json()[SETTINGS_KEY].clone()).unwrap_or_default()
+    from_saved(&settings_json()[SETTINGS_KEY])
+}
+
+/// The extras of settings.json's `extras` value. Ticks saved before Golfers who quit come back (0.9.15) that are the
+/// OpenSGolf preset's get it too, as the preset now ticks it; any other ticks read it as off.
+fn from_saved(v: &serde_json::Value) -> Extras {
+    let mut e: Extras = serde_json::from_value(v.clone()).unwrap_or_default();
+    if v.is_object() && v.get(COMEBACKS_KEY).is_none() {
+        let with = Extras { comebacks: true, ..e };
+        e.comebacks = is_opensgolf_preset(&with);
+    }
+    e
+}
+
+/// The `extras` key of Golfers who quit come back, which `save` always writes (the field is left out of a saved game when
+/// off), so its absence means ticks saved before it.
+const COMEBACKS_KEY: &str = "comebacks";
+
+fn is_opensgolf_preset(e: &Extras) -> bool {
+    let mut n = *e;
+    n.path_style = n.path_style.min(1);
+    n == Extras::OPENSGOLF
 }
 
 /// Saves the extras new games start with.
@@ -32,7 +53,8 @@ pub fn save_next(e: &Extras) {
 
 fn save(e: &Extras) {
     let mut v = settings_json();
-    if let Ok(x) = serde_json::to_value(e) {
+    if let Ok(mut x) = serde_json::to_value(e) {
+        x[COMEBACKS_KEY] = e.comebacks.into();
         v[SETTINGS_KEY] = x;
     }
     if let Ok(t) = serde_json::to_string_pretty(&v) {
@@ -176,12 +198,13 @@ const PAGE_LINES: [&[ExtrasLine]; 8] = {
     // each page's lines in the order players are likeliest to want them, the experimental cut content last; no page more
     // than ten (the box is drawn as tall as the longest)
     [
-        // the golfers and the rules of play: weather, more visitors, walk-ins, left-handed golfers, multiple tees, set par,
+        // the golfers and the rules of play: weather, more visitors, walk-ins, golfers who quit coming back, left-handed golfers, multiple tees, set par,
         // hole boundaries, the second course, hardcore
         &[
             G(x::WEATHER),
             G(x::MORE_VISITORS),
             G(x::WALK_INS),
+            G(x::COMEBACKS),
             G(x::LEFTIES),
             G(x::TEES),
             G(5), // set par
@@ -303,6 +326,7 @@ const GAME_DESC: [&str; sg_core::extras::OPTION_KEYS.len()] = [
     "STR_EXTRAS_DESC_STAFF_REACH",
     "STR_EXTRAS_DESC_WALK_INS",
     "STR_EXTRAS_DESC_BOUNDS",
+    "STR_EXTRAS_DESC_COMEBACKS",
 ];
 const UI_DESC: [&str; crate::extras::UI_KEYS.len()] = [
     "STR_EXTRAS_DESC_PEOPLE",
@@ -1103,6 +1127,23 @@ mod tests {
     use crate::extras::Settings;
 
     #[test]
+    fn opensgolf_preset_ticks_saved_before_comebacks_get_it() {
+        let old = |e: Extras| {
+            let mut v = serde_json::to_value(e).unwrap();
+            v.as_object_mut().unwrap().remove(COMEBACKS_KEY);
+            v
+        };
+        assert!(from_saved(&old(Extras { comebacks: false, ..Extras::OPENSGOLF })).comebacks);
+        assert!(!from_saved(&old(Extras { tees: false, comebacks: false, ..Extras::OPENSGOLF })).comebacks);
+        assert!(!from_saved(&old(Extras::LOOKS)).comebacks);
+        assert!(!from_saved(&serde_json::Value::Null).comebacks, "no ticks saved: the original");
+        // unticked since: the key is written, so it stays off
+        let mut v = serde_json::to_value(Extras { comebacks: false, ..Extras::OPENSGOLF }).unwrap();
+        v[COMEBACKS_KEY] = false.into();
+        assert!(!from_saved(&v).comebacks);
+    }
+
+    #[test]
     fn every_option_is_on_exactly_one_page() {
         let all: Vec<ExtrasLine> = PAGE_LINES.iter().flat_map(|p| p.iter().copied()).collect();
         for l in &all {
@@ -1240,6 +1281,7 @@ mod tests {
             second_course: false,
             staff_reach: false,
             bounds: false,
+            comebacks: false,
             ..o
         };
         assert_eq!(fewer, Extras::LOOKS);

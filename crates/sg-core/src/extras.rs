@@ -64,6 +64,9 @@
 //! * `bounds`: Hole boundaries: the hole tool's Boundary paints each hole's playing area; the golfers aim inside it, and a
 //!   ball that comes to rest outside it is out of bounds: it is played again from where it was hit, a stroke added
 //!   (`Club::bounds`). A hole without a boundary plays as before. The port's own.
+//! * `comebacks`: Golfers who quit come back: in the original a golfer who quits (a member resigns) never comes to the club
+//!   again, so the pool of golfers who come to play only shrinks. With this on, at each month's start about a quarter of
+//!   those who quit give the club another try as visitors (`Club::comebacks`). The port's own.
 //!
 //! Freeze happiness and Unlock all are named "Sandbox: ..." in the Extras box as they are what a sandbox player wants
 //! most, but each works in a normal game too. The Extras box shows Slower seasons and Pause the calendar as one line,
@@ -122,13 +125,17 @@ pub struct Extras {
     /// where it was hit with a penalty stroke (`Club::bounds`). Saved only when on.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub bounds: bool,
+    /// Golfers who quit come back: each month about a quarter of the golfers who quit come back as visitors
+    /// (`Club::comebacks`). Saved only when on.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub comebacks: bool,
 }
 
 /// The options in the order the Extras box lists them (text keys of their lines). Option 6 has three values (a line with
 /// {VALUE}, `SPEED_KEYS`), the others are ticks; `Extras::option` and `Extras::set_option` read and set them by index.
 /// New options are appended so bits and saves keep working; the page each is shown on (Gameplay, Sandbox or Looks) is
 /// extras_ui.rs `PAGE_LINES`'s.
-pub const OPTION_KEYS: [&str; 23] = [
+pub const OPTION_KEYS: [&str; 24] = [
     "STR_EXTRAS_ROTATE",
     "STR_EXTRAS_CUT_CONTENT",
     "STR_EXTRAS_HARDCORE",
@@ -152,6 +159,7 @@ pub const OPTION_KEYS: [&str; 23] = [
     "STR_EXTRAS_STAFF_REACH",
     "STR_EXTRAS_WALK_INS",
     "STR_EXTRAS_BOUNDS",
+    "STR_EXTRAS_COMEBACKS",
 ];
 
 /// The option of `OPTION_KEYS` that is Walk-ins.
@@ -159,6 +167,9 @@ pub const WALK_INS: usize = 21;
 
 /// The option of `OPTION_KEYS` that is Hole boundaries.
 pub const BOUNDS: usize = 22;
+
+/// The option of `OPTION_KEYS` that is Golfers who quit come back.
+pub const COMEBACKS: usize = 23;
 
 /// The option of `OPTION_KEYS` that is Higher staff limits (several values: `STAFF_KEYS`).
 pub const MORE_STAFF: usize = 3;
@@ -241,12 +252,13 @@ impl Extras {
         staff_reach: false,
         walk_ins: false,
         bounds: false,
+        comebacks: false,
     };
 
     /// The extras of the "OpenSGolf" preset, the game with OpenSGolf's own additions: the looks, higher staff limits,
-    /// buyable animals, weather that matters, forward and middle tees and the second course. Not Hardcore, not the
-    /// experimental cut content, not More visitors, Set par, Left-handed golfers, Keep the land offer or the sandbox
-    /// switches.
+    /// buyable animals, weather that matters, forward and middle tees, the second course and golfers who quit coming
+    /// back. Not Hardcore, not the experimental cut content, not More visitors, Set par, Left-handed golfers, Keep the
+    /// land offer or the sandbox switches.
     pub const OPENSGOLF: Extras = Extras {
         rotate: true,
         cut_content: false,
@@ -281,6 +293,8 @@ impl Extras {
         walk_ins: false,
         // nothing changes until the player draws a hole's boundary
         bounds: true,
+        // a golfer who quit is not lost for good, so a club that had a bad spell can recover
+        comebacks: true,
     };
 
     /// Everything off (the original game).
@@ -292,7 +306,7 @@ impl Extras {
     /// calendar speed takes two (bits 6 and 7), so the ticks after it sit one bit further on (8 to 12), Path styles and lamps
     /// takes three (13 to 15), More visitors is bit 16, Sandbox: no new dandelions bit 17, Keep the land offer bit 18,
     /// Second course bit 19 and Multiple tees bit 20, Eyesore demolition bit 21, Move the clubhouse bit 22, the top step
-    /// of Higher staff limits bit 23 and Staff reach grows with the map bit 24, Walk-ins bit 25 and Hole boundaries bit 26. The first six keep the bits they always had.
+    /// of Higher staff limits bit 23 and Staff reach grows with the map bit 24, Walk-ins bit 25, Hole boundaries bit 26 and Golfers who quit come back bit 27. The first six keep the bits they always had.
     pub fn bits(&self) -> u32 {
         self.rotate as u32
             | (self.cut_content as u32) << 1
@@ -318,6 +332,7 @@ impl Extras {
             | (self.staff_reach as u32) << 24
             | (self.walk_ins as u32) << 25
             | (self.bounds as u32) << 26
+            | (self.comebacks as u32) << 27
     }
 
     pub fn from_bits(b: u32) -> Extras {
@@ -346,6 +361,7 @@ impl Extras {
             staff_reach: b & 1 << 24 != 0,
             walk_ins: b & 1 << 25 != 0,
             bounds: b & 1 << 26 != 0,
+            comebacks: b & 1 << 27 != 0,
         }
     }
 
@@ -375,6 +391,7 @@ impl Extras {
             STAFF_REACH => self.staff_reach as u8,
             WALK_INS => self.walk_ins as u8,
             BOUNDS => self.bounds as u8,
+            COMEBACKS => self.comebacks as u8,
             _ => 0,
         }
     }
@@ -409,6 +426,7 @@ impl Extras {
             STAFF_REACH => self.staff_reach = on,
             WALK_INS => self.walk_ins = on,
             BOUNDS => self.bounds = on,
+            COMEBACKS => self.comebacks = on,
             _ => {}
         }
     }
