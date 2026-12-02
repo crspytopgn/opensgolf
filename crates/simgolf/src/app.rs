@@ -3841,6 +3841,9 @@ impl App {
         }
         self.club.celebrities = celebs;
         self.club.pros = pros;
+        // last week's weekly challenge winner joins the tournament fields (mp/champion.rs)
+        #[cfg(feature = "multiplayer")]
+        self.apply_champion();
     }
 
     // ---- course editing ----------------------------------------------------------------------------------------------------

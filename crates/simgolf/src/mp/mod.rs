@@ -21,6 +21,7 @@
 #![allow(dead_code)]
 
 pub mod challenge;
+pub mod champion;
 pub mod club;
 pub mod clubs_ui;
 pub mod conn;
