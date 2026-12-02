@@ -322,6 +322,11 @@ What changes with the size (n is the map's edge in tiles, 50 on the original's m
 - **Golfers and staff** walk across the whole map: the path search's cost limits scale with n. Weeds sprout n^2/2500 times as
   often (the same pace per acre), and the club may employ 20 x n^2/2500 people (at most 64). The routing map and the tract
   screen draw the whole map in the original's diamond, with tiles 50/n as large.
+- **Taller hills on Giant:** on a Giant map (128 tiles and up) the Elevation tools raise a corner up to +50, the
+  original's heights 3 to 53, instead of +10 (13). Every tool works as before up to +10; above it the land just keeps
+  rising one level a click, and lowering such a corner takes it down one level (the original's cap on a lowered corner
+  off hilly land, +7, still applies from +10 down). The heightmap import keeps the original's +10 top. Original, Large and
+  Huge maps keep +10.
 - **One original bug is fixed on the larger sizes only:** the exe's distance function comes out 8 times too long when both
   legs are over 16 tiles; on a larger map the distance is the true one. The original's map keeps the original behaviour.
 - **Saves** record the size: a game on a larger map is saved as version 2 with its size and loads at that size; version 1

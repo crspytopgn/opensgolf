@@ -330,7 +330,12 @@ pub struct Terrain {
     pub lot: Vec<u8>,
 }
 
-pub const MAX_LEVEL: i32 = 24;
+/// The highest corner level the land keeps when it is copied into the terrain (`Land::write_area`, `Land::to_terrain`):
+/// room for the Giant map's tall hills (`TALL_TOP`).
+pub const MAX_LEVEL: i32 = TALL_TOP;
+/// The Elevation tools' top on a Giant map (crate::mapsize::GIANT and up): level 50, the exe's 53, instead of 10. The
+/// original's size and the Large and Huge maps keep the original's 10 (docs/PLAYING.md, "Course size").
+pub const TALL_TOP: i32 = 50;
 /// The exe's corner heights: sea level 3 (our 0), the Elevation tools' range 3..=13, and the cap on a lowered corner of a
 /// property that is not hilly (the byte at 0x571ff6 + 46 * site, the relief, is not 2).
 pub const EXE_SEA: i32 = 3;
@@ -339,6 +344,16 @@ pub const EXE_HIGH: i32 = 13;
 pub const EXE_LOW_CAP: i32 = 10;
 /// The Area tool's kernel (0x4c2f68, 5 x 5 shorts): row = x offset + 2, column = y offset + 2. Not symmetric.
 pub const AREA_KERNEL: [[i32; 5]; 5] = [[6, 4, 3, 4, 6], [4, 2, 1, 2, 4], [3, 1, 0, 1, 3], [4, 2, 1, 2, 3], [6, 4, 3, 4, 6]];
+
+/// The Elevation tools' highest exe height on a map `w` tiles wide: 13 (level 10), or 53 (level 50) on a Giant map.
+pub fn exe_high_for(w: i32) -> i32 {
+    if w >= crate::mapsize::GIANT {
+        EXE_SEA + TALL_TOP
+    } else {
+        EXE_HIGH
+    }
+}
+
 const DX4: [i32; 4] = [0, 1, 0, -1];
 const DY4: [i32; 4] = [-1, 0, 1, 0];
 
@@ -511,7 +526,8 @@ impl Terrain {
         set(x + DX4[dir as usize], y + DY4[dir as usize], (dir + 2) & 3);
     }
 
-    /// Raises (+) or lowers (-) one corner by `delta` levels, within 0..=10 (the exe's heights 3..13). Nothing spreads to
+    /// Raises (+) or lowers (-) one corner by `delta` levels, within 0..=10 (the exe's heights 3..13; 0..=50 on a Giant
+    /// map, `exe_high_for`). Nothing spreads to
     /// the neighbours: the exe's elevation edits change only the corners they name (see `edit_elevation`), and a step
     /// between two corners is drawn as a wall. Scripted runs and the keyboard's round brush use this.
     pub fn raise_corner(&mut self, cx: i32, cy: i32, delta: i32) {
@@ -519,7 +535,7 @@ impl Terrain {
             return;
         }
         let i = (cy * (self.w + 1) + cx) as usize;
-        self.corner[i] = (self.corner[i] as i32 + delta).clamp(EXE_LOW - EXE_SEA, EXE_HIGH - EXE_SEA) as i8;
+        self.corner[i] = (self.corner[i] as i32 + delta).clamp(EXE_LOW - EXE_SEA, exe_high_for(self.w) - EXE_SEA) as i8;
     }
 
     /// The Elevation panel's edits (raise 0x41db46, lower 0x41d997) on corner (cx, cy), the exe's vertex (cx, cy - 1); the
@@ -528,9 +544,11 @@ impl Terrain {
     /// cy-1..cy) instead: raising adds one to its lowest corners while that is below 13, lowering takes one off its highest
     /// while that is above 3. `tool` 2 is tool 0 followed by a pass over the 5 x 5 corners round it (0x406f20, 0x406f90):
     /// with c the centre's new height and k from `AREA_KERNEL`, raising adds one to every corner below c - k, lowering takes
-    /// one off every corner above c + k (no limits there). Nothing else moves.
+    /// one off every corner above c + k (no limits there). Nothing else moves. On a Giant map the top is 53 instead of 13
+    /// (`exe_high_for`); the lowering cap off hilly land stays.
     pub fn edit_elevation(&mut self, tool: i32, cx: i32, cy: i32, raise: bool, hilly: bool) {
         let w = self.w;
+        let high = exe_high_for(w);
         let h = self.h;
         let ok = |x: i32, y: i32| x >= 0 && y >= 0 && x <= w && y <= h;
         let at = |t: &Terrain, x: i32, y: i32| t.corner[(y * (w + 1) + x) as usize] as i32 + EXE_SEA;
@@ -541,7 +559,7 @@ impl Terrain {
             if raise {
                 let m = block.iter().map(|&(x, y)| at(self, x, y)).fold(99, i32::min);
                 for &(x, y) in &block {
-                    if at(self, x, y) == m && m < EXE_HIGH {
+                    if at(self, x, y) == m && m < high {
                         set(self, x, y, m + 1);
                     }
                 }
@@ -559,7 +577,8 @@ impl Terrain {
             return;
         }
         let v = at(self, cx, cy);
-        let top = if raise || hilly { EXE_HIGH } else { EXE_LOW_CAP };
+        // the cap applies to the original's heights; a Giant map's taller corner just steps down
+        let top = if raise || hilly || v > EXE_HIGH { high } else { EXE_LOW_CAP };
         let c = (v + if raise { 1 } else { -1 }).clamp(EXE_LOW, top);
         set(self, cx, cy, c);
         if tool == 2 {
@@ -1387,6 +1406,42 @@ pub fn path_centre(mask: u8) -> [u8; 4] {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn flat(n: i32) -> Terrain {
+        let c = ((n + 1) * (n + 1)) as usize;
+        Terrain { w: n, h: n, corner: vec![0; c], ..Default::default() }
+    }
+
+    #[test]
+    fn only_a_giant_map_builds_past_level_ten() {
+        for (n, top) in [(50, 10), (74, 10), (98, 10), (crate::mapsize::GIANT, TALL_TOP), (200, TALL_TOP)] {
+            let mut t = flat(n);
+            for _ in 0..80 {
+                t.edit_elevation(0, 5, 5, true, false);
+            }
+            assert_eq!(t.corner_at(5, 5), top, "single point, edge {n}");
+            for _ in 0..80 {
+                t.edit_elevation(1, 10, 10, true, false);
+            }
+            assert!(t.corner.iter().all(|&c| c as i32 <= top));
+            assert_eq!(t.corner_at(10, 10), top, "2 x 2, edge {n}");
+            t.raise_corner(20, 20, 99);
+            assert_eq!(t.corner_at(20, 20), top, "keyboard brush, edge {n}");
+        }
+    }
+
+    #[test]
+    fn lowering_a_tall_corner_steps_down_one_level() {
+        // off hilly land the original caps a lowered corner at its level 7; a Giant map's taller corner just steps down
+        let mut t = flat(crate::mapsize::GIANT);
+        t.raise_corner(5, 5, 40);
+        t.edit_elevation(0, 5, 5, false, false);
+        assert_eq!(t.corner_at(5, 5), 39);
+        let mut o = flat(50);
+        o.raise_corner(5, 5, 10);
+        o.edit_elevation(0, 5, 5, false, false);
+        assert_eq!(o.corner_at(5, 5), EXE_LOW_CAP - EXE_SEA, "the original's cap is kept");
+    }
 
     #[test]
     fn path_pieces_follow_the_neighbours() {

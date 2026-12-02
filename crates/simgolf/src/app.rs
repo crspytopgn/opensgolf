@@ -4739,7 +4739,9 @@ impl App {
             return None;
         }
         // March from above the highest possible ground down along the ray, then bisect the first crossing.
-        let top = MAX_LEVEL as f64 * HEIGHT_STEP as f64 + 1.0;
+        // (level 24 as before, or the highest corner when a Giant map's hills stand taller)
+        let peak = self.terrain.corner.iter().copied().max().unwrap_or(0) as i32;
+        let top = peak.clamp(24, MAX_LEVEL) as f64 * HEIGHT_STEP as f64 + 1.0;
         let at = |s: f64| {
             let (x, z) = (o[0] + d[0] * s, o[2] + d[2] * s);
             (o[1] + d[1] * s - self.terrain.height_at(x as f32, z as f32) as f64, x, z)
