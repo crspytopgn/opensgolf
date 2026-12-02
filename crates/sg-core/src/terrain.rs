@@ -328,9 +328,22 @@ pub struct Terrain {
     /// the same ground painted beside it (`tile_relation`, #128, #139). Empty: none.
     #[serde(skip)]
     pub lot: Vec<u8>,
+    /// Per corner, the highest corner level within `PEAK_REACH` tiles, on a map whose hills may stand taller than the
+    /// original's (`refresh_peaks`; empty otherwise and until then); not saved. The shading eases the slopes round a
+    /// tall hill by it (`soften_tall`).
+    #[serde(skip)]
+    pub peak: Vec<i8>,
 }
 
-pub const MAX_LEVEL: i32 = 24;
+/// The highest corner level the land keeps when it is copied into the terrain (`Land::write_area`, `Land::to_terrain`):
+/// room for the Giant map's tall hills (`TALL_TOP`).
+pub const MAX_LEVEL: i32 = TALL_TOP;
+/// The Elevation tools' top on a Giant map (crate::mapsize::GIANT and up): level 50, the exe's 53, instead of 10. The
+/// original's size and the Large and Huge maps keep the original's 10 (docs/PLAYING.md, "Course size").
+pub const TALL_TOP: i32 = 50;
+/// The Area tool's slope round a hill above the original's heights, in levels a tile (`Terrain::spread_tall`): steep, so
+/// a +50 peak stands on a foot about 12 tiles out each way (a small, sharp mountain, not a wide mound).
+pub const TALL_SLOPE: f32 = 5.0;
 /// The exe's corner heights: sea level 3 (our 0), the Elevation tools' range 3..=13, and the cap on a lowered corner of a
 /// property that is not hilly (the byte at 0x571ff6 + 46 * site, the relief, is not 2).
 pub const EXE_SEA: i32 = 3;
@@ -339,6 +352,19 @@ pub const EXE_HIGH: i32 = 13;
 pub const EXE_LOW_CAP: i32 = 10;
 /// The Area tool's kernel (0x4c2f68, 5 x 5 shorts): row = x offset + 2, column = y offset + 2. Not symmetric.
 pub const AREA_KERNEL: [[i32; 5]; 5] = [[6, 4, 3, 4, 6], [4, 2, 1, 2, 4], [3, 1, 0, 1, 3], [4, 2, 1, 2, 3], [6, 4, 3, 4, 6]];
+
+/// How far round a corner `Terrain::peak` looks, in tiles.
+pub const PEAK_REACH: i32 = 6;
+
+/// The Elevation tools' highest exe height on a map `w` tiles wide: 13 (level 10), or 53 (level 50) on a Giant map.
+pub fn exe_high_for(w: i32) -> i32 {
+    if w >= crate::mapsize::GIANT {
+        EXE_SEA + TALL_TOP
+    } else {
+        EXE_HIGH
+    }
+}
+
 const DX4: [i32; 4] = [0, 1, 0, -1];
 const DY4: [i32; 4] = [-1, 0, 1, 0];
 
@@ -511,7 +537,8 @@ impl Terrain {
         set(x + DX4[dir as usize], y + DY4[dir as usize], (dir + 2) & 3);
     }
 
-    /// Raises (+) or lowers (-) one corner by `delta` levels, within 0..=10 (the exe's heights 3..13). Nothing spreads to
+    /// Raises (+) or lowers (-) one corner by `delta` levels, within 0..=10 (the exe's heights 3..13; 0..=50 on a Giant
+    /// map, `exe_high_for`). Nothing spreads to
     /// the neighbours: the exe's elevation edits change only the corners they name (see `edit_elevation`), and a step
     /// between two corners is drawn as a wall. Scripted runs and the keyboard's round brush use this.
     pub fn raise_corner(&mut self, cx: i32, cy: i32, delta: i32) {
@@ -519,7 +546,7 @@ impl Terrain {
             return;
         }
         let i = (cy * (self.w + 1) + cx) as usize;
-        self.corner[i] = (self.corner[i] as i32 + delta).clamp(EXE_LOW - EXE_SEA, EXE_HIGH - EXE_SEA) as i8;
+        self.corner[i] = (self.corner[i] as i32 + delta).clamp(EXE_LOW - EXE_SEA, exe_high_for(self.w) - EXE_SEA) as i8;
     }
 
     /// The Elevation panel's edits (raise 0x41db46, lower 0x41d997) on corner (cx, cy), the exe's vertex (cx, cy - 1); the
@@ -528,9 +555,11 @@ impl Terrain {
     /// cy-1..cy) instead: raising adds one to its lowest corners while that is below 13, lowering takes one off its highest
     /// while that is above 3. `tool` 2 is tool 0 followed by a pass over the 5 x 5 corners round it (0x406f20, 0x406f90):
     /// with c the centre's new height and k from `AREA_KERNEL`, raising adds one to every corner below c - k, lowering takes
-    /// one off every corner above c + k (no limits there). Nothing else moves.
+    /// one off every corner above c + k (no limits there). Nothing else moves. On a Giant map the top is 53 instead of 13
+    /// (`exe_high_for`); the lowering cap off hilly land stays.
     pub fn edit_elevation(&mut self, tool: i32, cx: i32, cy: i32, raise: bool, hilly: bool) {
         let w = self.w;
+        let high = exe_high_for(w);
         let h = self.h;
         let ok = |x: i32, y: i32| x >= 0 && y >= 0 && x <= w && y <= h;
         let at = |t: &Terrain, x: i32, y: i32| t.corner[(y * (w + 1) + x) as usize] as i32 + EXE_SEA;
@@ -541,7 +570,7 @@ impl Terrain {
             if raise {
                 let m = block.iter().map(|&(x, y)| at(self, x, y)).fold(99, i32::min);
                 for &(x, y) in &block {
-                    if at(self, x, y) == m && m < EXE_HIGH {
+                    if at(self, x, y) == m && m < high {
                         set(self, x, y, m + 1);
                     }
                 }
@@ -559,7 +588,8 @@ impl Terrain {
             return;
         }
         let v = at(self, cx, cy);
-        let top = if raise || hilly { EXE_HIGH } else { EXE_LOW_CAP };
+        // the cap applies to the original's heights; a Giant map's taller corner just steps down
+        let top = if raise || hilly || v > EXE_HIGH { high } else { EXE_LOW_CAP };
         let c = (v + if raise { 1 } else { -1 }).clamp(EXE_LOW, top);
         set(self, cx, cy, c);
         if tool == 2 {
@@ -575,6 +605,80 @@ impl Terrain {
                     } else if !raise && h > c + k {
                         set(self, x, y, h - 1);
                     }
+                }
+            }
+            if high > EXE_HIGH {
+                self.spread_tall(cx, cy, c, raise);
+            }
+        }
+    }
+
+    /// Fills `peak` (on a map whose hills may stand taller than the original's; cleared on any other): each corner's
+    /// highest neighbour within `PEAK_REACH` tiles each way.
+    pub fn refresh_peaks(&mut self) {
+        self.peak.clear();
+        if exe_high_for(self.w) <= EXE_HIGH || self.corner.len() != ((self.w + 1) * (self.h + 1)) as usize {
+            return;
+        }
+        let (cw, ch) = ((self.w + 1) as usize, (self.h + 1) as usize);
+        let r = PEAK_REACH as usize;
+        let mut rows = vec![0i8; cw * ch];
+        for y in 0..ch {
+            for x in 0..cw {
+                let (a, b) = (x.saturating_sub(r), (x + r).min(cw - 1));
+                rows[y * cw + x] = (a..=b).map(|i| self.corner[y * cw + i]).max().unwrap_or(0);
+            }
+        }
+        self.peak = vec![0i8; cw * ch];
+        for y in 0..ch {
+            for x in 0..cw {
+                let (a, b) = (y.saturating_sub(r), (y + r).min(ch - 1));
+                self.peak[y * cw + x] = (a..=b).map(|j| rows[j * cw + x]).max().unwrap_or(0);
+            }
+        }
+    }
+
+    /// `peak` at a point of the corner grid (corner units), bilinear; 0 when it is empty.
+    pub fn peak_at(&self, x: f32, y: f32) -> f32 {
+        if self.peak.is_empty() {
+            return 0.0;
+        }
+        let cw = (self.w + 1) as usize;
+        let (x0, y0) = ((x.floor().max(0.0) as usize).min(self.w as usize), (y.floor().max(0.0) as usize).min(self.h as usize));
+        let (x1, y1) = ((x0 + 1).min(self.w as usize), (y0 + 1).min(self.h as usize));
+        let (u, v) = ((x - x0 as f32).clamp(0.0, 1.0), (y - y0 as f32).clamp(0.0, 1.0));
+        let p = |i: usize, j: usize| self.peak[j * cw + i] as f32;
+        let a = p(x0, y0) + (p(x1, y0) - p(x0, y0)) * u;
+        let b = p(x0, y1) + (p(x1, y1) - p(x0, y1)) * u;
+        a + (b - a) * v
+    }
+
+    /// The Area tool past the original's heights (a Giant map, `exe_high_for`): beyond the 5 x 5 kernel the land follows
+    /// in a round slope of `TALL_SLOPE` levels a tile, so a tall hill grows as a smooth cone instead of a spike with a cliff
+    /// round it. Raising takes along the corners below c - k (k = slope x distance) only once the centre c is above the
+    /// original's top (13); lowering takes down only corners above 13 that stand over c + k. Ground within the original's
+    /// heights is never touched, so the tool works as the exe's there.
+    fn spread_tall(&mut self, cx: i32, cy: i32, c: i32, raise: bool) {
+        if raise && c <= EXE_HIGH {
+            return;
+        }
+        let w = self.w;
+        let top = exe_high_for(w);
+        let reach = ((top - EXE_LOW) as f32 / TALL_SLOPE).ceil() as i32 + 3;
+        for x in (cx - reach).max(0)..=(cx + reach).min(w) {
+            for y in (cy - reach).max(0)..=(cy + reach).min(self.h) {
+                let (dx, dy) = (x - cx, y - cy);
+                if dx.abs() <= 2 && dy.abs() <= 2 {
+                    continue;
+                }
+                // carried on from the kernel's rim (3 levels at 2 tiles) at the slope, so there is no step at its edge
+                let k = (3.0 + TALL_SLOPE * (((dx * dx + dy * dy) as f32).sqrt() - 2.0)).round() as i32;
+                let i = (y * (w + 1) + x) as usize;
+                let h = self.corner[i] as i32 + EXE_SEA;
+                if raise && h < c - k {
+                    self.corner[i] = (h + 1 - EXE_SEA) as i8;
+                } else if !raise && h > EXE_HIGH && h > c + k {
+                    self.corner[i] = (h - 1 - EXE_SEA) as i8;
                 }
             }
         }
@@ -1336,6 +1440,7 @@ pub fn build_tile_triangles(t: &Terrain, tx: i32, ty: i32, out: &mut Vec<TileTri
     // shaded smoothly across tile edges too (issue #112). Enhanced graphics keeps the port's earlier per-tile sums
     // (`own_tile_normals`).
     let normals = vertex_normals(t, tx, ty);
+    let tall = exe_high_for(t.w) > EXE_HIGH;
     for (tri, ix, r) in tris_all {
         let tex_type =
             if grass_edge[EDGE_OF_REC[r]] { texture_type_for(ttype, vbyte, TT_WATER_SHALLOW_DESERT as i32, 0) } else { tex_type };
@@ -1345,9 +1450,29 @@ pub fn build_tile_triangles(t: &Terrain, tx: i32, ty: i32, out: &mut Vec<TileTri
         }
         for (v, &(j, k)) in tt.v.iter_mut().zip(&ix) {
             (v.nx, v.ny, v.nz) = (normals[j][k][0], normals[j][k][1], normals[j][k][2]);
+            if tall {
+                let near = t.peak_at(tx as f32 + k as f32 * 0.5, ty as f32 + j as f32 * 0.5);
+                (v.nx, v.ny, v.nz) = soften_tall(near.max(v.y / HEIGHT_STEP), [v.nx, v.ny, v.nz]);
+            }
         }
         out.push(tt);
     }
+}
+
+/// The shading of a tall hill on a Giant map: the light comes from a fixed direction, so a tall hill's far side went
+/// almost black and hid its shape. Where the ground or the hill round it (`Terrain::peak`, within six tiles) stands from
+/// +10 to +20 above sea level (`level`), the slope's tilt is eased by up to two thirds towards straight up, so both sides keep
+/// their light and dark but neither goes flat black or washed out. Ground with nothing above +10 near it is shaded exactly
+/// as before. Returns the unit normal.
+pub fn soften_tall(level: f32, n: [f32; 3]) -> (f32, f32, f32) {
+    let u = ((level - (EXE_HIGH - EXE_SEA) as f32) / 10.0).clamp(0.0, 1.0);
+    if u <= 0.0 {
+        return (n[0], n[1], n[2]);
+    }
+    let k = 1.0 - 0.65 * u * u * (3.0 - 2.0 * u);
+    let (x, z) = (n[0] * k, n[2] * k);
+    let l = (x * x + n[1] * n[1] + z * z).sqrt().max(1e-6);
+    (x / l, n[1] / l, z / l)
 }
 
 /// A path tile's neighbours with a path, as Terrain.dll's tile path draw (0x100108f0) adds them up from the neighbours' path
@@ -1387,6 +1512,87 @@ pub fn path_centre(mask: u8) -> [u8; 4] {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn flat(n: i32) -> Terrain {
+        let c = ((n + 1) * (n + 1)) as usize;
+        Terrain { w: n, h: n, corner: vec![0; c], ..Default::default() }
+    }
+
+    #[test]
+    fn only_a_giant_map_builds_past_level_ten() {
+        for (n, top) in [(50, 10), (74, 10), (98, 10), (crate::mapsize::GIANT, TALL_TOP), (200, TALL_TOP)] {
+            let mut t = flat(n);
+            for _ in 0..80 {
+                t.edit_elevation(0, 5, 5, true, false);
+            }
+            assert_eq!(t.corner_at(5, 5), top, "single point, edge {n}");
+            for _ in 0..80 {
+                t.edit_elevation(1, 10, 10, true, false);
+            }
+            assert!(t.corner.iter().all(|&c| c as i32 <= top));
+            assert_eq!(t.corner_at(10, 10), top, "2 x 2, edge {n}");
+            t.raise_corner(20, 20, 99);
+            assert_eq!(t.corner_at(20, 20), top, "keyboard brush, edge {n}");
+        }
+    }
+
+    #[test]
+    fn the_area_tool_grows_a_round_hill_on_giant() {
+        let mut t = flat(crate::mapsize::GIANT);
+        for _ in 0..60 {
+            t.edit_elevation(2, 64, 64, true, false);
+        }
+        assert_eq!(t.corner_at(64, 64), TALL_TOP);
+        // a round cone: the same height at the same distance each way, and no step steeper than the slope plus one
+        assert_eq!(t.corner_at(64 + 6, 64), t.corner_at(64, 64 - 6));
+        assert_eq!(t.corner_at(64 + 3, 64 + 4), t.corner_at(64 + 5, 64));
+        for x in 60..90 {
+            assert!((t.corner_at(x, 64) - t.corner_at(x + 1, 64)).abs() <= 6, "step at {x}");
+        }
+        // small: flat ground again 11 tiles out
+        assert_eq!(t.corner_at(64 + 13, 64), 0);
+        // on the original's map the area tool is the exe's: nothing past the 5 x 5 kernel moves
+        let mut o = flat(50);
+        for _ in 0..30 {
+            o.edit_elevation(2, 25, 25, true, false);
+        }
+        assert_eq!(o.corner_at(25, 25), 10);
+        assert_eq!(o.corner_at(28, 25), 0);
+    }
+
+    #[test]
+    fn tall_ground_is_shaded_softer_only_above_ten() {
+        let n = [0.6f32, 0.8, 0.0];
+        assert_eq!(soften_tall(10.0, n), (0.6, 0.8, 0.0));
+        let (x, y, _) = soften_tall(40.0, n);
+        assert!(x < 0.4 && y > 0.9);
+    }
+
+    #[test]
+    fn peaks_reach_six_tiles_and_only_on_giant() {
+        let mut t = flat(crate::mapsize::GIANT);
+        t.raise_corner(40, 40, 30);
+        t.refresh_peaks();
+        assert_eq!(t.peak_at(46.0, 34.0), 30.0);
+        assert_eq!(t.peak_at(47.0, 40.0), 0.0);
+        let mut o = flat(98);
+        o.raise_corner(40, 40, 10);
+        o.refresh_peaks();
+        assert!(o.peak.is_empty());
+    }
+
+    #[test]
+    fn lowering_a_tall_corner_steps_down_one_level() {
+        // off hilly land the original caps a lowered corner at its level 7; a Giant map's taller corner just steps down
+        let mut t = flat(crate::mapsize::GIANT);
+        t.raise_corner(5, 5, 40);
+        t.edit_elevation(0, 5, 5, false, false);
+        assert_eq!(t.corner_at(5, 5), 39);
+        let mut o = flat(50);
+        o.raise_corner(5, 5, 10);
+        o.edit_elevation(0, 5, 5, false, false);
+        assert_eq!(o.corner_at(5, 5), EXE_LOW_CAP - EXE_SEA, "the original's cap is kept");
+    }
 
     #[test]
     fn path_pieces_follow_the_neighbours() {
