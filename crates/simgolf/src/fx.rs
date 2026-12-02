@@ -1245,7 +1245,7 @@ impl App {
         }
         let mut uo = u;
         uo.params[3] = overlay.alpha_ref;
-        for b in self.path_batches.iter().chain(&self.mud_batches) {
+        for b in self.high_batches.iter().chain(&self.path_batches).chain(&self.mud_batches) {
             if terrain_fx {
                 g.draw_mesh_with(&p.ground_overlay, &b.mesh, &imgs(b.tex), UniformsSource::table(&uo));
             } else {
@@ -1508,6 +1508,10 @@ fn build_lightmap(t: &Terrain, n: usize, light_w: [f32; 3], shadows: bool, occlu
     // sun visibility per texel
     let mut sun = vec![1.0f32; w * h];
     let horiz = (light_w[0] * light_w[0] + light_w[2] * light_w[2]).sqrt();
+    // a Giant map's tall hills (up to +50) would throw shadows over a large part of the map from a low sun: there the
+    // shadow reaches at most 6 tiles and never goes fully dark (on the other sizes it is as before)
+    let tall = sg_core::terrain::exe_high_for(t.w) > sg_core::terrain::EXE_HIGH;
+    let (reach, floor) = if tall { (6.0f32, 0.35f32) } else { (12.0, 0.0) };
     if shadows && horiz > 1e-3 && light_w[1] > 0.0 {
         let (lx, lz) = (light_w[0] / horiz, light_w[2] / horiz);
         let rise = light_w[1] / horiz * TILE_SIZE; // world units up per tile towards the light
@@ -1517,7 +1521,7 @@ fn build_lightmap(t: &Terrain, n: usize, light_w: [f32; 3], shadows: bool, occlu
                 let h0 = hs.at(px, pz) + 0.5;
                 let mut vis = 1.0f32;
                 let mut s = 0.06f32;
-                while s < 12.0 {
+                while s < reach {
                     let ray = h0 + s * rise;
                     if ray > hs.max + 1.0 {
                         break;
@@ -1531,7 +1535,7 @@ fn build_lightmap(t: &Terrain, n: usize, light_w: [f32; 3], shadows: bool, occlu
                     s += (0.08 * s).max(0.5 / n as f32);
                 }
                 let v = vis.clamp(0.0, 1.0);
-                *o = v * v * (3.0 - 2.0 * v);
+                *o = floor + (1.0 - floor) * v * v * (3.0 - 2.0 * v);
             }
         };
         #[cfg(not(target_arch = "wasm32"))]

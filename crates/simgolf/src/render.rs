@@ -89,7 +89,7 @@ impl App {
             for b in &self.wall_batches {
                 g.draw_mesh(Mode::Solid, &b.mesh, b.tex, &lit);
             }
-            for b in self.path_batches.iter().chain(&self.mud_batches) {
+            for b in self.high_batches.iter().chain(&self.path_batches).chain(&self.mud_batches) {
                 g.draw_mesh(Mode::Overlay, &b.mesh, b.tex, &overlay);
             }
         }

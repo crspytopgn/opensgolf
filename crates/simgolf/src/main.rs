@@ -75,6 +75,7 @@ mod hd;
 mod hd_make;
 mod height_pick;
 mod heightview_ui;
+mod high_ground;
 mod history_ui;
 mod holemarks;
 mod homes_ui;
@@ -1012,6 +1013,17 @@ fn apply_edit_spec(app: &mut App, spec: &str) {
                 }
                 app.dirty = true;
             }
+            b'v' if item.len() > 2 && v.len() >= 5 => {
+                // v:x,y,tool,up,clicks: the Elevation panel's tool (0 point, 1 square, 2 area) clicked at corner x,y, up 1
+                // raising and 0 lowering, as a player's clicks (the actions and the replay included)
+                let tool = app.pstate.elev_tool;
+                app.pstate.elev_tool = at(2).clamp(0, 2) as _;
+                for _ in 0..at(4).clamp(0, 500) {
+                    app.edit_elevation(at(0), at(1), if at(3) != 0 { 1 } else { -1 });
+                }
+                app.pstate.elev_tool = tool;
+                app.dirty = true;
+            }
             b't' if item.len() > 2 && v.len() >= 3 => {
                 // paint one tile through the hole tool (type 0 tee, 1 green); t:x,y,type,V with the brush's variant V
                 // (the times Tab was pressed: an odd V is the tricky green); t:x,y,0,V,S with the Multiple tees extra
@@ -1717,6 +1729,17 @@ impl Stage {
                 app.econ.cash = c;
             }
             open_screen(&mut app, o.screen.as_deref());
+            // SG_WORLD_MOVE=prop[,bits]: the game's extras set to `bits` (as if ticked in the game), then the club moves to
+            // property `prop` as F6's world map moves it
+            if let Some(v) = std::env::var("SG_WORLD_MOVE").ok().map(|s| ints(&s)).filter(|v| !v.is_empty()) {
+                if let Some(&b) = v.get(1) {
+                    app.set_extras(sg_core::extras::Extras::from_bits(b as u32));
+                }
+                app.world_move = true;
+                app.course_size = sg_core::mapsize::n();
+                app.deal_offer(app.econ.sandbox);
+                app.move_to_property(&mut g, v[0].clamp(0, 15) as usize);
+            }
         }
         if o.editor && o.property.is_none() && o.edit_scenario.is_none() && app.ui_ok {
             // the title's "Course editor..." (editor.rs)
@@ -3787,6 +3810,10 @@ impl EventHandler for Stage {
         let app = &mut self.app;
         // the Shore corners extra was ticked or cleared: the ground is drawn again
         if app.terrain.shore_corners != crate::extras::shore_corners() {
+            app.dirty = true;
+        }
+        // and the same for Rock and snow on high ground (high_ground.rs)
+        if app.high_ground_on != crate::extras::high_ground() {
             app.dirty = true;
         }
         // so was the Beyond your land line's blurred land (beyond.rs)

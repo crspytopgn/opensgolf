@@ -598,6 +598,11 @@ pub struct App {
     /// Paths not joined to the clubhouse, drawn as mud tracks (manual p. 18).
     pub mud_batches: Vec<Batch>,
     pub wall_batches: Vec<Batch>,
+    /// The Rock and snow on high ground extra's overlays (high_ground.rs), and its snow picture once made.
+    pub high_batches: Vec<Batch>,
+    pub high_snow: Option<TextureId>,
+    /// The extra's tick when the ground was last built.
+    pub high_ground_on: bool,
     /// The Beyond your land line's blurred land past the property (beyond.rs).
     pub beyond: crate::beyond::Beyond,
     pub last_report: String,
@@ -1062,6 +1067,9 @@ impl App {
             path_batches: Vec::new(),
             mud_batches: Vec::new(),
             wall_batches: Vec::new(),
+            high_batches: Vec::new(),
+            high_snow: None,
+            high_ground_on: false,
             beyond: Default::default(),
             last_report: String::new(),
             econ: Economy::default(),
@@ -1666,8 +1674,13 @@ impl App {
     }
 
     fn clear_batches(&mut self, g: &mut Gfx) {
-        for b in
-            self.batches.drain(..).chain(self.path_batches.drain(..)).chain(self.mud_batches.drain(..)).chain(self.wall_batches.drain(..))
+        for b in self
+            .batches
+            .drain(..)
+            .chain(self.path_batches.drain(..))
+            .chain(self.mud_batches.drain(..))
+            .chain(self.wall_batches.drain(..))
+            .chain(self.high_batches.drain(..))
         {
             g.delete_mesh(b.mesh);
         }
@@ -1685,6 +1698,8 @@ impl App {
         // keeps the per-tile normals its look was made with (sg_core::terrain::vertex_normals)
         self.terrain.own_tile_normals = crate::enhanced::settings().enabled || crate::fx::active();
         self.sync_tile_corners();
+        // a Giant map's tall hills: how high the land round each corner stands, for their shading (sg_core::terrain)
+        self.terrain.refresh_peaks();
         let mut map: BTreeMap<usize, (TextureId, Vec<Vert>)> = BTreeMap::new();
         let mut tris = Vec::new();
         let mut order: HashMap<Option<TextureId>, usize> = HashMap::new();
@@ -1719,6 +1734,7 @@ impl App {
             let water = Self::upload(g, water);
             self.fx_terrain_built(g, water);
         }
+        self.build_high_ground(g);
         self.build_paths(g);
         self.build_walls(g);
         self.build_edge_walls(g);
@@ -3425,8 +3441,10 @@ impl App {
     pub fn offer_for(&self, prop_idx: usize) -> (i32, i32) {
         let slot = self.slot_of[prop_idx];
         let price = sg_core::mapsize::scale_money_at(self.course_size, sg_core::data::economy().offer_units[slot] as i64 * 100);
-        // the Hardcore extra's dearer land (nothing when it is off)
-        (self.offer[slot].acres, self.extras_next.land(price as f64) as i32)
+        // the Hardcore extra's dearer land (nothing when it is off): the game's own extras when the club moves (F6), else
+        // the next new game's
+        let extras = if self.world_move { self.club.extras } else { self.extras_next };
+        (self.offer[slot].acres, extras.land(price as f64) as i32)
     }
 
     pub fn start_game(&mut self, g: &mut Gfx, prop_idx: usize, sandbox: bool) {
@@ -4756,7 +4774,9 @@ impl App {
             return None;
         }
         // March from above the highest possible ground down along the ray, then bisect the first crossing.
-        let top = MAX_LEVEL as f64 * HEIGHT_STEP as f64 + 1.0;
+        // (level 24 as before, or the highest corner when a Giant map's hills stand taller)
+        let peak = self.terrain.corner.iter().copied().max().unwrap_or(0) as i32;
+        let top = peak.clamp(24, MAX_LEVEL) as f64 * HEIGHT_STEP as f64 + 1.0;
         let at = |s: f64| {
             let (x, z) = (o[0] + d[0] * s, o[2] + d[2] * s);
             (o[1] + d[1] * s - self.terrain.height_at(x as f32, z as f32) as f64, x, z)

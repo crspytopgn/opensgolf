@@ -145,6 +145,9 @@ STR_MSG_QUIT_DISGUST                    :is leaving the course in disgust
 STR_MSG_QUIT                            :{GOLFER} {REASON} {WHEN}.
 STR_MSG_QUIT_RESIGNS                    : {GOLFER} resigns {HIS} membership.
 STR_MSG_LEAVING_WAITING                 :{GOLFER} and {PARTNER} are leaving the course at hole {HOLE}, 'Arghh, I am so tired of waiting for these idiots!'
+# The Golfers who quit come back extra (the port's own), at a month's start: one golfer, or {COUNT} of them
+STR_MSG_COMEBACK_ONE                    :{GOLFER} has decided to give your club another try.
+STR_MSG_COMEBACK_MANY                   :{COUNT} golfers who quit have decided to give your club another try.
 STR_MSG_CHALLENGE                       :{PRO} challenges {GOLFER} to a match!
 # {WHEN} in the quit message: the reason's word and the hole, or the round when the golfer has played the last hole
 STR_MSG_QUIT_AFTER_HOLE                 :after hole {HOLE}
@@ -3944,6 +3947,8 @@ STR_EXTRAS_WALK_INS                     : Walk-ins: visitors fill a quiet first 
 STR_EXTRAS_DESC_WALK_INS                :Sometimes sends a visitor to play when the first tee is quiet and no member is free to come. Visitors pay the usual fees.
 STR_EXTRAS_BOUNDS                       : Hole boundaries and out of bounds
 STR_EXTRAS_DESC_BOUNDS                  :Adds a Boundary brush to Hole Stats to paint a hole's playing area. Golfers aim inside it, and a ball that stops outside is out of bounds (replayed with a penalty stroke).
+STR_EXTRAS_COMEBACKS                    : Golfers who quit come back
+STR_EXTRAS_DESC_COMEBACKS               :In the original a golfer who quits or resigns never plays at your club again, so fewer and fewer golfers come. With this on, each month about a quarter of them come back as visitors.
 STR_EXTRAS_FAST_SPEED                   : Faster top speed (x16)
 STR_EXTRAS_DESC_FAST_SPEED              :Lets the game speed go up to x16 after x8, for skipping long stretches. How fast it really runs depends on your computer.
 STR_EXTRAS_MONEY_SPLIT                  : Loan interest on its own line
@@ -3963,6 +3968,8 @@ STR_EXTRAS_DESC_DARK_MENUS              :Shows the launcher in dark colours. The
 STR_EXTRAS_CAMERA_MORE                  : More zoom and tilt
 STR_EXTRAS_DESC_CAMERA_MORE             :Zoom further in and out than the original, and tilt the camera with End and PageDown (or Ctrl and the wheel). Shift+Z puts the original view back.
 STR_EXTRAS_SHORE_CORNERS                : Shore corners
+STR_EXTRAS_HIGH_GROUND                  : Rock and snow on high ground
+STR_EXTRAS_DESC_HIGH_GROUND             :On a Giant map, where hills can stand up to +50, the land above about +24 turns to rock and above about +40 to snow. Desert and tropical courses get sandstone or dark volcanic rock and no snow. Only the look changes.
 STR_EXTRAS_DESC_SHORE_CORNERS           :The shore runs on round the corners of islands and tiles in water, and into their notches, where the original stops it short. Original art only.
 STR_EXTRAS_SKY_BEYOND                   : Sky beyond the land
 STR_EXTRAS_LAND_BEYOND                  : Blurred land beyond the property

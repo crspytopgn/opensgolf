@@ -95,6 +95,9 @@
 //!   its shore from the distance to the land, made from its own pictures, so the shore runs on round an island's outside
 //!   corners and into its notches where the original leaves open water (#250). A look. On the Looks page.
 //!
+//! * rock and snow on high ground (high_ground.rs): on a Giant map, whose hills may stand up to +50, the ground above
+//!   about +24 fades into rock and above about +40 into snow. A look (the tiles keep their types). On the Play page.
+//!
 //! With every extra off the game draws and plays exactly as before they existed (each hook asks its switch first).
 use serde::{Deserialize, Serialize};
 use std::cell::Cell;
@@ -219,6 +222,10 @@ pub struct Settings {
     /// original's shore stops short there); on with the "Original + helpers" and "OpenSGolf" presets.
     #[serde(default)]
     pub shore_corners: bool,
+    /// Rock and snow on a Giant map's high ground (high_ground.rs). Off by default; on with the "Original + helpers" and
+    /// "OpenSGolf" presets.
+    #[serde(default)]
+    pub high_ground: bool,
     /// The sky behind the course with Classic graphics too, where the original leaves black beyond the land (render.rs
     /// `draw_beyond_background`; Enhanced graphics draws its own). Off by default. Shown with `land_beyond` as the Play
     /// page's "Beyond your land" line (extras_ui.rs `ExtrasLine::Beyond`).
@@ -285,6 +292,7 @@ impl Settings {
         dark_menus: false,
         camera_more: true,
         shore_corners: true,
+        high_ground: true,
         sky_beyond: false,
         land_beyond: false,
     };
@@ -337,6 +345,7 @@ impl Settings {
         dark_menus: false,
         camera_more: false,
         shore_corners: false,
+        high_ground: false,
         sky_beyond: false,
         land_beyond: false,
     };
@@ -392,6 +401,7 @@ impl Settings {
             self.dark_menus,
             self.camera_more,
             self.shore_corners,
+            self.high_ground,
             self.sky_beyond,
             self.land_beyond,
         ]
@@ -451,8 +461,9 @@ impl Settings {
             dark_menus: on(45),
             camera_more: on(46),
             shore_corners: on(47),
-            sky_beyond: on(48),
-            land_beyond: on(49),
+            high_ground: on(48),
+            sky_beyond: on(49),
+            land_beyond: on(50),
         }
     }
 
@@ -498,7 +509,7 @@ impl Default for Settings {
 
 /// The interface extras' lines on the Extras box's Interface page (extras_ui.rs), one tick per extra in `Settings::bits`
 /// order (text keys in lang/en.txt).
-pub const UI_KEYS: [&str; 50] = [
+pub const UI_KEYS: [&str; 51] = [
     "STR_EXTRAS_PEOPLE",
     "STR_EXTRAS_HISTORY",
     "STR_EXTRAS_NAME_TAGS",
@@ -547,6 +558,7 @@ pub const UI_KEYS: [&str; 50] = [
     "STR_EXTRAS_DARK_MENUS",
     "STR_EXTRAS_CAMERA_MORE",
     "STR_EXTRAS_SHORE_CORNERS",
+    "STR_EXTRAS_HIGH_GROUND",
     "STR_EXTRAS_SKY_BEYOND",
     "STR_EXTRAS_LAND_BEYOND",
 ];
@@ -739,6 +751,10 @@ pub fn camera_more() -> bool {
 pub fn shore_corners() -> bool {
     settings().shore_corners
 }
+/// Whether the rock and snow on high ground extra is ticked.
+pub fn high_ground() -> bool {
+    settings().high_ground
+}
 /// Whether the sky shows beyond the land with Classic graphics (the Beyond your land line's Sky, or its Blurred land).
 pub fn sky_beyond() -> bool {
     settings().sky_beyond || settings().land_beyond
@@ -802,8 +818,13 @@ fn from_json(v: &serde_json::Value) -> Settings {
 /// any other ticks read it as off.
 fn follow_helpers(v: &serde_json::Value, s: &mut Settings) {
     if v.get("shore_corners").is_none() {
-        let with = Settings { shore_corners: true, ..*s };
+        let with = Settings { shore_corners: true, high_ground: true, ..*s };
         s.shore_corners = with.preset_part() == Settings::HELPERS.preset_part();
+    }
+    // the same for Rock and snow on high ground (0.9.15)
+    if v.get("high_ground").is_none() {
+        let with = Settings { high_ground: true, ..*s };
+        s.high_ground = with.preset_part() == Settings::HELPERS.preset_part();
     }
 }
 
@@ -1593,7 +1614,7 @@ mod tests {
         let f = Settings { save_files: true, ..Settings::ALL_OFF };
         assert_eq!(f.bits(), 1 << 22);
         assert_eq!(Settings::from_bits(f.bits()), f);
-        assert_eq!(UI_KEYS.len(), 50);
+        assert_eq!(UI_KEYS.len(), 51);
     }
 
     #[test]

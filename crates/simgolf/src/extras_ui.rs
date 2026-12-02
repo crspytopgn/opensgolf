@@ -22,7 +22,28 @@ fn settings_json() -> serde_json::Value {
 
 /// The extras new games start with (all off when none were saved).
 pub fn saved() -> Extras {
-    serde_json::from_value(settings_json()[SETTINGS_KEY].clone()).unwrap_or_default()
+    from_saved(&settings_json()[SETTINGS_KEY])
+}
+
+/// The extras of settings.json's `extras` value. Ticks saved before Golfers who quit come back (0.9.15) that are the
+/// OpenSGolf preset's get it too, as the preset now ticks it; any other ticks read it as off.
+fn from_saved(v: &serde_json::Value) -> Extras {
+    let mut e: Extras = serde_json::from_value(v.clone()).unwrap_or_default();
+    if v.is_object() && v.get(COMEBACKS_KEY).is_none() {
+        let with = Extras { comebacks: true, ..e };
+        e.comebacks = is_opensgolf_preset(&with);
+    }
+    e
+}
+
+/// The `extras` key of Golfers who quit come back, which `save` always writes (the field is left out of a saved game when
+/// off), so its absence means ticks saved before it.
+const COMEBACKS_KEY: &str = "comebacks";
+
+fn is_opensgolf_preset(e: &Extras) -> bool {
+    let mut n = *e;
+    n.path_style = n.path_style.min(1);
+    n == Extras::OPENSGOLF
 }
 
 /// Saves the extras new games start with.
@@ -32,7 +53,8 @@ pub fn save_next(e: &Extras) {
 
 fn save(e: &Extras) {
     let mut v = settings_json();
-    if let Ok(x) = serde_json::to_value(e) {
+    if let Ok(mut x) = serde_json::to_value(e) {
+        x[COMEBACKS_KEY] = e.comebacks.into();
         v[SETTINGS_KEY] = x;
     }
     if let Ok(t) = serde_json::to_string_pretty(&v) {
@@ -108,8 +130,8 @@ pub enum ExtrasLine {
 }
 
 /// The interface extras the Beyond your land line sets: the sky, the blurred land.
-pub const SKY_BEYOND: usize = 48;
-pub const LAND_BEYOND: usize = 49;
+pub const SKY_BEYOND: usize = 49;
+pub const LAND_BEYOND: usize = 50;
 /// The Beyond your land line's values: black (the original), the sky, blurred land.
 pub const BEYOND_KEYS: [&str; 3] = ["STR_EXTRAS_BEYOND_BLACK", "STR_EXTRAS_BEYOND_SKY", "STR_EXTRAS_BEYOND_LAND"];
 
@@ -185,12 +207,13 @@ const PAGE_LINES: [&[ExtrasLine]; 8] = {
     // each page's lines in the order players are likeliest to want them, the experimental cut content last; no page more
     // than ten (the box is drawn as tall as the longest)
     [
-        // the golfers and the rules of play: weather, more visitors, walk-ins, left-handed golfers, multiple tees, set par,
+        // the golfers and the rules of play: weather, more visitors, walk-ins, golfers who quit coming back, left-handed golfers, multiple tees, set par,
         // hole boundaries, the second course, hardcore
         &[
             G(x::WEATHER),
             G(x::MORE_VISITORS),
             G(x::WALK_INS),
+            G(x::COMEBACKS),
             G(x::LEFTIES),
             G(x::TEES),
             G(5), // set par
@@ -211,9 +234,9 @@ const PAGE_LINES: [&[ExtrasLine]; 8] = {
         // design names, editing what golfers say
         &[Group(0), Group(1), Group(2), U(39), U(19), U(4), U(32), U(37), U(43)],
         // the faster top speed, the hole flyover, showing a whole hole, practising a hole, challenges and the design lab,
-        // pausing while the pro aims, more zoom and tilt, what the camera shows beyond the land (a look, here beside the
-        // camera as the Looks page is full)
-        &[U(38), U(29), U(40), U(42), U(33), U(30), U(46), ExtrasLine::Beyond],
+        // pausing while the pro aims, more zoom and tilt, rock and snow on a Giant map's high ground, what the camera shows
+        // beyond the land (looks, here beside the camera as the Looks page is full)
+        &[U(38), U(29), U(40), U(42), U(33), U(30), U(46), U(48), ExtrasLine::Beyond],
         // autosave, the Load list newest first (with backups), import and export saved games, sharing, save pictures
         &[U(5), U(31), U(22), U(7), U(6)],
         // zoom towards the pointer, right click puts the tool away, drag to place, right-drag panning, edge scrolling, mouse
@@ -313,6 +336,7 @@ const GAME_DESC: [&str; sg_core::extras::OPTION_KEYS.len()] = [
     "STR_EXTRAS_DESC_STAFF_REACH",
     "STR_EXTRAS_DESC_WALK_INS",
     "STR_EXTRAS_DESC_BOUNDS",
+    "STR_EXTRAS_DESC_COMEBACKS",
 ];
 const UI_DESC: [&str; crate::extras::UI_KEYS.len()] = [
     "STR_EXTRAS_DESC_PEOPLE",
@@ -363,6 +387,7 @@ const UI_DESC: [&str; crate::extras::UI_KEYS.len()] = [
     "STR_EXTRAS_DESC_DARK_MENUS",
     "STR_EXTRAS_DESC_CAMERA_MORE",
     "STR_EXTRAS_DESC_SHORE_CORNERS",
+    "STR_EXTRAS_DESC_HIGH_GROUND",
     "STR_EXTRAS_DESC_BEYOND",
     "STR_EXTRAS_DESC_BEYOND",
 ];
@@ -1135,6 +1160,23 @@ mod tests {
     use crate::extras::Settings;
 
     #[test]
+    fn opensgolf_preset_ticks_saved_before_comebacks_get_it() {
+        let old = |e: Extras| {
+            let mut v = serde_json::to_value(e).unwrap();
+            v.as_object_mut().unwrap().remove(COMEBACKS_KEY);
+            v
+        };
+        assert!(from_saved(&old(Extras { comebacks: false, ..Extras::OPENSGOLF })).comebacks);
+        assert!(!from_saved(&old(Extras { tees: false, comebacks: false, ..Extras::OPENSGOLF })).comebacks);
+        assert!(!from_saved(&old(Extras::LOOKS)).comebacks);
+        assert!(!from_saved(&serde_json::Value::Null).comebacks, "no ticks saved: the original");
+        // unticked since: the key is written, so it stays off
+        let mut v = serde_json::to_value(Extras { comebacks: false, ..Extras::OPENSGOLF }).unwrap();
+        v[COMEBACKS_KEY] = false.into();
+        assert!(!from_saved(&v).comebacks);
+    }
+
+    #[test]
     fn beyond_your_land_steps_black_sky_land() {
         let e = Extras::default();
         let mut ui = Settings::ALL_OFF;
@@ -1209,8 +1251,8 @@ mod tests {
         assert_eq!(page_lines(7), [14, 25, 15, 20, 27, 24, 41, 44, 8, 9].map(ExtrasLine::Ui));
         // the Saves page holds the saving and sharing ticks only, autosave first
         assert_eq!(page_lines(6), [5, 31, 22, 7, 6].map(ExtrasLine::Ui));
-        // the Play page: the speed, the hole tools, the pro, the camera
-        let mut play = [38, 29, 40, 42, 33, 30, 46].map(ExtrasLine::Ui).to_vec();
+        // the Play page: the speed, the hole tools, the pro, the camera, the mountains' look, beyond the land
+        let mut play = [38, 29, 40, 42, 33, 30, 46, 48].map(ExtrasLine::Ui).to_vec();
         play.push(ExtrasLine::Beyond);
         assert_eq!(page_lines(5), play);
         // walk-ins and hole boundaries are gameplay; walk-ins a light touch
@@ -1296,6 +1338,7 @@ mod tests {
             second_course: false,
             staff_reach: false,
             bounds: false,
+            comebacks: false,
             ..o
         };
         assert_eq!(fewer, Extras::LOOKS);
