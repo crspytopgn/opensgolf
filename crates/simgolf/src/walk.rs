@@ -43,8 +43,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 /// World units per metre: a tile's edge is 100 units and 25 yards (docs/DECODE_PLAYCORE.md).
 pub const METRE: f32 = TILE_SIZE / (25.0 * 0.9144);
-/// The eye's height over the ground.
-pub const EYE: f32 = 1.7 * METRE;
+/// How much bigger than life people stand against the course in the walk. The course is drawn at its true size (25 yards a
+/// tile) but its buildings and trees keep the overhead art's generous size, so a walker at a true 1.7 m felt like an ant
+/// among them; cartoon golf games stand their golfers taller against the world, and so does the walk.
+pub const HERO: f32 = 1.3;
+/// The eye's height over the ground: a person's, at the walk's people scale.
+pub const EYE: f32 = 1.7 * HERO * METRE;
 /// Walking speed (metres a second), and how many times that with Shift.
 const SPEED: f32 = 5.0;
 const FAST: f32 = 4.0;
@@ -55,8 +59,9 @@ const BRAKE: f32 = 9.0;
 const LOOK: f32 = 0.25;
 /// The steepest look up or down, degrees.
 const MAX_PITCH: f32 = 75.0;
-/// Vertical field of view, degrees.
-pub(crate) const FOV: f32 = 60.0;
+/// Vertical field of view, degrees (about 78 across a widescreen window: a wider lens pushes everything away and makes the
+/// course feel vast around a tiny walker).
+pub(crate) const FOV: f32 = 50.0;
 /// The near plane (world units).
 const NEAR: f32 = 0.3 * METRE;
 /// The far plane: past the hills on the horizon.
@@ -826,10 +831,12 @@ impl Stage {
                     }
                     None => (f.dir[0], f.dir[1]),
                 };
-                let back = 5.5 * METRE;
-                let side = 1.6 * METRE;
-                let p = [gx - dx * back - dz * side, ground + EYE, gz - dz * back + dx * side];
-                let at = [gx + dx * 40.0 * METRE, ground + 0.6 * EYE, gz + dz * 40.0 * METRE];
+                // close behind and over their shoulder, looking down on the ground ahead, so the golfer fills the
+                // lower part of the view and the hole opens up beyond them, as in a cartoon golf game
+                let back = 6.5 * METRE;
+                let side = 2.2 * METRE;
+                let p = [gx - dx * back - dz * side, ground + 1.5 * EYE, gz - dz * back + dx * side];
+                let at = [gx + dx * 22.0 * METRE, ground + 0.15 * EYE, gz + dz * 22.0 * METRE];
                 (p, at, 2.5)
             }
         };
@@ -1250,13 +1257,13 @@ mod tests {
         // half way up the slope, half the height
         let mid = eye_height(&t, 50.0, 0.0);
         assert!((mid - (2.0 * sg_core::terrain::HEIGHT_STEP + EYE)).abs() < 1e-3);
-        // a step towards the hill climbs it, and the eye stays 1.7 m over the ground
+        // a step towards the hill climbs it, and the eye stays at eye height over the ground
         let mut c = Cam { x: 100.0, z: 0.0, yaw: 270.0, pitch: 0.0 };
         let before = c.eye(&t)[1];
         c.walk(&t, 50.0, 0.0);
         assert!((c.x - 50.0).abs() < 1e-3 && c.z.abs() < 1e-3);
         assert!(c.eye(&t)[1] > before);
-        assert!((c.eye(&t)[1] - t.height_at(c.x, c.z) - 1.7 * METRE).abs() < 1e-3);
+        assert!((c.eye(&t)[1] - t.height_at(c.x, c.z) - EYE).abs() < 1e-3);
         // and the map's edge stops the walk
         c.walk(&t, 10_000.0, 0.0);
         assert!(c.x > -400.0 && c.x < -398.0);
@@ -1264,8 +1271,8 @@ mod tests {
 
     #[test]
     fn eye_height_is_a_golfers() {
-        // 25 yards a tile: 1.7 m is about 7.4 units
-        assert!((EYE - 7.437).abs() < 0.01);
+        // 25 yards a tile: 1.7 m is about 7.4 units, at the people scale
+        assert!((EYE - 7.437 * HERO).abs() < 0.01);
     }
 
     #[test]

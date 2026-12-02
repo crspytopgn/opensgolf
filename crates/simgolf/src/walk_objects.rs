@@ -45,11 +45,12 @@ enum Sky {
 }
 /// How much bigger than the game's own scale a 3D golfer is drawn, so seen from eye height they stand as tall as the
 /// walker rather than looking like children (the sprites are drawn small against the course).
-const GOLFER: f32 = 1.04;
+const GOLFER: f32 = 1.04 * crate::walk::HERO;
 /// A person's height.
-const PERSON: f32 = 1.8 * M;
-/// Trees' size against the overhead art's (whose trees are drawn far larger than the ground they stand on).
-const TREE_SCALE: f32 = 0.42;
+const PERSON: f32 = 1.8 * crate::walk::HERO * M;
+/// Trees' size against the overhead art's (whose trees are drawn far larger than the ground they stand on): a big tree
+/// stands about seven or eight times a golfer's height, not a dozen.
+const TREE_SCALE: f32 = 0.3;
 /// Trees nearer than this are drawn in the round (walk_trees.rs); further ones as upright pictures, which look the same
 /// from so far and cost far less.
 const TREE_SOLID_NEAR: f32 = 110.0 * M;
