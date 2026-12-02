@@ -8,8 +8,23 @@ Almost everything OpenSGolf adds to the original game is **off until you switch 
 unless you choose otherwise. Most of it is in Preferences: *Game options* holds the extras and presets, *Graphics* holds
 Enhanced graphics and HD.
 
-## 0.9.15 (unreleased)
+## 0.9.15 (2 December 2026)
 
+- **Taller hills on Giant maps:** the Elevation tools now raise the land up to +50 on a Giant map instead of +10. Past
+  the original's height, hills rise as small steep mountains. Smaller maps, the weekly challenge, neighbours and shared
+  clubs keep the original's +10.
+- **Rock and snow on high ground (optional):** a new line on the Play page of Game options, on in *Original + helpers*
+  and *OpenSGolf*. On a Giant map, ground above about +24 turns to rock and above about +40 to snow; desert and
+  tropical courses get sandstone or dark volcanic rock instead. Only the look changes.
+- **Golfers who quit come back (optional):** a new extra on the Gameplay page, on in the *OpenSGolf* preset. In the
+  original, every golfer who quits is gone for good, so the golfers coming to a club can dwindle over the years. With
+  this on, about a quarter of them come back at the start of each month. It can be ticked in a game already under way.
+- **Buying a new course** (F6, the world map) now keeps the extras the game is played with, instead of those chosen for
+  the next new game.
+- **Rename golfers:** a golfer's profile page has a *Rename* button (N). Renamed famous pros keep the new name in that
+  game's later tournaments.
+- **Packs can rename the pro golfers** with a `pronames.dta` file (mod API 3; see docs/MODDING.md). The game's own
+  names are unchanged unless a pack is switched on.
 - **Beyond your land (optional):** a new line on the Play page of Game options, off by default. *Sky* puts a blue sky where the original
   shows black past your land, as Enhanced graphics does, now with Classic graphics too. *Blurred land* shows the real
   land you may buy later, blurred, with its trees, and land going on past the map's edge into the haze, with a faint line
