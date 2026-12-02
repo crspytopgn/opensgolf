@@ -1716,6 +1716,17 @@ impl Stage {
                 app.econ.cash = c;
             }
             open_screen(&mut app, o.screen.as_deref());
+            // SG_WORLD_MOVE=prop[,bits]: the game's extras set to `bits` (as if ticked in the game), then the club moves to
+            // property `prop` as F6's world map moves it
+            if let Some(v) = std::env::var("SG_WORLD_MOVE").ok().map(|s| ints(&s)).filter(|v| !v.is_empty()) {
+                if let Some(&b) = v.get(1) {
+                    app.set_extras(sg_core::extras::Extras::from_bits(b as u32));
+                }
+                app.world_move = true;
+                app.course_size = sg_core::mapsize::n();
+                app.deal_offer(app.econ.sandbox);
+                app.move_to_property(&mut g, v[0].clamp(0, 15) as usize);
+            }
         }
         if o.editor && o.property.is_none() && o.edit_scenario.is_none() && app.ui_ok {
             // the title's "Course editor..." (editor.rs)
