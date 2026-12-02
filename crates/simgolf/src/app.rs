@@ -3408,8 +3408,10 @@ impl App {
     pub fn offer_for(&self, prop_idx: usize) -> (i32, i32) {
         let slot = self.slot_of[prop_idx];
         let price = sg_core::mapsize::scale_money_at(self.course_size, sg_core::data::economy().offer_units[slot] as i64 * 100);
-        // the Hardcore extra's dearer land (nothing when it is off)
-        (self.offer[slot].acres, self.extras_next.land(price as f64) as i32)
+        // the Hardcore extra's dearer land (nothing when it is off): the game's own extras when the club moves (F6), else
+        // the next new game's
+        let extras = if self.world_move { self.club.extras } else { self.extras_next };
+        (self.offer[slot].acres, extras.land(price as f64) as i32)
     }
 
     pub fn start_game(&mut self, g: &mut Gfx, prop_idx: usize, sandbox: bool) {
