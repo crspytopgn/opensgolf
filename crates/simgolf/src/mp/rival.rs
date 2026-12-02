@@ -220,6 +220,7 @@ impl App {
             self.toast_until = self.clock + 8.0;
         }
         self.challenge_done_poll();
+        self.champion_poll();
     }
 }
 

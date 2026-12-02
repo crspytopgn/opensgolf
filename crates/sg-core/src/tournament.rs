@@ -352,8 +352,14 @@ impl Club {
                     g.level = clamp(self.difficulty, 0, 2);
                     let r = s.max(1);
                     g.roster = r as i32;
+                    // the pro's famous partner on hole 1 is last week's weekly challenge winner when there is one (only the
+                    // name: the pro is picked and plays as always)
+                    let name = match (&self.champion, s) {
+                        (Some(c), 0) => c.clone(),
+                        _ => pro.name.clone(),
+                    };
                     if let Some(p) = self.roster.get_mut(r) {
-                        p.name = pro.name.clone();
+                        p.name = name;
                         p.job = tr("STR_JOB_GOLF_PRO").to_string();
                         p.b21 = if pro.body >= 4 { 0x89 } else { 9 };
                     }

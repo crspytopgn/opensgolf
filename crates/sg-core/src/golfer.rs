@@ -400,6 +400,10 @@ pub struct Club {
     /// tables are read again (a loaded game).
     #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub pro_names: std::collections::BTreeMap<usize, String>,
+    /// Last week's weekly challenge winner (the game's multiplayer side sets it each session, never saved): the famous
+    /// partner of the player's pro on hole 1 plays under this name in tournaments and championships.
+    #[serde(skip)]
+    pub champion: Option<String>,
     /// The pro's skill bytes (0x5a5a04) and which he has (0x4c2c9c), points left to hand out, the wager level L (0x59b730),
     /// the famous golfer who challenged the club (0x4c2e14) and matches won.
     pub pro_skill: [u8; 16],
@@ -611,6 +615,7 @@ impl Club {
             aim_lock: 0,
             pros: Vec::new(),
             pro_names: Default::default(),
+            champion: None,
             year: 0,
             fees_this_year: 0,
             cash: 0,
