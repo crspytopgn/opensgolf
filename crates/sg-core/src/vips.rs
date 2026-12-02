@@ -220,6 +220,40 @@ pub fn append_pro_files(pros: &mut Vec<Pro>, files: &[crate::championship::ProFi
     }
 }
 
+/// Lays a name list (`pronames.dta` of a theme folder, which only packs add) over the pros' names. The file has a `[men]`
+/// and a `[women]` section with one name per line (`*` starts a comment), strongest first: each sex's rows are ranked by
+/// the sum of their skills (ties in row order) and take that section's names in order. Only names change, so the field,
+/// the looks and the play stay those of the table; rows past the end of a section keep their own names.
+pub fn rename_pros(pros: &mut [Pro], text: &str) {
+    let (mut men, mut women) = (Vec::new(), Vec::new());
+    let mut women_now = false;
+    for l in text.lines() {
+        let l = l.trim();
+        if l.is_empty() || l.starts_with('*') {
+            continue;
+        }
+        match l.to_ascii_lowercase().as_str() {
+            "[men]" => women_now = false,
+            "[women]" => women_now = true,
+            _ => {
+                let name: String = l.chars().take(40).collect();
+                if women_now {
+                    women.push(name)
+                } else {
+                    men.push(name)
+                }
+            }
+        }
+    }
+    for (female, names) in [(false, men), (true, women)] {
+        let mut rows: Vec<usize> = (0..pros.len()).filter(|&i| (pros[i].body & 4 != 0) == female).collect();
+        rows.sort_by_key(|&i| std::cmp::Reverse(pros[i].skills.iter().map(|&v| v as u32).sum::<u32>()));
+        for (i, name) in rows.into_iter().zip(names) {
+            pros[i].name = name;
+        }
+    }
+}
+
 pub fn parse_pros(text: &str) -> Vec<Pro> {
     let mut out = Vec::new();
     for l in text.lines() {
@@ -502,6 +536,16 @@ impl Club {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn rename_pros_by_sex_and_strength() {
+        let pro = |name: &str, body: u8, skill: u8| Pro { name: name.into(), body, skills: [skill; 12], ..Default::default() };
+        let mut pros = vec![pro("Joe", 2, 3), pro("Weak", 0, 4), pro("Strong", 3, 9), pro("Her", 4, 5), pro("Extra", 1, 1)];
+        rename_pros(&mut pros, "* comment\n[men]\nAlpha\nBravo\n\nCharlie\n[WOMEN]\nDelta\nEcho\n");
+        let names: Vec<&str> = pros.iter().map(|p| p.name.as_str()).collect();
+        assert_eq!(names, ["Charlie", "Bravo", "Alpha", "Delta", "Extra"]);
+        assert_eq!(pros[2].skills, [9; 12]);
+    }
+
     use super::*;
 
     #[test]
