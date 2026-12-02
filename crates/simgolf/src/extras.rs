@@ -219,6 +219,15 @@ pub struct Settings {
     /// original's shore stops short there); on with the "Original + helpers" and "OpenSGolf" presets.
     #[serde(default)]
     pub shore_corners: bool,
+    /// The sky behind the course with Classic graphics too, where the original leaves black beyond the land (render.rs
+    /// `draw_beyond_background`; Enhanced graphics draws its own). Off by default. Shown with `land_beyond` as the Play
+    /// page's "Beyond your land" line (extras_ui.rs `ExtrasLine::Beyond`).
+    #[serde(default)]
+    pub sky_beyond: bool,
+    /// The land the property does not own, drawn blurred instead of left black, and land going on past the map's edge into
+    /// the haze, with a clear line round the owned land (beyond.rs). Off by default.
+    #[serde(default)]
+    pub land_beyond: bool,
 }
 
 impl Settings {
@@ -276,6 +285,8 @@ impl Settings {
         dark_menus: false,
         camera_more: true,
         shore_corners: true,
+        sky_beyond: false,
+        land_beyond: false,
     };
     pub const ALL_OFF: Settings = Settings {
         people: false,
@@ -326,6 +337,8 @@ impl Settings {
         dark_menus: false,
         camera_more: false,
         shore_corners: false,
+        sky_beyond: false,
+        land_beyond: false,
     };
 
     /// The ticks as the Extras box's checkbox bits (in `UI_KEYS` order).
@@ -379,6 +392,8 @@ impl Settings {
             self.dark_menus,
             self.camera_more,
             self.shore_corners,
+            self.sky_beyond,
+            self.land_beyond,
         ]
         .iter()
         .enumerate()
@@ -436,6 +451,8 @@ impl Settings {
             dark_menus: on(45),
             camera_more: on(46),
             shore_corners: on(47),
+            sky_beyond: on(48),
+            land_beyond: on(49),
         }
     }
 
@@ -465,6 +482,8 @@ impl Settings {
             pause_aim: from.pause_aim,
             fine_height: from.fine_height,
             dark_menus: from.dark_menus,
+            sky_beyond: from.sky_beyond,
+            land_beyond: from.land_beyond,
             ..*self
         }
     }
@@ -479,7 +498,7 @@ impl Default for Settings {
 
 /// The interface extras' lines on the Extras box's Interface page (extras_ui.rs), one tick per extra in `Settings::bits`
 /// order (text keys in lang/en.txt).
-pub const UI_KEYS: [&str; 48] = [
+pub const UI_KEYS: [&str; 50] = [
     "STR_EXTRAS_PEOPLE",
     "STR_EXTRAS_HISTORY",
     "STR_EXTRAS_NAME_TAGS",
@@ -528,6 +547,8 @@ pub const UI_KEYS: [&str; 48] = [
     "STR_EXTRAS_DARK_MENUS",
     "STR_EXTRAS_CAMERA_MORE",
     "STR_EXTRAS_SHORE_CORNERS",
+    "STR_EXTRAS_SKY_BEYOND",
+    "STR_EXTRAS_LAND_BEYOND",
 ];
 
 /// The update check's value when settings.json has none (`Settings::update_check`).
@@ -717,6 +738,14 @@ pub fn camera_more() -> bool {
 /// Whether the shore corners extra is ticked.
 pub fn shore_corners() -> bool {
     settings().shore_corners
+}
+/// Whether the sky shows beyond the land with Classic graphics (the Beyond your land line's Sky, or its Blurred land).
+pub fn sky_beyond() -> bool {
+    settings().sky_beyond || settings().land_beyond
+}
+/// Whether the land beyond the property is drawn blurred (beyond.rs).
+pub fn land_beyond() -> bool {
+    settings().land_beyond
 }
 pub fn random_trees() -> bool {
     settings().random_trees
@@ -1564,7 +1593,7 @@ mod tests {
         let f = Settings { save_files: true, ..Settings::ALL_OFF };
         assert_eq!(f.bits(), 1 << 22);
         assert_eq!(Settings::from_bits(f.bits()), f);
-        assert_eq!(UI_KEYS.len(), 48);
+        assert_eq!(UI_KEYS.len(), 50);
     }
 
     #[test]

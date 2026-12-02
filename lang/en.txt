@@ -3964,6 +3964,13 @@ STR_EXTRAS_CAMERA_MORE                  : More zoom and tilt
 STR_EXTRAS_DESC_CAMERA_MORE             :Zoom further in and out than the original, and tilt the camera with End and PageDown (or Ctrl and the wheel). Shift+Z puts the original view back.
 STR_EXTRAS_SHORE_CORNERS                : Shore corners
 STR_EXTRAS_DESC_SHORE_CORNERS           :The shore runs on round the corners of islands and tiles in water, and into their notches, where the original stops it short. Original art only.
+STR_EXTRAS_SKY_BEYOND                   : Sky beyond the land
+STR_EXTRAS_LAND_BEYOND                  : Blurred land beyond the property
+STR_EXTRAS_BEYOND                       : Beyond your land: {VALUE}
+STR_EXTRAS_BEYOND_BLACK                 :black
+STR_EXTRAS_BEYOND_SKY                   :sky
+STR_EXTRAS_BEYOND_LAND                  :blurred land
+STR_EXTRAS_DESC_BEYOND                  :What shows past the land you own. Black is the original. Sky shows a blue sky there, as Enhanced graphics does. Blurred land shows the real land you may buy later, blurred, and more land on past the map's edge into the haze, with a clear line round your own.
 STR_TOAST_HEIGHT_PICKED                 :Corner picked: Raise and Lower step it.
 STR_GPROFILE_LINES                      :Lines
 STR_GPROFILE_LINES_HEAD                 :What {GOLFER} says: click a line to write the golfer's own

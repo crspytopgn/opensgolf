@@ -25,6 +25,7 @@ mod autosave;
 #[cfg(all(not(target_arch = "wasm32"), feature = "net"))]
 mod autoupdate;
 mod backups;
+mod beyond;
 mod bounds_ui;
 mod bugreport;
 mod build_tools;
@@ -3781,6 +3782,10 @@ impl EventHandler for Stage {
         let app = &mut self.app;
         // the Shore corners extra was ticked or cleared: the ground is drawn again
         if app.terrain.shore_corners != crate::extras::shore_corners() {
+            app.dirty = true;
+        }
+        // so was the Beyond your land line's blurred land (beyond.rs)
+        if app.beyond.built != crate::extras::land_beyond() {
             app.dirty = true;
         }
         if app.dirty {

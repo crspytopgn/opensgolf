@@ -823,6 +823,15 @@ On the **Looks** page:
   grass shore where the land is a tee, green, fairway or bunker as the original chooses it. The middle of a straight
   shore, and water beside deeper water, keep the original's pieces. Only how the water is drawn changes. The free art set
   draws its shore its own way and is unchanged. Kept as `shore_corners` under `ui_extras` in `settings.json`.
+- **Beyond your land** (on the Play page, beside the camera's extras). What shows past the land your club owns. *Black* is the original: the game does not draw land
+  outside the property, so it shows black, and the property sits on a cliff above it. *Sky* draws the blue sky Enhanced
+  graphics draws behind the course with Classic graphics too. *Blurred land* draws the land the property does not own yet
+  as a soft, blurred picture of what it really is (the woods, rough and water the land generator made there, which is what
+  buying a tract on the land screen gives you), carries land on past the map's edge into a haze so the world looks
+  endless, and draws a white line round the land you own. The land outside stays as it was: you still buy it only through
+  the land screen, after the County Commissioner approves an expansion (or whenever you like with *Keep the land offer*).
+  The one-tile ring at the map's very edge belongs to no tract and can never be bought, and past the map there is nothing
+  to buy: that land is only scenery. Kept as `sky_beyond` and `land_beyond` under `ui_extras` in `settings.json`.
 - **Staff names** (on in the helper presets). In the original every employee of a job shares one name ("Randy
   Groundskeeper", "Sally Soda Vendor"). With this on each employee gets a first and last name of their own when hired
   (employees hired before it was ticked get one too), kept with the game and shown wherever the original names them: the

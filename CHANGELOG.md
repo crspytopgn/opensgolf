@@ -8,6 +8,13 @@ Almost everything OpenSGolf adds to the original game is **off until you switch 
 unless you choose otherwise. Most of it is in Preferences: *Game options* holds the extras and presets, *Graphics* holds
 Enhanced graphics and HD.
 
+## 0.9.15 (unreleased)
+
+- **Beyond your land (optional):** a new line on the Play page of Game options, off by default. *Sky* puts a blue sky where the original
+  shows black past your land, as Enhanced graphics does, now with Classic graphics too. *Blurred land* shows the real
+  land you may buy later, blurred, and land going on past the map's edge into the haze, with a clear white line round
+  the land you own.
+
 ## 0.9.14 (1 December 2026)
 
 - **Shore corners** is now switched on for players who already had *Original + helpers* or *OpenSGolf* chosen, not

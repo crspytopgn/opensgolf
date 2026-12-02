@@ -498,6 +498,11 @@ const LOOKS: [Look; 4] = [
     },
 ];
 
+/// A theme's sky and haze (by the exe's theme order), for the Beyond your land line's sky with Classic graphics (beyond.rs).
+pub(crate) fn theme_look(exe_theme: u8) -> &'static Look {
+    &LOOKS[exe_theme.min(3) as usize]
+}
+
 // ---- GPU state (in Gfx) -------------------------------------------------------------------------------------------------------
 
 #[repr(C)]
@@ -1091,8 +1096,15 @@ impl App {
             }
         }
         let (lit, overlay) = (&lit, &overlay);
-        if s.sky {
+        if crate::extras::land_beyond() {
+            // the Beyond your land line's blurred land fading into its haze (beyond.rs)
+            self.draw_beyond_background(g, true, lit);
+            self.draw_beyond_land(g, lit);
+        } else if s.sky {
             self.fx_sky(g, &atm);
+        } else {
+            // the Beyond your land line's sky (beyond.rs) when Enhanced graphics' own is off
+            self.draw_beyond_background(g, false, lit);
         }
         let season_on = atm.season.fresh + atm.season.autumn + atm.season.frost + atm.season.dew + atm.snow + atm.parched > 0.0;
         let terrain_fx = s.lighting || s.occlusion || s.shadows || atm.cloud > 0.0 || atm.mist > 0.0 || atm.wet > 0.0 || season_on;

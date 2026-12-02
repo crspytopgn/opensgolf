@@ -189,6 +189,7 @@ fn extras_rows(out: &mut String) {
                 ExtrasLine::Game(i) => sg_core::extras::OPTION_KEYS[i],
                 ExtrasLine::Ui(i) => crate::extras::UI_KEYS[i],
                 ExtrasLine::Calendar => "STR_EXTRAS_CALENDAR",
+                ExtrasLine::Beyond => "STR_EXTRAS_BEYOND",
                 ExtrasLine::Group(g) => extras_ui::GROUPS[g].0,
                 ExtrasLine::Preset => "STR_EXTRAS_PRESET",
             };

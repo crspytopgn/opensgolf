@@ -49,7 +49,12 @@ impl App {
         let (hw, hh) = (self.draw_w * upp * 0.5, self.draw_h * upp * 0.5);
         // a map larger than the original's (sg_core::mapsize) gets a depth range grown with its edge, so its far corners stay
         // inside it when zoomed out (the original's +-5000 on 50 x 50 and smaller)
-        let depth = DEPTH_RANGE * (self.terrain.w.max(self.terrain.h) as f32 / sg_core::mapsize::ORIGINAL as f32).max(1.0);
+        let mut depth = DEPTH_RANGE * (self.terrain.w.max(self.terrain.h) as f32 / sg_core::mapsize::ORIGINAL as f32).max(1.0);
+        // the Beyond your land line's blurred land reaches past the map's edges (beyond.rs): the range grows with it
+        if self.beyond.mesh.is_some() {
+            let n = self.terrain.w.max(self.terrain.h) as f32;
+            depth *= (n + 2.0 * crate::beyond::REACH as f32) / n;
+        }
         let proj = Mat4::ortho(-hw, hw, -hh, hh, -depth, depth);
         let mv = Mat4::rotate(self.pitch(), 1.0, 0.0, 0.0)
             .mul(&Mat4::rotate((45.0 + self.view_rot()) as f64, 0.0, 1.0, 0.0))
@@ -69,6 +74,9 @@ impl App {
             // Enhanced graphics (fx.rs): the sky, the ground with the effects' light, the water shader
             self.fx_draw_ground(g, &proj, &mv, &lit, &overlay);
         } else {
+            // the Beyond your land line (beyond.rs): the sky or the haze behind, the blurred land past the property
+            self.draw_beyond_background(g, false, &lit);
+            self.draw_beyond_land(g, &lit);
             for b in &self.batches {
                 g.draw_mesh(Mode::Solid, &b.mesh, b.tex, &lit);
             }
@@ -89,6 +97,8 @@ impl App {
             // and the reeds, lily pads, ducks, fish and spray on the water (fx_water.rs)
             self.fx_water_life(g, &Uniforms::flat(&proj, &mv));
         }
+        // the line round the owned land (the Beyond your land line's blurred land, beyond.rs), under the sprites
+        self.draw_beyond_line(g, &Uniforms::flat(&proj, &mv));
         self.draw_props(g, &Uniforms::flat(&proj, &mv));
         if crate::fx::active() {
             // Enhanced graphics (fx_light.rs): the haze in the distance and the rain, over the course
