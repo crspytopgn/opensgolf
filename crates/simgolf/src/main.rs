@@ -3205,7 +3205,12 @@ impl Stage {
         let app = &mut self.app;
         // black behind everything: the exe fills the frame with colour 0x80000000 before Terrain::render (0x4498a0), and the
         // land outside the property (type 20) is not drawn, so it shows black
-        let clear = PassAction::clear_color(0.0, 0.0, 0.0, 1.0);
+        // (or the Beyond your land line's haze, beyond.rs, which then needs no layer of its own)
+        app.beyond.cleared = app.beyond.clear.filter(|_| crate::extras::land_beyond());
+        let clear = match app.beyond.cleared {
+            Some(c) => PassAction::clear_color(c[0], c[1], c[2], 1.0),
+            None => PassAction::clear_color(0.0, 0.0, 0.0, 1.0),
+        };
         self.g.ctx.begin_pass(target, clear);
         self.g.atlas_frame();
         enhanced::begin_frame();

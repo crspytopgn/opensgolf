@@ -82,7 +82,7 @@ impl App {
                 self.refresh_trees();
             }
             self.draw_beyond_background(g, false, &lit, None);
-            self.draw_beyond_land(g, &lit, None);
+            self.draw_beyond_land(g, &lit);
             for b in &self.batches {
                 g.draw_mesh(Mode::Solid, &b.mesh, b.tex, &lit);
             }
@@ -355,17 +355,25 @@ impl App {
             let soft = p.beyond > 0.0;
             let tint = if soft {
                 let t = tint.unwrap_or([1.0; 4]);
-                let a = 1.0 - 0.9 * p.beyond;
-                // (drawn as four overlapping copies: each one's share of the whole)
-                let each = 1.0 - (1.0 - a).powf(0.25);
-                Some([t[0] * 0.94, t[1] * 0.96, t[2] * 0.94, t[3] * each])
+                Some([t[0] * 0.94, t[1] * 0.96, t[2] * 0.94, t[3] * (1.0 - 0.9 * p.beyond)])
             } else {
                 tint
             };
+            let plain = tex;
             let (tex, bend, glow) =
                 if crate::fx::active() && !shadow { app.fx_sprite_extras(g, si, view, &p, tex) } else { (tex, None, None) };
             // (a softened tree keeps the season's colours, not the wind)
             let (bend, glow) = if soft { (None, None) } else { (bend, glow) };
+            // softened, as a blurred copy of its frame: drawn once; in the season's colours, twice a little apart (and a
+            // shadow as it is)
+            let (tex, copies) = match (soft, shadow) {
+                (true, false) if tex == plain => match app.beyond_soft_tree(g, si, view, p.frame) {
+                    Some(t) => (t, 1),
+                    None => (tex, 2),
+                },
+                (true, false) => (tex, 2),
+                _ => (tex, 1),
+            };
             let ground = if soft { app.beyond_height(p.x, p.z) } else { app.terrain.height_at(p.x, p.z) };
             let y = ground + if shadow { 0.0 } else { p.lift };
             // the exe's screen offset, in world units along the eye's axes
@@ -462,11 +470,13 @@ impl App {
                 }
                 // softened: four copies apart by a share of the picture's height, so the land past the property stays out of
                 // focus at any zoom
-                None if soft => {
-                    let j = (0.04 * (t - b)).max(1.5 * px);
-                    for (dx, dy) in [(-j, 0.0), (j, 0.0), (0.0, -j), (0.0, j)] {
+                None if copies > 1 => {
+                    let j = (0.03 * (t - b)).max(1.5 * px);
+                    for (dx, dy) in [(-j, -j), (j, j)] {
+                        // (each copy's share of the whole)
                         let o = |v: Vert| Vert {
                             pos: [v.pos[0] + rx * dx + ux * dy, v.pos[1] + ry * dx + uy * dy, v.pos[2] + rz * dx + uz * dy],
+                            color: [v.color[0], v.color[1], v.color[2], 1.0 - (1.0 - v.color[3]).sqrt()],
                             ..v
                         };
                         g.quad(

@@ -2564,6 +2564,8 @@ impl App {
         for (_, t) in self.red_tex.drain() {
             g.ctx.delete_texture(t);
         }
+        // and the Beyond your land line's softened trees and ground pictures (beyond.rs)
+        self.forget_beyond(g);
         let lighting = sg_core::fsutil::read_file(self.game_path(&format!("{}Lighting.txt", THEMES[theme])))
             .map(|d| sg_core::terrain::parse_lighting(&sg_core::formats::latin1(&d)))
             .unwrap_or_default();

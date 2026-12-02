@@ -14,7 +14,9 @@ Enhanced graphics and HD.
   shows black past your land, as Enhanced graphics does, now with Classic graphics too. *Blurred land* shows the real
   land you may buy later, blurred, with its trees, and land going on past the map's edge into the haze, with a faint line
   and a soft shadow round the land you own. Each course type has its own land outside, and with Enhanced graphics it
-  follows the seasons and the time of day.
+  follows the seasons and the time of day, its water shimmers and cloud shadows drift over it. A road winds off the
+  map to your clubhouse past a few homes, and each course type has its own horizon (desert mesas, wooded hills, the sea
+  past links land). It is built once and rebuilt only when something outside changes, so it stays light.
 
 ## 0.9.14 (1 December 2026)
 

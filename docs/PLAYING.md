@@ -832,7 +832,11 @@ On the **Looks** page:
   clearer than land past the map's edge, which can never be bought. The woods outside keep their trees, softened and
   thinning out past the map's edge; desert, tropical and links courses get their own land outside (sand and rock, palms,
   dunes and gorse). With Enhanced graphics the land outside follows the seasons (autumn colours, snow) and the far haze
-  takes the sky's colour at dawn and dusk. The land outside stays as it was: you still buy it only through
+  takes the sky's colour at dawn and dusk; water outside shimmers like the course's and cloud shadows drift across the
+  land. A winding road leads off the map to your clubhouse, with a few homes beside it (the homes need the full game's
+  Homes pictures, so the free art set shows only the road). Desert land rises to mesas, parkland and tropical land to
+  low wooded hills, and links land runs out to the sea on its seaward side. The land outside is built once and only
+  rebuilt when the land you own, the course type or the season changes, so it costs little each frame. The land outside stays as it was: you still buy it only through
   the land screen, after the County Commissioner approves an expansion (or whenever you like with *Keep the land offer*).
   The one-tile ring at the map's very edge belongs to no tract and can never be bought, and past the map there is nothing
   to buy: that land is only scenery. Kept as `sky_beyond` and `land_beyond` under `ui_extras` in `settings.json`.
