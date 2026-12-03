@@ -2011,12 +2011,12 @@ impl App {
                 if e > 350.0 * M || !sphere_visible(&sc.planes, [x, gy + 0.6 * M, z], 1.0 * M) {
                     continue;
                 }
-                // (larger far off, as the flags are, so they can be read down the hole)
-                let big = (e / (40.0 * M)).clamp(1.0, 3.0);
-                let (r, tall) = ((0.05 * M).max(e * 0.0011) * big, 0.9 * M * big);
-                pole_tris([x, gy - 0.05 * M, z], tall, r, [0.96, 0.96, 0.94, 1.0], out);
-                ball_tris([x, gy + tall + r * 1.4, z], r * 2.2, col, out);
-                pole_tris([x, gy + tall * 0.6, z], tall * 0.28, r * 1.25, col, out);
+                // a plain post at its true size, its top in the distance's colour: grown far off, with a round head, it
+                // read as a little person standing by the green
+                let r = (0.05 * M).max(e * 0.0011);
+                let tall = 1.0 * M;
+                pole_tris([x, gy - 0.05 * M, z], tall * 0.62, r, [0.96, 0.96, 0.94, 1.0], out);
+                pole_tris([x, gy + tall * 0.57, z], tall * 0.43, r * 1.15, col, out);
             }
         }
     }
