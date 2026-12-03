@@ -519,15 +519,20 @@ fn sized(n: usize, least: usize, size: f32) -> usize {
     let d = DETAIL.with(|d| d.get());
     // far off (a golfer a few dozen pixels tall), the fewest that still read as round; nearer, a big part (a limb, the
     // head, the body) never fewer than eight, so it is round rather than boxy at any size it is seen at
+    // (low poly, as the original game's own 3D people were: a big part close up is a chunky faceted shape of some eight
+    // sides rather than a smooth one, the detail painted on rather than modelled; `LOW_POLY`)
     let least = if d < 0.12 {
         least.min(4) - 1
     } else if size >= 0.5 && d >= 0.3 {
-        least.max(8)
+        least.max(7)
     } else {
         least
     };
-    ((n as f32 * d * size.clamp(0.0, 1.0).sqrt()).round() as usize).max(least)
+    ((n as f32 * d * LOW_POLY * size.clamp(0.0, 1.0).sqrt()).round() as usize).max(least)
 }
+
+/// How much coarser than smooth the figures are built (`sized`).
+const LOW_POLY: f32 = 0.42;
 
 /// Whether the figure is drawn big enough on the screen for its small touches (a glint in the eye, the ends of the
 /// mouth) to show; far off they are left out.
@@ -750,13 +755,13 @@ fn grid(
 }
 
 /// How much smaller than life the body is drawn below the head (the club with it).
-const BODY: f32 = 0.94;
+const BODY: f32 = 0.97;
 /// Below the hips, how much shorter still.
 const LEGS: f32 = 1.0;
 /// Where the legs end, before they are shortened.
 const HIP_Y: f32 = 0.92;
 /// How much bigger than its modelled size the head is drawn.
-const HEAD: f32 = 1.0;
+const HEAD: f32 = 0.8;
 
 /// A height of the body as drawn: the legs shortened, the rest moved down onto them (the ground stays where it is).
 fn stubby(y: f32) -> f32 {
@@ -908,11 +913,25 @@ pub fn figure(who: &Who, act: Act, t: f32, time: f32, club: i32) -> Vec<Vert> {
         let (knee, ankle) = reach(hip, foot, 0.45, 0.43, hint);
         // trousers: straight, loose legs falling to a hem over the shoe
         cloth(Cloth::Twill);
-        ball(o, hip, [0.11 * g; 3], look.pants);
-        // (round, as the joints' balls are, so the leg runs smoothly through the knee with no ridge where they meet)
-        tube(o, hip, knee, 0.11 * g, 0.088 * g.sqrt(), look.pants, hip_right, 1.0, 22);
-        ball(o, knee, [0.088 * g.sqrt(); 3], look.pants);
-        tube(o, knee, add(ankle, [0.0, -0.02, 0.0]), 0.088 * g.sqrt(), 0.084, look.pants, hip_right, 1.0, 22);
+        ball(o, hip, [0.1 * g; 3], look.pants);
+        if look.female {
+            // a woman's shorts, as the original golfers wear: hemmed above the knee, bare legs below
+            let hem = mix(hip, knee, 0.72);
+            tube(o, hip, hem, 0.1 * g, 0.085 * g.sqrt(), look.pants, hip_right, 1.0, 22);
+            cloth(Cloth::Skin);
+            tube(o, hem, knee, 0.07 * g.sqrt(), 0.058 * g.sqrt(), look.skin, hip_right, 1.0, 22);
+            ball(o, knee, [0.058 * g.sqrt(); 3], look.skin);
+            tube(o, knee, mix(knee, ankle, 0.35), 0.058 * g.sqrt(), 0.06 * g.sqrt(), look.skin, hip_right, 1.0, 22);
+            tube(o, mix(knee, ankle, 0.35), ankle, 0.06 * g.sqrt(), 0.04, look.skin, hip_right, 1.0, 22);
+            // white ankle socks
+            cloth(Cloth::Plain);
+            tube(o, add(ankle, [0.0, 0.05, 0.0]), add(ankle, [0.0, -0.02, 0.0]), 0.043, 0.045, [0.95, 0.95, 0.93], hip_right, 1.0, 14);
+        } else {
+            // (round, as the joints' balls are, so the leg runs smoothly through the knee with no ridge where they meet)
+            tube(o, hip, knee, 0.1 * g, 0.08 * g.sqrt(), look.pants, hip_right, 1.0, 22);
+            ball(o, knee, [0.08 * g.sqrt(); 3], look.pants);
+            tube(o, knee, add(ankle, [0.0, -0.02, 0.0]), 0.08 * g.sqrt(), 0.076, look.pants, hip_right, 1.0, 22);
+        }
         // leather shoes: a rounded upper on a darker sole, the toe a little long
         cloth(Cloth::Leather);
         let toe = add(ankle, [s * 0.015, -0.02, 0.19]);
@@ -998,7 +1017,7 @@ pub fn figure(who: &Who, act: Act, t: f32, time: f32, club: i32) -> Vec<Vert> {
     cloth(shirt_cloth);
     let belly = if matches!(kind, 0x40 | 0x60) { 1.0 } else { (g - 1.0).max(0.0) * 3.0 };
     if belly > 0.0 {
-        ball(o, add(add(waist, mul(spine, 0.12)), mul(chest_fwd, 0.06 * g)), [0.16 * g, 0.16, 0.12 + 0.03 * belly], look.shirt);
+        ball(o, add(add(waist, mul(spine, 0.12)), mul(chest_fwd, 0.06 * g)), [0.15 * g, 0.15, 0.1 + 0.025 * belly], look.shirt);
     }
     cloth(Cloth::Plain);
     if matches!(kind, 0x40 | 0x60) {
@@ -1038,21 +1057,21 @@ pub fn figure(who: &Who, act: Act, t: f32, time: f32, club: i32) -> Vec<Vert> {
         let sleeve = add(shoulder, mul(sub(elbow, shoulder), 0.5));
         cloth(shirt_cloth);
         // the sleeve: rounded over the shoulder joint, a little looser at its hem
-        ball(o, shoulder, [0.085; 3], look.shirt);
-        tube(o, shoulder, sleeve, 0.085, 0.084, look.shirt, chest_right, 1.0, 22);
+        ball(o, shoulder, [0.072; 3], look.shirt);
+        tube(o, shoulder, sleeve, 0.072, 0.07, look.shirt, chest_right, 1.0, 22);
         cloth(Cloth::Skin);
         // the arm: fuller above the elbow, the forearm tapering to the wrist
-        tube(o, sleeve, elbow, 0.064, 0.054, look.skin, chest_right, 1.0, 22);
-        ball(o, elbow, [0.054; 3], look.skin);
-        tube(o, elbow, mix(elbow, wrist, 0.35), 0.054, 0.056, look.skin, chest_right, 1.0, 22);
-        tube(o, mix(elbow, wrist, 0.35), wrist, 0.056, 0.04, look.skin, chest_right, 0.85, 22);
+        tube(o, sleeve, elbow, 0.052, 0.044, look.skin, chest_right, 1.0, 22);
+        ball(o, elbow, [0.044; 3], look.skin);
+        tube(o, elbow, mix(elbow, wrist, 0.35), 0.044, 0.046, look.skin, chest_right, 1.0, 22);
+        tube(o, mix(elbow, wrist, 0.35), wrist, 0.046, 0.034, look.skin, chest_right, 0.85, 22);
         // the pro's white golf glove on his leading (left) hand
         // (bare hands in the skin's colour: the outfit's arm colour reads as a dark lump on the grip)
         let hand = if who.star && k == 1 { [0.97, 0.97, 0.95] } else { look.skin };
         // (a hand of a hand's size, a little longer than wide, for the normal proportions)
         let along = norm(sub(wrist, elbow));
         let palm = add(wrist, mul(along, 0.045));
-        ball(o, palm, [0.046, 0.058, 0.03], hand);
+        ball(o, palm, [0.04, 0.052, 0.026], hand);
         // the thumb, on the hand's forward side, and the fingers curled round under the palm
         if fine() {
             let fwd = norm(sub(chest_fwd, mul(along, dot(chest_fwd, along))));
@@ -1155,28 +1174,39 @@ fn head(o: &mut Vec<Vert>, who: &Who, act: Act, neck: V, spine: V, face: V) {
             }
         }
     }
-    // ears and a big round nose
+    // ears and the nose
     for sx in [-1.0f32, 1.0] {
         shell(o, at(sx * r[0] * 0.96, -0.01, -0.005), ax, [0.03, 0.045, 0.035], 0.0, PI, full, look.skin);
     }
     // the nose: its tip a little down, on a bridge; a man's broader and stronger
     let nk = if look.female { 1.0 } else { 1.25 };
     shell(o, on(0.0, -0.005, -0.012), ax, [0.014 * nk, 0.03, 0.02 * nk], 0.0, PI, full, look.skin);
-    shell(o, on(0.0, -0.034, -0.006), ax, [0.022 * nk, 0.02 * nk, 0.026 * nk], 0.0, PI, full, look.skin);
+    shell(o, on(0.0, -0.034, -0.006), ax, [0.018 * nk, 0.018 * nk, 0.024 * nk], 0.0, PI, full, look.skin);
     cloth(Cloth::Plain);
     // eyes: white ovals with dark brown irises and a glint, looking where the head looks
+    // (life-sized rather than a cartoon's big round eyes, a little wider than tall)
     let iris = [0.16, 0.1, 0.07];
+    let ek = 0.8;
     for sx in [-1.0f32, 1.0] {
         let e = on(sx * 0.05, 0.02, -0.01);
-        shell(o, e, ax, [0.027, 0.033, 0.018], 0.0, PI, full, white);
-        let pupil = add(e, add(mul(face, 0.014), mul(side, sx * -0.003)));
-        shell(o, pupil, ax, [0.015, 0.019, 0.008], 0.0, PI, full, iris);
-        shell(o, add(pupil, mul(face, 0.004)), ax, [0.008, 0.01, 0.005], 0.0, PI, full, dark);
+        shell(o, e, ax, [0.027 * ek, 0.03 * ek, 0.018 * ek], 0.0, PI, full, white);
+        let pupil = add(e, add(mul(face, 0.014 * ek), mul(side, sx * -0.003)));
+        shell(o, pupil, ax, [0.015 * ek, 0.017 * ek, 0.008 * ek], 0.0, PI, full, iris);
+        shell(o, add(pupil, mul(face, 0.004 * ek)), ax, [0.008 * ek, 0.009 * ek, 0.005 * ek], 0.0, PI, full, dark);
         if fine() {
-            shell(o, add(add(pupil, mul(face, 0.008)), add(mul(side, 0.006), mul(crown, 0.008))), ax, [0.005; 3], 0.0, PI, full, white);
+            shell(
+                o,
+                add(add(pupil, mul(face, 0.008 * ek)), add(mul(side, 0.006 * ek), mul(crown, 0.007 * ek))),
+                ax,
+                [0.005 * ek; 3],
+                0.0,
+                PI,
+                full,
+                white,
+            );
             // the upper lid's dark line round the top of the eye: a woman's full, flicked out at the outer corner as lashes;
             // a man's a thin line over the middle of the eye only, which reads as a lid rather than make-up
-            let rim = |a: f32| add(add(add(e, mul(side, a.cos() * 0.029)), mul(crown, a.sin() * 0.035)), mul(face, 0.008));
+            let rim = |a: f32| add(add(add(e, mul(side, a.cos() * 0.029 * ek)), mul(crown, a.sin() * 0.032 * ek)), mul(face, 0.008 * ek));
             let (from, span, thick) = if look.female { (0.25, 2.6, 0.0045) } else { (0.75, 1.6, 0.003) };
             let n = 6;
             for i in 0..n {

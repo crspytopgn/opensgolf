@@ -1717,8 +1717,7 @@ impl App {
                     };
                     let mut gv: Vec<Vert> = v.into_iter().map(place).collect();
                     if toon {
-                        crate::walk_toon::outline(&gv, crate::walk_toon::width(dist, 0.011 * M), &mut inks);
-                        crate::walk_toon::soft(&mut gv, sun, eye);
+                        crate::walk_toon::faceted(&mut gv, sun);
                     }
                     solids.extend(gv);
                     blob(self, x, z, 0.5 * M, 0.38, &mut blobs);
@@ -1779,8 +1778,7 @@ impl App {
                             })
                             .collect();
                         if toon {
-                            crate::walk_toon::outline(&gv, crate::walk_toon::width(dist, 0.011 * M), &mut inks);
-                            crate::walk_toon::soft(&mut gv, sun, eye);
+                            crate::walk_toon::faceted(&mut gv, sun);
                         }
                         solids.extend(gv);
                         blob(self, x, z, 0.5 * M, 0.38, &mut blobs);
