@@ -610,6 +610,20 @@ fn shell(out: &mut Vec<Vert>, c: V, ax: [V; 3], r: V, ph0: f32, ph1: f32, th: (f
     });
 }
 
+/// Hair over the head's ellipsoid (centre `c`, frame `ax`, radii `r`) from the crown down to a hairline that runs round
+/// it, `edge(th)` the angle down from the crown at the angle `th` round the head (`th` = PI/2 straight ahead).
+fn scalp(out: &mut Vec<Vert>, c: V, ax: [V; 3], r: V, col: [f32; 3], edge: impl Fn(f32) -> f32) {
+    let big = r[0].max(r[1]).max(r[2]) / 0.16;
+    let (seg, rings) = (sized(36, 8, big), sized(17, 4, big));
+    grid(out, seg, rings, true, false, col, r[0].max(r[2]), |i, j| {
+        let th = TAU * i as f32 / seg as f32;
+        let ph = edge(th) * j as f32 / rings as f32;
+        let n = [ph.sin() * th.cos(), ph.cos(), ph.sin() * th.sin()];
+        let p = add(c, add(add(mul(ax[0], n[0] * r[0]), mul(ax[1], n[1] * r[1])), mul(ax[2], n[2] * r[2])));
+        (p, norm(add(add(mul(ax[0], n[0] / r[0]), mul(ax[1], n[1] / r[1])), mul(ax[2], n[2] / r[2]))))
+    });
+}
+
 /// How far the face stands out of the head's ellipsoid (radii `r`) at the point `q` on it (in the head's frame: x right, y
 /// up, z forward): full cheeks and a rounded chin, soft swellings that fade into the rest so the skin stays one smooth
 /// surface.
@@ -909,30 +923,57 @@ pub fn figure(who: &Who, act: Act, t: f32, time: f32, club: i32) -> Vec<Vert> {
         let drop = [0.0, -0.04, 0.0];
         tube(o, add(heel, drop), add(toe, add(drop, [0.0, 0.0, 0.03])), 0.066, 0.066, sole, [1.0, 0.0, 0.0], 0.25, 10);
     }
-    // the body: trousers to the belt, the shirt to the shoulders, wider than deep
+    // the body: trousers to the belt, the shirt to the shoulders, wider than deep; a woman's a little wider at the hips,
+    // narrower at the waist and the shoulders
+    let fem = look.female;
+    let (hip_w, waist_w, chest_w, shoulder_w) = if fem { (0.2, 0.175, 0.2, 0.18) } else { (0.19, 0.19, 0.215, 0.2) };
     cloth(Cloth::Twill);
-    tube(o, sub(hips, mul(spine, 0.06)), waist, 0.19 * g, 0.19 * g, look.pants, hip_right, 0.72, 20);
+    tube(o, sub(hips, mul(spine, 0.06)), waist, hip_w * g, waist_w * g, look.pants, hip_right, 0.72, 20);
     cloth(Cloth::Leather);
-    tube(o, waist, add(waist, mul(spine, 0.035)), 0.197 * g, 0.197 * g, belt, chest_right, 0.72, 20);
+    tube(o, waist, add(waist, mul(spine, 0.035)), (waist_w + 0.007) * g, (waist_w + 0.007) * g, belt, chest_right, 0.72, 20);
     cloth(Cloth::Plain);
     if fine() {
         // the buckle, square on the belt's front
-        let at = add(add(waist, mul(spine, 0.018)), mul(chest_fwd, 0.142 * g));
+        let at = add(add(waist, mul(spine, 0.018)), mul(chest_fwd, (waist_w - 0.048) * g));
         let flat = norm(cross(chest_right, spine));
         tube(o, sub(at, mul(chest_right, 0.03)), add(at, mul(chest_right, 0.03)), 0.024, 0.024, steel, flat, 0.3, 4);
     }
     cloth(shirt_cloth);
     // the shirt: a rounded chest (an ellipsoid, widest at the shoulders' height and narrowing to the waist), over a tube
     // from the belt that fills out to it, so the body is soft and tapered rather than a cylinder with a shelf on top
-    tube(o, add(waist, mul(spine, 0.03)), add(waist, mul(spine, 0.16)), 0.19 * g, 0.195 * g.sqrt(), look.shirt, chest_right, 0.66, 20);
+    let into = if fem { 0.18 } else { 0.195 };
+    tube(o, add(waist, mul(spine, 0.03)), add(waist, mul(spine, 0.16)), waist_w * g, into * g.sqrt(), look.shirt, chest_right, 0.66, 20);
     let chest = add(waist, mul(spine, 0.25));
-    shell(o, chest, [chest_right, spine, chest_fwd], [0.215 * g.sqrt(), 0.24, 0.14 * g.sqrt()], 0.0, PI, (0.0, TAU), look.shirt);
+    let chest_ax = [chest_right, spine, chest_fwd];
+    let chest_at = o.len();
+    shell(o, chest, chest_ax, [chest_w * g.sqrt(), 0.24, 0.14 * g.sqrt()], 0.0, PI, (0.0, TAU), look.shirt);
+    if fem {
+        // a modest bust: the chest's own front swelled out softly (as the face's cheeks are), so it stays one smooth
+        // surface under the shirt with no outline of its own
+        let b = |x: f32, y: f32| {
+            let g = |dx: f32| (-(dx * dx / (0.055f32 * 0.055) + y * y / (0.06f32 * 0.06))).exp();
+            0.032 * (g(x - 0.062) + g(x + 0.062))
+        };
+        for v in o[chest_at..].iter_mut() {
+            let d = sub(v.pos, add(chest, mul(spine, 0.03)));
+            let (x, y, z) = (dot(d, chest_right), dot(d, spine), dot(d, chest_fwd));
+            if z <= 0.0 {
+                continue;
+            }
+            let k = smooth(z / (0.1 * g.sqrt()));
+            let h = b(x, y) * k;
+            v.pos = add(v.pos, mul(chest_fwd, h));
+            let e = 0.002;
+            let (gx, gy) = ((b(x + e, y) - b(x - e, y)) / (2.0 * e) * k, (b(x, y + e) - b(x, y - e)) / (2.0 * e) * k);
+            v.normal = norm(sub(v.normal, add(mul(chest_right, gx), mul(spine, gy))));
+        }
+    }
     // the shoulders' slope: a flatter cap over the top of the chest, out towards the arms
     shell(
         o,
         add(shoulders, mul(spine, -0.07)),
         [chest_right, spine, chest_fwd],
-        [0.2 * g.sqrt(), 0.09, 0.115],
+        [shoulder_w * g.sqrt(), 0.09, 0.115],
         0.0,
         PI,
         (0.0, TAU),
@@ -991,7 +1032,7 @@ pub fn figure(who: &Who, act: Act, t: f32, time: f32, club: i32) -> Vec<Vert> {
 
     // arms: short sleeves, then the arm and a big hand; the elbows down and out
     for (k, s) in [(0usize, 1.0f32), (1, -1.0)] {
-        let shoulder = add(add(shoulders, mul(chest_right, s * 0.19 * g.sqrt())), mul(spine, -0.045));
+        let shoulder = add(add(shoulders, mul(chest_right, s * if fem { 0.175 } else { 0.19 } * g.sqrt())), mul(spine, -0.045));
         let hint = add(add([0.0, -1.0, 0.0], mul(chest_right, s * 0.6)), mul(chest_fwd, -0.3));
         let (elbow, wrist) = reach(shoulder, p.hands[k], 0.3, 0.28, hint);
         let sleeve = add(shoulder, mul(sub(elbow, shoulder), 0.5));
@@ -1249,8 +1290,18 @@ fn head(o: &mut Vec<Vert>, who: &Who, act: Act, neck: V, spine: V, face: V) {
         shell(o, add(c, mul(face, -0.02)), ax, [r[0] * 1.12, r[1] * 1.08, r[2] * 1.1], 0.0, 2.4, (PI, TAU), look.hair);
         shell(o, at(0.0, -0.12, -0.12), ax, [0.07, 0.09, 0.06], 0.0, PI, full, look.hair);
     } else {
-        // short at the sides and back
-        shell(o, c, ax, hr(1.06), 0.0, 1.95, (PI * 1.05, TAU - PI * 0.05), look.hair);
+        // short: a hairline across the forehead, down the temples to sideburns in front of the ears, over the tops of
+        // the ears (they stand out through it) and to the nape behind; `a` is the angle round from straight ahead
+        let line = [(0.0f32, 0.1f32), (0.55, 0.095), (1.15, -0.03), (1.6, 0.0), (2.2, -0.06), (PI, -0.07)];
+        let rh = r[1] * 1.06;
+        scalp(o, c, ax, hr(1.06), look.hair, |th| {
+            let a = (th - PI / 2.0).rem_euclid(TAU);
+            let a = if a > PI { TAU - a } else { a };
+            let i = line.iter().position(|p| p.0 >= a).unwrap_or(line.len() - 1).max(1);
+            let ((a0, y0), (a1, y1)) = (line[i - 1], line[i]);
+            let y = lerp(y0, y1, smooth((a - a0) / (a1 - a0)));
+            (y / rh).clamp(-1.0, 1.0).acos()
+        });
     }
     cloth(Cloth::Plain);
     match kind {
