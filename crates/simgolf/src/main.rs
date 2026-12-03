@@ -609,7 +609,7 @@ fn open_screen(app: &mut App, screen: Option<&str>) {
         Some("histograph") if app.ui_ok => {
             app.screen = Screen::Histograph;
             // test hook: SG_HISTO_DEMO=1 fills the history with a busy made-up club for stills of the page;
-            // SG_HISTO_VIEW=RANGE,EVENTS,HIDDEN[,MONTH] sets the easier-to-read page's choices (months, 0 to 3, bits skill/cash/fun,
+            // SG_HISTO_VIEW=RANGE,EVENTS,HIDDEN[,MONTH[,FROM,TO]] sets the easier-to-read page's choices (months, 0 to 3, bits skill/cash/fun,
             // a tapped month)
             if std::env::var("SG_HISTO_DEMO").is_ok() {
                 histo_view::demo(&mut app.club);
@@ -622,6 +622,11 @@ fn open_screen(app: &mut App, screen: Option<&str>) {
                 let h = p.get(2).copied().unwrap_or(0);
                 st.hidden = [h & 1 != 0, h & 2 != 0, h & 4 != 0];
                 st.cursor = p.get(3).copied();
+                st.loaded = true;
+                // a fifth and sixth value zoom to those months
+                if let (Some(&a), Some(&b)) = (p.get(4), p.get(5)) {
+                    st.zoom = Some((a, b));
+                }
             }
         }
         Some("finance") if app.ui_ok => {
@@ -4519,6 +4524,13 @@ impl EventHandler for Stage {
             self.photo_button(false, button, x, y);
             return;
         }
+        // the easier-to-read Histograph: a press on its plot zooms or taps a month (histo_view.rs)
+        if button == MouseButton::Left && self.app.screen == Screen::Histograph && crate::extras::clear_histograph() {
+            let (vx, vy) = self.app.view.to_virtual(x, y);
+            if self.app.histo_release(vx, vy) {
+                return;
+            }
+        }
         // the launcher's Features list: a press that did not drag is a click on its line
         if self.app.launcher.is_some() && self.app.screen != Screen::Popup {
             if button == MouseButton::Left {
@@ -4809,6 +4821,8 @@ impl Stage {
                 app.title_key(k);
             } else if app.screen == Screen::Pair {
                 app.close_pair_screen();
+            } else if app.screen == Screen::Histograph && crate::extras::clear_histograph() && app.histo_key(k) {
+                // the easier-to-read Histograph's keys (histo_view.rs); any other key closes it as before
             } else if matches!(
                 app.screen,
                 Screen::Board

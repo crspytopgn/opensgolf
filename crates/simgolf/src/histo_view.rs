@@ -58,16 +58,81 @@ const PILL_HOVER: [f32; 4] = [215.0 / 255.0, 217.0 / 255.0, 1.0, 1.0];
 const CREAM: [f32; 4] = [1.0, 247.0 / 255.0, 231.0 / 255.0, 1.0];
 
 /// What the events show: all of them, labels for the big ones only (dots for the rest), dots only, nothing.
+/// The legend's fourth button says it: the teal line is the members, the dots and labels the events.
 pub const EVENT_KEYS: [&str; 4] = ["STR_HISTO_EVENTS_ALL", "STR_HISTO_EVENTS_BIG", "STR_HISTO_EVENTS_DOTS", "STR_HISTO_EVENTS_OFF"];
 
-/// The page's choices in the game (not saved): the range (months, 0 for all), the lines hidden (skill, cash, fun), the
-/// events' mode (`EVENT_KEYS`) and a tapped month.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+/// The settings.json key of the choices kept between games (`Saved`).
+const SETTINGS_KEY: &str = "histograph";
+
+/// The page's choices: the range (months, 0 for all), the lines hidden (skill, cash, fun) and the events' mode
+/// (`EVENT_KEYS`) are kept in settings.json; a zoomed span of months, a tapped or stepped month and a drag under way are not.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct State {
     pub range: u32,
     pub hidden: [bool; 3],
     pub events: u8,
     pub cursor: Option<u32>,
+    /// A span of months dragged out on the plot (first, last), shown in place of the range until a range button or a
+    /// right click on the plot.
+    pub zoom: Option<(u32, u32)>,
+    /// The month a press on the plot started on (a drag zooms, a press that stays put taps a month).
+    pub drag: Option<u32>,
+    /// The pointer where the keys last moved the month: the keys' month shows until the pointer moves.
+    pub key_at: Option<(f32, f32)>,
+    /// The kept choices have been read from settings.json.
+    pub loaded: bool,
+}
+
+/// The choices kept between games.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct Saved {
+    pub range: u32,
+    pub hidden: [bool; 3],
+    pub events: u8,
+}
+
+fn settings_path() -> std::path::PathBuf {
+    crate::app::save_dir().join(crate::hd::SETTINGS_FILE)
+}
+
+fn settings_json() -> serde_json::Value {
+    sg_core::fsutil::read_file(settings_path())
+        .and_then(|d| serde_json::from_slice::<serde_json::Value>(&d).ok())
+        .filter(|v| v.is_object())
+        .unwrap_or_else(|| serde_json::json!({}))
+}
+
+/// The kept choices (none saved: all years, every line, all events). A range that is not a button's reads as All.
+pub fn saved(v: &serde_json::Value) -> Saved {
+    let mut s: Saved = serde_json::from_value(v[SETTINGS_KEY].clone()).unwrap_or_default();
+    if !RANGES.contains(&s.range) {
+        s.range = 0;
+    }
+    s.events = s.events.min(EVENT_KEYS.len() as u8 - 1);
+    s
+}
+
+fn save(st: &State) {
+    let mut v = settings_json();
+    if let Ok(c) = serde_json::to_value(Saved { range: st.range, hidden: st.hidden, events: st.events }) {
+        v[SETTINGS_KEY] = c;
+    }
+    if let Ok(t) = serde_json::to_string_pretty(&v) {
+        sg_core::fsutil::write_file(settings_path(), t.as_bytes());
+    }
+}
+
+/// A place as English writes it: 2nd, 3rd, 11th, 21st (the endings are text keys).
+pub fn ordinal(n: i32) -> String {
+    let key = match (n % 10, n % 100) {
+        (_, 11..=13) => "STR_HISTO_ORD_TH",
+        (1, _) => "STR_HISTO_ORD_ST",
+        (2, _) => "STR_HISTO_ORD_ND",
+        (3, _) => "STR_HISTO_ORD_RD",
+        _ => "STR_HISTO_ORD_TH",
+    };
+    trf(key, &[("N", &n)])
 }
 
 /// One label on the plot: the months it stands for (one, or a run of holes), its text and whether it is a big event.
@@ -139,6 +204,12 @@ pub fn marks(log: &[u16], first: u32, last: u32, text: impl Fn(u16) -> String) -
         out.push(Mark { months: vec![m], text: t, big: is_big(v) });
     }
     out
+}
+
+/// Whether (x, y) is on the plot.
+fn in_plot(x: f32, y: f32) -> bool {
+    let (x0, y0, x1, y1) = CLIP;
+    x >= x0 as f32 && x < x1 as f32 && y >= y0 as f32 && y < y1 as f32
 }
 
 /// A box on the plot (x, y, w, h).
@@ -238,6 +309,12 @@ impl App {
     fn histo_months(&self) -> (u32, u32) {
         let last = self.club.date() >> 10;
         let oldest = last.saturating_sub(KEPT - 2).max(1);
+        if let Some((a, b)) = self.xs.histo.zoom {
+            let (a, b) = (a.max(oldest), b.min(last));
+            if a < b {
+                return (a, b);
+            }
+        }
         let r = self.xs.histo.range;
         let first = if r == 0 { oldest } else { last.saturating_sub(r - 1).max(oldest) };
         (first, last.max(first))
@@ -264,11 +341,14 @@ impl App {
     /// A click or tap on the page: a range button, a legend button or a month on the plot. False for anywhere else, which
     /// closes the page as the original's click does.
     pub fn histo_click(&mut self, x: f32, y: f32, right: bool) -> bool {
+        self.histo_load();
         let st = &mut self.xs.histo;
         for (i, &r) in RANGES.iter().enumerate() {
             if range_button(i).has(x, y) {
                 st.range = r;
+                st.zoom = None;
                 st.cursor = None;
+                save(st);
                 return true;
             }
         }
@@ -280,24 +360,99 @@ impl App {
                     let n = EVENT_KEYS.len() as u8;
                     st.events = (st.events + if right { n - 1 } else { 1 }) % n;
                 }
+                save(st);
                 return true;
             }
         }
         if TAB.has(x, y) {
             return true;
         }
-        let (cx0, cy0, cx1, cy1) = CLIP;
-        if x >= cx0 as f32 && x < cx1 as f32 && y >= cy0 as f32 && y < cy1 as f32 {
-            let (first, last) = self.histo_months();
-            let m = Self::histo_month_at(x, first, last);
-            self.xs.histo.cursor = if self.xs.histo.cursor == Some(m) { None } else { Some(m) };
+        if in_plot(x, y) {
+            if right {
+                // a right click on the plot leaves a zoomed span for the range again
+                st.zoom = None;
+                st.cursor = None;
+            } else {
+                let (first, last) = self.histo_months();
+                self.xs.histo.drag = Some(Self::histo_month_at(x, first, last));
+            }
             return true;
         }
         false
     }
 
+    /// The left button let go: a press on the plot that moved two months or more zooms to the months it crossed, one that
+    /// stayed put taps its month (again: lets it go). False when no press on the plot was under way.
+    pub fn histo_release(&mut self, x: f32, _y: f32) -> bool {
+        let Some(a) = self.xs.histo.drag.take() else { return false };
+        let (first, last) = self.histo_months();
+        let b = Self::histo_month_at(x.clamp(LEFT, RIGHT), first, last);
+        let st = &mut self.xs.histo;
+        if a.abs_diff(b) >= 2 {
+            st.zoom = Some((a.min(b), a.max(b)));
+            st.cursor = None;
+        } else {
+            st.cursor = if st.cursor == Some(a) { None } else { Some(a) };
+        }
+        st.key_at = None;
+        true
+    }
+
+    /// The page's keys: Left and Right step the month shown (from this month), Home and End go to the first and the last,
+    /// 1 to 6 pick a range (1, 5, 10, 25, 50 years, All). False for any other key, which closes the page as before.
+    pub fn histo_key(&mut self, k: miniquad::KeyCode) -> bool {
+        use miniquad::KeyCode as K;
+        self.histo_load();
+        let (first, last) = self.histo_months();
+        let pointer = self.info.pointer;
+        let st = &mut self.xs.histo;
+        let now = st.cursor.filter(|&c| c >= first && c <= last);
+        let ranges = [K::Key1, K::Key2, K::Key3, K::Key4, K::Key5, K::Key6];
+        if let Some(i) = ranges.iter().position(|&r| r == k) {
+            st.range = RANGES[i];
+            st.zoom = None;
+            st.cursor = None;
+            save(st);
+            return true;
+        }
+        let m = match k {
+            K::Left => now.map_or(last, |c| c.saturating_sub(1).max(first)),
+            K::Right => now.map_or(last, |c| (c + 1).min(last)),
+            K::Home => first,
+            K::End => last,
+            _ => return false,
+        };
+        st.cursor = Some(m);
+        st.key_at = Some(pointer);
+        true
+    }
+
+    /// Reads the kept choices once (the SG_HISTO_VIEW test hook sets them instead).
+    fn histo_load(&mut self) {
+        if !self.xs.histo.loaded {
+            let s = saved(&settings_json());
+            let st = &mut self.xs.histo;
+            (st.range, st.hidden, st.events, st.loaded) = (s.range, s.hidden, s.events, true);
+        }
+    }
+
+    /// A log entry's words on this page: a tournament won says so, a place is 2nd, 3rd and so on; the rest as the game
+    /// words them.
+    fn histo_event_text(&self, v: u16) -> String {
+        let place = (v & 0x1f) as i32;
+        if v & 0xffe0 == log::TOURNAMENT && place > 0 {
+            let pro = self.club.roster.first().map(|p| p.name.as_str()).unwrap_or(tr("STR_LOG_GARY_GOLF"));
+            if place == 1 {
+                return trf("STR_HISTO_TOURNAMENT_WON", &[("PRO", &pro)]);
+            }
+            return trf("STR_HISTO_TOURNAMENT_PLACE", &[("PRO", &pro), ("PLACE", &ordinal(place))]);
+        }
+        self.club.event_text(v)
+    }
+
     /// The plot, the legend's buttons and the range tab, on the page the original's code has drawn (art, title, scales).
     pub fn draw_histograph_clear(&mut self, g: &mut Gfx, s: &Ui, skill_s: i32, cdiv: i32) {
+        self.histo_load();
         let st = self.xs.histo;
         let (px, py) = self.info.pointer;
         let (first, last) = self.histo_months();
@@ -332,9 +487,14 @@ impl App {
                 s.put(g, F_ARIAL10, lx, BASE as f32 - 15.0, &t, rgba(0.0, 0.0, 0.0, 0.5));
             }
         }
+        // a zoomed span says how to leave it
+        if st.zoom.is_some() {
+            let t = tr("STR_HISTO_ZOOMED");
+            s.put_centered(g, F_ARIAL10, (LEFT + RIGHT) * 0.5, BASE as f32 - 30.0, t, rgba(0.0, 0.0, 0.0, 0.5));
+        }
         // the lines, two pixels wide: skill purple, cash black (red below nothing), fun green, members teal (with the events)
         let cols = [c15(0x4010), crate::ui::rgb(0.0, 0.0, 0.0), c15(0x03e0), c15(0x0210)];
-        let shown = [!st.hidden[0], !st.hidden[1], !st.hidden[2], events != 3];
+        let shown = [!st.hidden[0], !st.hidden[1], !st.hidden[2], true];
         for k in (0..4).rev() {
             if !shown[k] {
                 continue;
@@ -355,7 +515,7 @@ impl App {
         }
         // the events: dots on the skill line (or the baseline with it hidden), labels laid out clear of each other
         if events != 3 {
-            let marks = marks(&self.club.event_log, first, last, |v| self.club.event_text(v));
+            let marks = marks(&self.club.event_log, first, last, |v| self.histo_event_text(v));
             let anchor_y = |m: u32| if shown[0] { height(m, 0).clamp(top, bottom) } else { bottom };
             let labelled: Vec<usize> = (0..marks.len()).filter(|&i| events == 0 || events == 1 && marks[i].big).collect();
             let font = |big: bool| if big { F_INFO14 } else { F_ARIAL10 };
@@ -441,8 +601,12 @@ impl App {
             }
         }
         // the month under the pointer (a nearby event's month first), else a tapped one: a guide and its values in a box
-        let (cx0, cy0, cx1, cy1) = CLIP;
-        let over = px >= cx0 as f32 && px < cx1 as f32 && py >= cy0 as f32 && py < cy1 as f32;
+        // (the keys' month while the pointer stays where it was; a drag under way shades the months it crosses)
+        if let Some(a) = st.drag.filter(|_| in_plot(px, py)) {
+            let (x0, x1) = (Self::histo_x(a, first, last), px.clamp(LEFT, RIGHT));
+            s.fill(g, x0.min(x1), top, (x1 - x0).abs().max(1.0), bottom - top, rgba(0.0, 0.0, 0.4, 0.12));
+        }
+        let over = in_plot(px, py) && st.key_at != Some((px, py)) && st.drag.is_none();
         let at = if over {
             let m = Self::histo_month_at(px, first, last);
             let near = (m.saturating_sub(3)..=m + 3)
@@ -475,8 +639,8 @@ impl App {
             }
             if shown[3] {
                 lines.push((trf("STR_HISTO_MEMBERS", &[("VALUE", &r[3])]), cols[3]));
-                let v = self.club.event_log.get((m % KEPT) as usize).copied().unwrap_or(0);
-                let t = if v != 0 { self.club.event_text(v) } else { String::new() };
+                let v = self.club.event_log.get((m % KEPT) as usize).copied().filter(|_| events != 3).unwrap_or(0);
+                let t = if v != 0 { self.histo_event_text(v) } else { String::new() };
                 if !t.is_empty() {
                     lines.push((t, if is_big(v) { rgb(0.45, 0.28, 0.0) } else { cols[3] }));
                 }
@@ -495,7 +659,7 @@ impl App {
         // the legend's buttons: a hidden line's ball greyed and its label grey; the Event button says what it shows
         for k in 0..4 {
             let r = LEGEND[k];
-            let off = !shown[k] && k < 3 || k == 3 && events == 3;
+            let off = !shown[k];
             let t = if k == 3 {
                 tr(EVENT_KEYS[events as usize])
             } else {
@@ -507,7 +671,12 @@ impl App {
                 pill(g, s, pr, PILL_HOVER);
             }
             let ink = if off { rgba(0.0, 0.0, 0.0, 0.4) } else { c15(0) };
-            s.put_centered(g, crate::textsize::fit(F_INFO14, 1.5, t, 96.0), LEGEND_X[k], 542.0, t, ink);
+            // a label wider than its pill ("Members & big events") steps down until it fits, its middle kept on the row's
+            let mut f = crate::textsize::fit(F_INFO14, 1.5, t, 96.0);
+            while f.width(t) > 98.0 && f.px > 9.0 {
+                f.px -= 0.5;
+            }
+            s.put_centered(g, f, LEGEND_X[k], 542.0 + ((14.0 - f.px) * 0.5).max(0.0).floor(), t, ink);
             if off {
                 // the ball under a veil of the panel's colour, crossed
                 let (bx, by) = (BALL_X[k], 547.0);
@@ -533,7 +702,7 @@ impl App {
         let have = last - (self.club.date() >> 10).saturating_sub(KEPT - 2).max(1) + 1;
         for (i, &r) in RANGES.iter().enumerate() {
             let b = range_button(i);
-            let on = st.range == r;
+            let on = st.range == r && st.zoom.is_none();
             // a range longer than the club's history shows what All shows
             let useful = r == 0 || r < have;
             let fill = if on {
@@ -610,6 +779,21 @@ mod tests {
         // a label at the right edge goes to the left of its stalk
         let b = place(&[(100.0, 13.0)], &[(690.0, 300.0)], 75.0, 505.0, |_| 0);
         assert!(b[0].unwrap().0 + 100.0 <= 690.0);
+    }
+
+    #[test]
+    fn places_read_as_english_writes_them() {
+        let o: Vec<String> = [1, 2, 3, 4, 11, 12, 13, 21, 22, 23, 101].iter().map(|&n| ordinal(n)).collect();
+        assert_eq!(o, ["1st", "2nd", "3rd", "4th", "11th", "12th", "13th", "21st", "22nd", "23rd", "101st"]);
+    }
+
+    #[test]
+    fn kept_choices_read_back_and_odd_ones_fall_back() {
+        assert_eq!(saved(&serde_json::json!({})), Saved::default());
+        let v = serde_json::json!({ "histograph": { "range": 80, "hidden": [false, true, false], "events": 2 } });
+        assert_eq!(saved(&v), Saved { range: 80, hidden: [false, true, false], events: 2 });
+        let v = serde_json::json!({ "histograph": { "range": 77, "events": 9 } });
+        assert_eq!(saved(&v), Saved { range: 0, hidden: [false; 3], events: 3 });
     }
 
     #[test]

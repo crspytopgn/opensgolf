@@ -3984,11 +3984,11 @@ STR_GPROFILE_LINES_HEAD                 :What {GOLFER} says: click a line to wri
 STR_GPROFILE_HELP_LINES                 :L locate, C card, B edit bio, R rounds, N rename, S lines, Up/Down scroll; Esc, Enter or a click outside goes back.
 STR_RENAME_SAYING                       :The golfer's line (empty for the usual one)
 STR_EXTRAS_CLEAR_HISTOGRAPH             : Easier-to-read Histograph
-STR_EXTRAS_DESC_CLEAR_HISTOGRAPH        :The F3 Histograph's labels no longer pile up. Click Skill, Cash or Fun under the graph to hide that line. Click Event to show all events, big ones only, just dots, or none. Runs like "Holes 6 to 18 opened" share one label, big events get a cup, the buttons at the top show the last 1 to 50 years, and the month under the pointer shows its values.
-STR_HISTO_EVENTS_ALL                    :Events: all
-STR_HISTO_EVENTS_BIG                    :Events: big
-STR_HISTO_EVENTS_DOTS                   :Events: dots
-STR_HISTO_EVENTS_OFF                    :Events: off
+STR_EXTRAS_DESC_CLEAR_HISTOGRAPH        :The F3 Histograph's labels no longer pile up. Click Skill, Cash or Fun under the graph to hide that line, and the fourth button to show all events, big ones only, just dots, or none. Runs like "Holes 6 to 18 opened" share one label and big events get a cup. The buttons at the top (or keys 1 to 6) show the last 1 to 50 years; drag across the graph to zoom in. Point at a month, or step with Left and Right, to read its values. Your choices are remembered.
+STR_HISTO_EVENTS_ALL                    :Members & events
+STR_HISTO_EVENTS_BIG                    :Members & big events
+STR_HISTO_EVENTS_DOTS                   :Members & event dots
+STR_HISTO_EVENTS_OFF                    :Members only
 STR_HISTO_YEARS_SHORT                   :{COUNT}y
 STR_HISTO_ALL                           :All
 STR_HISTO_HOLES_OPENED                  :Holes {HOLES} opened.
@@ -3999,3 +3999,10 @@ STR_HISTO_SKILL                         :Skill: {VALUE}
 STR_HISTO_CASH                          :Cash: {VALUE}
 STR_HISTO_FUN                           :Fun: {VALUE}
 STR_HISTO_MEMBERS                       :Members: {VALUE}
+STR_HISTO_TOURNAMENT_WON                :{PRO} wins the tournament!
+STR_HISTO_TOURNAMENT_PLACE              :{PRO} places {PLACE} in the tournament.
+STR_HISTO_ORD_ST                        :{N}st
+STR_HISTO_ORD_ND                        :{N}nd
+STR_HISTO_ORD_RD                        :{N}rd
+STR_HISTO_ORD_TH                        :{N}th
+STR_HISTO_ZOOMED                        :Zoomed in: right click, or pick a range at the top, to go back.

@@ -237,7 +237,8 @@ pub struct Settings {
     pub land_beyond: bool,
     /// The F3 Histograph easier to read (histo_view.rs): the legend's buttons hide a line or step the events through all,
     /// big ones only, dots and none; labels that never sit on each other, runs of holes grouped, big events with a cup,
-    /// time-range buttons and the month under the pointer. Off by default, and the presets leave it as the player has it.
+    /// time-range buttons and the month under the pointer. Off by default; on in the helper presets (and for ticks saved
+    /// before it that are theirs, `follow_helpers`).
     #[serde(default)]
     pub clear_histograph: bool,
 }
@@ -300,7 +301,7 @@ impl Settings {
         high_ground: true,
         sky_beyond: false,
         land_beyond: false,
-        clear_histograph: false,
+        clear_histograph: true,
     };
     pub const ALL_OFF: Settings = Settings {
         people: false,
@@ -504,7 +505,6 @@ impl Settings {
             dark_menus: from.dark_menus,
             sky_beyond: from.sky_beyond,
             land_beyond: from.land_beyond,
-            clear_histograph: from.clear_histograph,
             ..*self
         }
     }
@@ -833,13 +833,18 @@ fn from_json(v: &serde_json::Value) -> Settings {
 /// any other ticks read it as off.
 fn follow_helpers(v: &serde_json::Value, s: &mut Settings) {
     if v.get("shore_corners").is_none() {
-        let with = Settings { shore_corners: true, high_ground: true, ..*s };
+        let with = Settings { shore_corners: true, high_ground: true, clear_histograph: true, ..*s };
         s.shore_corners = with.preset_part() == Settings::HELPERS.preset_part();
     }
     // the same for Rock and snow on high ground (0.9.15)
     if v.get("high_ground").is_none() {
-        let with = Settings { high_ground: true, ..*s };
+        let with = Settings { high_ground: true, clear_histograph: true, ..*s };
         s.high_ground = with.preset_part() == Settings::HELPERS.preset_part();
+    }
+    // the same for the easier-to-read Histograph (0.9.16)
+    if v.get("clear_histograph").is_none() {
+        let with = Settings { clear_histograph: true, ..*s };
+        s.clear_histograph = with.preset_part() == Settings::HELPERS.preset_part();
     }
 }
 
@@ -1676,6 +1681,14 @@ mod tests {
         let mut o = serde_json::to_value(Settings { graphs: false, ..Settings::HELPERS }).unwrap();
         o.as_object_mut().unwrap().remove("shore_corners");
         assert!(!from_json(&o).shore_corners);
+        // the same for the easier-to-read Histograph
+        let mut h = serde_json::to_value(Settings::HELPERS).unwrap();
+        h.as_object_mut().unwrap().remove("clear_histograph");
+        assert!(from_json(&h).clear_histograph);
+        let mut o = serde_json::to_value(Settings { graphs: false, ..Settings::HELPERS }).unwrap();
+        o.as_object_mut().unwrap().remove("clear_histograph");
+        assert!(!from_json(&o).clear_histograph);
+        assert!(!from_json(&serde_json::to_value(Settings { clear_histograph: false, ..Settings::HELPERS }).unwrap()).clear_histograph);
         let off = serde_json::to_value(Settings { shore_corners: false, ..Settings::HELPERS }).unwrap();
         assert!(!from_json(&off).shore_corners, "unticked since stays off");
         let r = Settings { random_trees: true, ..Settings::ALL_OFF };
