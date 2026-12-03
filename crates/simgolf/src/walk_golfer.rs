@@ -887,8 +887,13 @@ pub fn figure(who: &Who, act: Act, t: f32, time: f32, club: i32) -> Vec<Vert> {
         tube(o, sub(at, mul(chest_right, 0.03)), add(at, mul(chest_right, 0.03)), 0.024, 0.024, steel, flat, 0.3, 4);
     }
     cloth(shirt_cloth);
-    tube(o, add(waist, mul(spine, 0.03)), shoulders, 0.2 * g, 0.22 * g.sqrt(), look.shirt, chest_right, 0.72, 20);
-    ball(o, add(shoulders, mul(spine, -0.02)), [0.2 * g.sqrt(), 0.08, 0.14], look.shirt);
+    // the shirt: a rounded chest (an ellipsoid, widest at the shoulders' height and narrowing to the waist), over a tube
+    // from the belt that fills out to it, so the body is soft and tapered rather than a cylinder with a shelf on top
+    tube(o, add(waist, mul(spine, 0.03)), add(waist, mul(spine, 0.16)), 0.19 * g, 0.195 * g.sqrt(), look.shirt, chest_right, 0.66, 20);
+    let chest = add(waist, mul(spine, 0.25));
+    shell(o, chest, [chest_right, spine, chest_fwd], [0.215 * g.sqrt(), 0.24, 0.14 * g.sqrt()], 0.0, PI, (0.0, TAU), look.shirt);
+    // the shoulders' slope: a flatter cap over the top of the chest, out towards the arms
+    shell(o, add(shoulders, mul(spine, -0.07)), [chest_right, spine, chest_fwd], [0.2 * g.sqrt(), 0.09, 0.115], 0.0, PI, (0.0, TAU), look.shirt);
     if fine() {
         // the collar: two flaps folded down either side of the neck, and the placket's buttons down the front
         let collar = mix(look.shirt, [1.0; 3], 0.12);
@@ -919,7 +924,7 @@ pub fn figure(who: &Who, act: Act, t: f32, time: f32, club: i32) -> Vec<Vert> {
         ball(o, a, [0.03, 0.028, 0.02], tie);
     }
     cloth(Cloth::Skin);
-    tube(o, shoulders, add(neck, mul(spine, 0.05)), 0.075, 0.068, look.skin, chest_right, 1.0, 22);
+    tube(o, sub(shoulders, mul(spine, 0.02)), add(neck, mul(spine, 0.06)), 0.068, 0.06, look.skin, chest_right, 1.0, 22);
     cloth(Cloth::Plain);
     if who.star {
         // a big gold star on the pro's chest
@@ -942,22 +947,33 @@ pub fn figure(who: &Who, act: Act, t: f32, time: f32, club: i32) -> Vec<Vert> {
 
     // arms: short sleeves, then the arm and a big hand; the elbows down and out
     for (k, s) in [(0usize, 1.0f32), (1, -1.0)] {
-        let shoulder = add(add(shoulders, mul(chest_right, s * 0.2 * g.sqrt())), mul(spine, -0.02));
+        let shoulder = add(add(shoulders, mul(chest_right, s * 0.19 * g.sqrt())), mul(spine, -0.045));
         let hint = add(add([0.0, -1.0, 0.0], mul(chest_right, s * 0.6)), mul(chest_fwd, -0.3));
         let (elbow, wrist) = reach(shoulder, p.hands[k], 0.3, 0.28, hint);
         let sleeve = add(shoulder, mul(sub(elbow, shoulder), 0.5));
         cloth(shirt_cloth);
-        ball(o, shoulder, [0.098; 3], look.shirt);
-        tube(o, shoulder, sleeve, 0.098, 0.092, look.shirt, chest_right, 1.0, 22);
+        // the sleeve: rounded over the shoulder joint, a little looser at its hem
+        ball(o, shoulder, [0.085; 3], look.shirt);
+        tube(o, shoulder, sleeve, 0.085, 0.084, look.shirt, chest_right, 1.0, 22);
         cloth(Cloth::Skin);
-        tube(o, sleeve, elbow, 0.07, 0.066, look.skin, chest_right, 1.0, 22);
-        ball(o, elbow, [0.066; 3], look.skin);
-        tube(o, elbow, wrist, 0.064, 0.056, look.skin, chest_right, 1.0, 22);
+        // the arm: fuller above the elbow, the forearm tapering to the wrist
+        tube(o, sleeve, elbow, 0.064, 0.054, look.skin, chest_right, 1.0, 22);
+        ball(o, elbow, [0.054; 3], look.skin);
+        tube(o, elbow, mix(elbow, wrist, 0.35), 0.054, 0.056, look.skin, chest_right, 1.0, 22);
+        tube(o, mix(elbow, wrist, 0.35), wrist, 0.056, 0.04, look.skin, chest_right, 0.85, 22);
         // the pro's white golf glove on his leading (left) hand
         // (bare hands in the skin's colour: the outfit's arm colour reads as a dark lump on the grip)
         let hand = if who.star && k == 1 { [0.97, 0.97, 0.95] } else { look.skin };
         // (a hand of a hand's size, a little longer than wide, for the normal proportions)
-        ball(o, add(wrist, mul(norm(sub(wrist, elbow)), 0.025)), [0.05, 0.062, 0.042], hand);
+        let along = norm(sub(wrist, elbow));
+        let palm = add(wrist, mul(along, 0.045));
+        ball(o, palm, [0.046, 0.058, 0.03], hand);
+        // the thumb, on the hand's forward side, and the fingers curled round under the palm
+        if fine() {
+            let fwd = norm(sub(chest_fwd, mul(along, dot(chest_fwd, along))));
+            tube(o, add(wrist, mul(fwd, 0.022)), add(add(palm, mul(fwd, 0.04)), mul(along, 0.02)), 0.017, 0.014, hand, chest_right, 1.0, 8);
+            ball(o, add(add(palm, mul(along, 0.035)), mul(fwd, 0.012)), [0.04, 0.03, 0.03], hand);
+        }
     }
     cloth(Cloth::Plain);
     // the club: grip, shaft and head
