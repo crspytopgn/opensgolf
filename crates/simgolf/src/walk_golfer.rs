@@ -663,8 +663,14 @@ fn face_shell(out: &mut Vec<Vert>, c: V, ax: [V; 3], r: V, k: f32, ph: (f32, f32
 
 /// How much narrower the head is across at a height `v` (-1 the chin, 1 the crown) than its ellipsoid: the jaw and chin
 /// drawn in under full cheekbones, so the head is a soft egg rather than a ball.
+/// (A woman's face narrows more to a rounded chin; a man's keeps a broad, squarer jaw: `JAW`, set per head.)
 fn jaw_taper(v: f32) -> f32 {
-    1.0 - 0.15 * smooth(((-v - 0.05) / 0.95).clamp(0.0, 1.0))
+    1.0 - JAW.with(|j| j.get()) * smooth(((-v - 0.05) / 0.95).clamp(0.0, 1.0))
+}
+
+thread_local! {
+    /// How much the head being built narrows to its chin (`jaw_taper`).
+    static JAW: std::cell::Cell<f32> = const { std::cell::Cell::new(0.15) };
 }
 
 /// A cap's peak: a curved bill from `base` (on the head, at the brim's middle) `long` forward along `fwd`, `wide` across
@@ -1079,11 +1085,12 @@ fn head(o: &mut Vec<Vert>, who: &Who, act: Act, neck: V, spine: V, face: V) {
     let full = (0.0, TAU);
     // one smooth skin, the full cheeks and rounded chin raised out of it (`fullness`): separate balls for them would
     // meet the head in creases, each with its own rim of light and outline, and read as lumps on the face
+    JAW.with(|j| j.set(if look.female { 0.15 } else { 0.05 }));
     let skin_at = o.len();
     face_shell(o, c, ax, r, 1.0, (0.0, PI), full, look.skin);
     // a little rosy on the cheeks, blended into the skin's own colour; stubble is the skin shaded towards the whiskers
     // round the jaw, fading out up the cheeks (a shell over it would end in a hard line across the face)
-    let rosy = mix(look.skin, [0.95, 0.45, 0.45], 0.3);
+    let rosy = mix(look.skin, [0.95, 0.45, 0.45], if look.female { 0.3 } else { 0.14 });
     let whisk = if who.beard == Beard::Stubble { mix(who.whiskers, look.skin, 0.2) } else { who.whiskers };
     let stubble = who.beard == Beard::Stubble;
     for v in o[skin_at..].iter_mut() {
@@ -1111,9 +1118,10 @@ fn head(o: &mut Vec<Vert>, who: &Who, act: Act, neck: V, spine: V, face: V) {
     for sx in [-1.0f32, 1.0] {
         shell(o, at(sx * r[0] * 0.96, -0.01, -0.005), ax, [0.03, 0.045, 0.035], 0.0, PI, full, look.skin);
     }
-    // the nose: smaller than a ball, its tip a little down, on a soft bridge
-    shell(o, on(0.0, -0.005, -0.012), ax, [0.014, 0.03, 0.02], 0.0, PI, full, look.skin);
-    shell(o, on(0.0, -0.034, -0.006), ax, [0.022, 0.02, 0.026], 0.0, PI, full, look.skin);
+    // the nose: its tip a little down, on a bridge; a man's broader and stronger
+    let nk = if look.female { 1.0 } else { 1.25 };
+    shell(o, on(0.0, -0.005, -0.012), ax, [0.014 * nk, 0.03, 0.02 * nk], 0.0, PI, full, look.skin);
+    shell(o, on(0.0, -0.034, -0.006), ax, [0.022 * nk, 0.02 * nk, 0.026 * nk], 0.0, PI, full, look.skin);
     cloth(Cloth::Plain);
     // eyes: white ovals with dark brown irises and a glint, looking where the head looks
     let iris = [0.16, 0.1, 0.07];
@@ -1125,17 +1133,21 @@ fn head(o: &mut Vec<Vert>, who: &Who, act: Act, neck: V, spine: V, face: V) {
         shell(o, add(pupil, mul(face, 0.004)), ax, [0.008, 0.01, 0.005], 0.0, PI, full, dark);
         if fine() {
             shell(o, add(add(pupil, mul(face, 0.008)), add(mul(side, 0.006), mul(crown, 0.008))), ax, [0.005; 3], 0.0, PI, full, white);
-            // the upper lid's dark line round the top of the eye, flicked out at the outer corner (longer for a woman)
+            // the upper lid's dark line round the top of the eye: a woman's full, flicked out at the outer corner as lashes;
+            // a man's a thin line over the middle of the eye only, which reads as a lid rather than make-up
             let rim = |a: f32| add(add(add(e, mul(side, a.cos() * 0.029)), mul(crown, a.sin() * 0.035)), mul(face, 0.008));
+            let (from, span, thick) = if look.female { (0.25, 2.6, 0.0045) } else { (0.75, 1.6, 0.003) };
             let n = 6;
             for i in 0..n {
-                let (a0, a1) = (0.25 + 2.6 * i as f32 / n as f32, 0.25 + 2.6 * (i + 1) as f32 / n as f32);
+                let (a0, a1) = (from + span * i as f32 / n as f32, from + span * (i + 1) as f32 / n as f32);
                 let (a0, a1) = if sx < 0.0 { (PI - a0, PI - a1) } else { (a0, a1) };
-                tube(o, rim(a0), rim(a1), 0.0045, 0.0045, dark, face, 0.7, 6);
+                tube(o, rim(a0), rim(a1), thick, thick, dark, face, 0.7, 6);
             }
-            let outer = rim(if sx < 0.0 { PI - 0.25 } else { 0.25 });
-            let flick = add(outer, add(mul(side, sx * if look.female { 0.016 } else { 0.008 }), mul(crown, 0.006)));
-            tube(o, outer, flick, 0.0045, 0.002, dark, face, 0.7, 6);
+            if look.female {
+                let outer = rim(if sx < 0.0 { PI - 0.25 } else { 0.25 });
+                let flick = add(outer, add(mul(side, sx * 0.016), mul(crown, 0.006)));
+                tube(o, outer, flick, 0.0045, 0.002, dark, face, 0.7, 6);
+            }
         }
         // the brows: raised when happy, down at the middle when cross, down at the outside when sad
         let tilt = if mood < -1.5 {
@@ -1147,7 +1159,32 @@ fn head(o: &mut Vec<Vert>, who: &Who, act: Act, neck: V, spine: V, face: V) {
         };
         let lift = if mood > 0.3 { 0.008 } else { 0.0 };
         let brow = if look.female { look.hair } else { mul(look.hair, 0.6) };
-        tube(o, on(sx * 0.025, 0.07 + lift + tilt, 0.004), on(sx * 0.08, 0.068 + lift - tilt, 0.002), 0.008, 0.007, brow, crown, 0.7, 6);
+        // (a man's thick, low and straight; a woman's fine and arched)
+        if look.female {
+            tube(
+                o,
+                on(sx * 0.025, 0.07 + lift + tilt, 0.004),
+                on(sx * 0.08, 0.068 + lift - tilt, 0.002),
+                0.008,
+                0.007,
+                brow,
+                crown,
+                0.7,
+                6,
+            );
+        } else {
+            tube(
+                o,
+                on(sx * 0.022, 0.062 + lift + tilt, 0.005),
+                on(sx * 0.084, 0.062 + lift - tilt, 0.003),
+                0.013,
+                0.011,
+                brow,
+                crown,
+                0.6,
+                8,
+            );
+        }
     }
     // the facial hair, shaped to the head: a moustache under the nose, a goatee on the chin, a beard along the jaw
     let jaw = who.beard == Beard::Full;
