@@ -10,6 +10,8 @@ name: release
 #   Android  opensgolf-android.apk (signed with a debug key, for sideloading)
 # No package carries packs/opensgolf-free/art (about 15 MB in 1,900 files): those files are built into the programs (freeset/baked_list.rs)
 # and the game never reads them from the pack folder, so a copy beside the program would only double the download.
+# Nor does any package carry the example packs (packs/example-*): they are for the tests and for modders to copy, not
+# mods for players, so they stay in the repository only.
 # The browser version is played on the website (pages.yml), so it is not a release file. The release also carries
 # SHA256SUMS with SHA256SUMS.sig, its ed25519 signature, which the game's "Update now" checks before installing a
 # package (crates/simgolf/src/autoupdate.rs; the key is the secret OPENSGOLF_UPDATE_KEY, docs/RELEASING.md).
@@ -73,6 +75,7 @@ jobs:
           cp icons/icon_256.png "$out/opensgolf.png"
           cp -r packs lang "$out/"
           rm -rf "$out/packs/opensgolf-free/art"
+          rm -rf "$out"/packs/example-*
           tar czf "$out.tar.gz" "$out"
       - name: AppImage
         run: |
@@ -82,6 +85,7 @@ jobs:
           cp target/release/opensgolf target/release/sgtool "$app/usr/bin/"
           cp -r packs lang "$app/usr/bin/"
           rm -rf "$app/usr/bin/packs/opensgolf-free/art"
+          rm -rf "$app/usr/bin"/packs/example-*
           cp packaging/linux/opensgolf.desktop "$app/" && cp packaging/linux/opensgolf.desktop "$app/usr/share/applications/"
           cp icons/icon_256.png "$app/opensgolf.png"
           cp icons/icon_256.png "$app/usr/share/icons/hicolor/256x256/apps/opensgolf.png"
@@ -120,6 +124,7 @@ jobs:
           # the game finds its packs and translations next to the program, its saves in ~/Library/Application Support/OpenSGolf
           cp -r packs lang "$app/Contents/MacOS/"
           rm -rf "$app/Contents/MacOS/packs/opensgolf-free/art"
+          rm -rf "$app/Contents/MacOS"/packs/example-*
           sed "s/@VERSION@/${VERSION#v}/g" packaging/macos/Info.plist > "$app/Contents/Info.plist"
           # the icon: every size iconutil wants, drawn by sgtool
           target/aarch64-apple-darwin/release/sgtool icon icons 16 32 64 128 256 512 1024
@@ -165,6 +170,7 @@ jobs:
           cp LICENSE README.md docs/PLAYING.md docs/MODDING.md "$out/"
           cp -r packs lang "$out/"
           rm -rf "$out/packs/opensgolf-free/art"
+          rm -rf "$out"/packs/example-*
           7z a "$out.zip" "$out" > /dev/null
       - uses: actions/upload-artifact@v4
         with:
