@@ -893,7 +893,16 @@ pub fn figure(who: &Who, act: Act, t: f32, time: f32, club: i32) -> Vec<Vert> {
     let chest = add(waist, mul(spine, 0.25));
     shell(o, chest, [chest_right, spine, chest_fwd], [0.215 * g.sqrt(), 0.24, 0.14 * g.sqrt()], 0.0, PI, (0.0, TAU), look.shirt);
     // the shoulders' slope: a flatter cap over the top of the chest, out towards the arms
-    shell(o, add(shoulders, mul(spine, -0.07)), [chest_right, spine, chest_fwd], [0.2 * g.sqrt(), 0.09, 0.115], 0.0, PI, (0.0, TAU), look.shirt);
+    shell(
+        o,
+        add(shoulders, mul(spine, -0.07)),
+        [chest_right, spine, chest_fwd],
+        [0.2 * g.sqrt(), 0.09, 0.115],
+        0.0,
+        PI,
+        (0.0, TAU),
+        look.shirt,
+    );
     if fine() {
         // the collar: two flaps folded down either side of the neck, and the placket's buttons down the front
         let collar = mix(look.shirt, [1.0; 3], 0.12);
