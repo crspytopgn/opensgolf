@@ -629,6 +629,41 @@ fn scalp(out: &mut Vec<Vert>, c: V, ax: [V; 3], r: V, col: [f32; 3], edge: impl 
     });
 }
 
+/// The portrait painted over the front of the head (centre `c`, frame `ax`, radii `r`): a shell just over the skin
+/// from ear to ear and brow to chin, the head's box on the portrait (`cell`, texture coordinates) laid on it straight
+/// from the front, into `FACE`.
+fn painted_face(c: V, ax: [V; 3], r: V, cell: [f32; 4]) {
+    let (seg, rings) = (sized(26, 6, 1.0), sized(22, 5, 1.0));
+    let (t0, t1, p0, p1) = (PI * 0.1, PI * 0.9, 0.18, 2.85);
+    // the portrait's head box: its hair a little above the crown, its chin at the chin, its ears at the sides
+    let (half_w, top, bottom) = (r[0] * 1.16, r[1] * 1.2, -r[1] * 1.04);
+    let world = |v: V| add(add(mul(ax[0], v[0]), mul(ax[1], v[1])), mul(ax[2], v[2]));
+    let at = |t: f32, p: f32| {
+        let n = [p.sin() * t.cos(), p.cos(), p.sin() * t.sin()];
+        let q = [n[0] * r[0] * jaw_taper(n[1]), n[1] * r[1], n[2] * r[2]];
+        let up = norm([n[0] / r[0], n[1] / r[1], n[2] / r[2]]);
+        let q2 = add(q, mul(up, fullness(r, q) + 0.004));
+        // (the viewer's left on the portrait is the golfer's right)
+        let u = cell[0] + (cell[2] - cell[0]) * (0.5 - q[0] / (2.0 * half_w)).clamp(0.0, 1.0);
+        let v = cell[1] + (cell[3] - cell[1]) * ((top - q[1]) / (top - bottom)).clamp(0.0, 1.0);
+        let pos = add(c, world(q2));
+        let mut vert = Vert::new(pos[0], pos[1], pos[2], u, v).col([1.0, 1.0, 1.0, 1.0]);
+        vert.normal = world(up);
+        vert
+    };
+    FACE.with(|f| {
+        let mut f = f.borrow_mut();
+        for j in 0..rings {
+            for i in 0..seg {
+                let t = |i: usize| t0 + (t1 - t0) * i as f32 / seg as f32;
+                let p = |j: usize| p0 + (p1 - p0) * j as f32 / rings as f32;
+                let (a, b, cc, d) = (at(t(i), p(j)), at(t(i + 1), p(j)), at(t(i + 1), p(j + 1)), at(t(i), p(j + 1)));
+                f.extend([a, b, cc, a, cc, d]);
+            }
+        }
+    });
+}
+
 /// How far the face stands out of the head's ellipsoid (radii `r`) at the point `q` on it (in the head's frame: x right, y
 /// up, z forward): full cheeks and a rounded chin, soft swellings that fade into the rest so the skin stays one smooth
 /// surface.
@@ -685,6 +720,16 @@ fn face_shell(out: &mut Vec<Vert>, c: V, ax: [V; 3], r: V, k: f32, ph: (f32, f32
 /// (A woman's face narrows more to a rounded chin; a man's keeps a broad, squarer jaw: `JAW`, set per head.)
 fn jaw_taper(v: f32) -> f32 {
     1.0 - JAW.with(|j| j.get()) * smooth(((-v - 0.05) / 0.95).clamp(0.0, 1.0))
+}
+
+thread_local! {
+    /// The painted face of the figure last built (`Who::face`), its texture coordinates on the portrait page.
+    static FACE: std::cell::RefCell<Vec<Vert>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// The painted face of the figure `figure` last built, in the figure's frame (empty when it has none).
+pub fn take_face() -> Vec<Vert> {
+    FACE.with(|f| std::mem::take(&mut *f.borrow_mut()))
 }
 
 thread_local! {
@@ -839,12 +884,27 @@ pub struct Who {
     pub star: bool,
     /// How finely the figure is divided: 1 for a golfer about 360 pixels tall on the screen (`detail_for`).
     pub detail: f32,
+    /// The golfer's own portrait, to paint on the face (as the original game's 3D people wore photo-painted faces): the
+    /// head's box in each of its three faces (happy, neutral, cross) as texture coordinates (u0, v0, u1, v1) on the page.
+    /// The face is then not modelled; `take_face` gives the painted face's triangles.
+    pub face: Option<[[f32; 4]; 3]>,
 }
 
 impl Who {
     #[cfg(test)]
     pub fn plain(look: Look) -> Who {
-        Who { look, height: 1.0, girth: 1.0, kind: 0, mood: 0, beard: Beard::None, whiskers: [0.3, 0.2, 0.1], detail: 1.0, star: false }
+        Who {
+            look,
+            height: 1.0,
+            girth: 1.0,
+            kind: 0,
+            mood: 0,
+            beard: Beard::None,
+            whiskers: [0.3, 0.2, 0.1],
+            detail: 1.0,
+            star: false,
+            face: None,
+        }
     }
 }
 
@@ -861,6 +921,7 @@ pub fn body(look: &Look, act: Act, t: f32, time: f32, club: i32) -> Vec<Vert> {
 /// build of the golfer's own pictures.
 pub fn figure(who: &Who, act: Act, t: f32, time: f32, club: i32) -> Vec<Vert> {
     DETAIL.with(|d| d.set(who.detail.clamp(0.05, 3.0)));
+    FACE.with(|f| f.borrow_mut().clear());
     let look = &who.look;
     let mut p = pose(act, t, time, club_length(club));
     // a club held at the side or dragged rests on the ground rather than through it
@@ -1103,6 +1164,11 @@ pub fn figure(who: &Who, act: Act, t: f32, time: f32, club: i32) -> Vec<Vert> {
     for v in out[at..].iter_mut() {
         v.pos = add(neck, mul(sub(v.pos, neck), HEAD));
     }
+    FACE.with(|f| {
+        for v in f.borrow_mut().iter_mut() {
+            v.pos = mul(add(neck, mul(sub(v.pos, neck), HEAD)), tall);
+        }
+    });
     if tall != 1.0 {
         for v in out.iter_mut() {
             v.pos = mul(v.pos, tall);
@@ -1178,129 +1244,156 @@ fn head(o: &mut Vec<Vert>, who: &Who, act: Act, neck: V, spine: V, face: V) {
     for sx in [-1.0f32, 1.0] {
         shell(o, at(sx * r[0] * 0.96, -0.01, -0.005), ax, [0.03, 0.045, 0.035], 0.0, PI, full, look.skin);
     }
-    // the nose: its tip a little down, on a bridge; a man's broader and stronger
-    let nk = if look.female { 1.0 } else { 1.25 };
-    shell(o, on(0.0, -0.005, -0.012), ax, [0.014 * nk, 0.03, 0.02 * nk], 0.0, PI, full, look.skin);
-    shell(o, on(0.0, -0.034, -0.006), ax, [0.018 * nk, 0.018 * nk, 0.024 * nk], 0.0, PI, full, look.skin);
-    cloth(Cloth::Plain);
-    // eyes: white ovals with dark brown irises and a glint, looking where the head looks
-    // (life-sized rather than a cartoon's big round eyes, a little wider than tall)
-    let iris = [0.16, 0.1, 0.07];
-    let ek = 0.8;
-    for sx in [-1.0f32, 1.0] {
-        let e = on(sx * 0.05, 0.02, -0.01);
-        shell(o, e, ax, [0.027 * ek, 0.03 * ek, 0.018 * ek], 0.0, PI, full, white);
-        let pupil = add(e, add(mul(face, 0.014 * ek), mul(side, sx * -0.003)));
-        shell(o, pupil, ax, [0.015 * ek, 0.017 * ek, 0.008 * ek], 0.0, PI, full, iris);
-        shell(o, add(pupil, mul(face, 0.004 * ek)), ax, [0.008 * ek, 0.009 * ek, 0.005 * ek], 0.0, PI, full, dark);
-        if fine() {
+    let painted = who.face.is_some();
+    if let Some(cells) = who.face {
+        painted_face(
+            c,
+            ax,
+            r,
+            cells[if mood > 0.3 {
+                0
+            } else if mood < -0.3 {
+                2
+            } else {
+                1
+            }],
+        );
+    }
+    if !painted {
+        // the nose: its tip a little down, on a bridge; a man's broader and stronger
+        let nk = if look.female { 1.0 } else { 1.25 };
+        shell(o, on(0.0, -0.005, -0.012), ax, [0.014 * nk, 0.03, 0.02 * nk], 0.0, PI, full, look.skin);
+        shell(o, on(0.0, -0.034, -0.006), ax, [0.018 * nk, 0.018 * nk, 0.024 * nk], 0.0, PI, full, look.skin);
+        cloth(Cloth::Plain);
+        // eyes: white ovals with dark brown irises and a glint, looking where the head looks
+        // (life-sized rather than a cartoon's big round eyes, a little wider than tall)
+        let iris = [0.16, 0.1, 0.07];
+        let ek = 0.8;
+        for sx in [-1.0f32, 1.0] {
+            let e = on(sx * 0.05, 0.02, -0.01);
+            shell(o, e, ax, [0.027 * ek, 0.03 * ek, 0.018 * ek], 0.0, PI, full, white);
+            let pupil = add(e, add(mul(face, 0.014 * ek), mul(side, sx * -0.003)));
+            shell(o, pupil, ax, [0.015 * ek, 0.017 * ek, 0.008 * ek], 0.0, PI, full, iris);
+            shell(o, add(pupil, mul(face, 0.004 * ek)), ax, [0.008 * ek, 0.009 * ek, 0.005 * ek], 0.0, PI, full, dark);
+            if fine() {
+                shell(
+                    o,
+                    add(add(pupil, mul(face, 0.008 * ek)), add(mul(side, 0.006 * ek), mul(crown, 0.007 * ek))),
+                    ax,
+                    [0.005 * ek; 3],
+                    0.0,
+                    PI,
+                    full,
+                    white,
+                );
+                // the upper lid's dark line round the top of the eye: a woman's full, flicked out at the outer corner as lashes;
+                // a man's a thin line over the middle of the eye only, which reads as a lid rather than make-up
+                let rim =
+                    |a: f32| add(add(add(e, mul(side, a.cos() * 0.029 * ek)), mul(crown, a.sin() * 0.032 * ek)), mul(face, 0.008 * ek));
+                let (from, span, thick) = if look.female { (0.25, 2.6, 0.0045) } else { (0.75, 1.6, 0.003) };
+                let n = 6;
+                for i in 0..n {
+                    let (a0, a1) = (from + span * i as f32 / n as f32, from + span * (i + 1) as f32 / n as f32);
+                    let (a0, a1) = if sx < 0.0 { (PI - a0, PI - a1) } else { (a0, a1) };
+                    tube(o, rim(a0), rim(a1), thick, thick, dark, face, 0.7, 6);
+                }
+                if look.female {
+                    let outer = rim(if sx < 0.0 { PI - 0.25 } else { 0.25 });
+                    let flick = add(outer, add(mul(side, sx * 0.016), mul(crown, 0.006)));
+                    tube(o, outer, flick, 0.0045, 0.002, dark, face, 0.7, 6);
+                }
+            }
+            // the brows: raised when happy, down at the middle when cross, down at the outside when sad
+            let tilt = if mood < -1.5 {
+                -0.016
+            } else if mood < -0.3 {
+                0.012
+            } else {
+                0.0
+            };
+            let lift = if mood > 0.3 { 0.008 } else { 0.0 };
+            let brow = if look.female { look.hair } else { mul(look.hair, 0.6) };
+            // (a man's thick, low and straight; a woman's fine and arched)
+            if look.female {
+                tube(
+                    o,
+                    on(sx * 0.025, 0.07 + lift + tilt, 0.004),
+                    on(sx * 0.08, 0.068 + lift - tilt, 0.002),
+                    0.008,
+                    0.007,
+                    brow,
+                    crown,
+                    0.7,
+                    6,
+                );
+            } else {
+                tube(
+                    o,
+                    on(sx * 0.022, 0.062 + lift + tilt, 0.005),
+                    on(sx * 0.084, 0.062 + lift - tilt, 0.003),
+                    0.013,
+                    0.011,
+                    brow,
+                    crown,
+                    0.6,
+                    8,
+                );
+            }
+        }
+        // the facial hair, shaped to the head: a moustache under the nose, a goatee on the chin, a beard along the jaw
+        let jaw = who.beard == Beard::Full;
+        if jaw {
+            // from ear to ear round the front of the jaw and under the chin, the sideburns up to the ears
+            let k = 1.07;
+            face_shell(o, c, ax, r, k, (1.95, 2.75), (-0.15, PI + 0.15), whisk);
+            for sx in [-1.0f32, 1.0] {
+                let a = at(sx * r[0] * 0.93, 0.0, -0.01);
+                tube(o, a, at(sx * r[0] * 0.86, -0.075, 0.035), 0.022, 0.03, whisk, face, 0.6, 8);
+            }
+        }
+        if matches!(who.beard, Beard::Moustache | Beard::Both) || who.beard == Beard::Full {
+            // two rounded lobes, drooping a little at the ends
+            for sx in [-1.0f32, 1.0] {
+                shell(o, on(sx * 0.024, -0.054, 0.006), ax, [0.03, 0.014, 0.016], 0.0, PI, full, whisk);
+                shell(o, on(sx * 0.046, -0.062, 0.002), ax, [0.014, 0.014, 0.012], 0.0, PI, full, whisk);
+            }
+        }
+        if matches!(who.beard, Beard::Goatee | Beard::Both) {
+            shell(o, on(0.0, -0.118, 0.004), ax, [0.03, 0.026, 0.02], 0.0, PI, full, whisk);
+        }
+        // the mouth: a smile, a line or a frown, one smooth stroke, rounded at its ends
+        let mouth_out = if jaw { 0.014 } else { 0.008 };
+        let mouth = |u: f32| {
+            let bend = mood.clamp(-1.0, 1.0) * 0.022 * (1.0 - u * u * 4.0);
+            on(u * 0.08, -0.075 - bend, mouth_out)
+        };
+        let lip = [0.45, 0.14, 0.14];
+        if mood > 0.3 && fine() {
+            // a happy golfer's open smile: dark inside, a row of teeth under the top lip
+            let mid = mouth(0.0);
+            // (inside the smile's curve: above its lowest point, the line itself its lower lip)
+            let k = mood.min(1.0);
             shell(
                 o,
-                add(add(pupil, mul(face, 0.008 * ek)), add(mul(side, 0.006 * ek), mul(crown, 0.007 * ek))),
+                add(add(mid, mul(crown, 0.009 * k)), mul(face, -0.004)),
                 ax,
-                [0.005 * ek; 3],
+                [0.032, 0.011 * k, 0.006],
                 0.0,
                 PI,
                 full,
-                white,
+                [0.3, 0.07, 0.08],
             );
-            // the upper lid's dark line round the top of the eye: a woman's full, flicked out at the outer corner as lashes;
-            // a man's a thin line over the middle of the eye only, which reads as a lid rather than make-up
-            let rim = |a: f32| add(add(add(e, mul(side, a.cos() * 0.029 * ek)), mul(crown, a.sin() * 0.032 * ek)), mul(face, 0.008 * ek));
-            let (from, span, thick) = if look.female { (0.25, 2.6, 0.0045) } else { (0.75, 1.6, 0.003) };
-            let n = 6;
-            for i in 0..n {
-                let (a0, a1) = (from + span * i as f32 / n as f32, from + span * (i + 1) as f32 / n as f32);
-                let (a0, a1) = if sx < 0.0 { (PI - a0, PI - a1) } else { (a0, a1) };
-                tube(o, rim(a0), rim(a1), thick, thick, dark, face, 0.7, 6);
+            shell(o, add(add(mid, mul(crown, 0.016 * k)), mul(face, -0.002)), ax, [0.025, 0.0045, 0.005], 0.0, PI, full, white);
+        }
+        let strokes = if fine() { 8 } else { 3 };
+        for i in 0..strokes {
+            let (u0, u1) = (i as f32 / strokes as f32 - 0.5, (i + 1) as f32 / strokes as f32 - 0.5);
+            tube(o, mouth(u0), mouth(u1), 0.0085, 0.0085, lip, face, 0.8, 8);
+        }
+        if fine() {
+            for u in [-0.5, 0.5] {
+                shell(o, mouth(u), ax, [0.0085; 3], 0.0, PI, full, lip);
             }
-            if look.female {
-                let outer = rim(if sx < 0.0 { PI - 0.25 } else { 0.25 });
-                let flick = add(outer, add(mul(side, sx * 0.016), mul(crown, 0.006)));
-                tube(o, outer, flick, 0.0045, 0.002, dark, face, 0.7, 6);
-            }
-        }
-        // the brows: raised when happy, down at the middle when cross, down at the outside when sad
-        let tilt = if mood < -1.5 {
-            -0.016
-        } else if mood < -0.3 {
-            0.012
-        } else {
-            0.0
-        };
-        let lift = if mood > 0.3 { 0.008 } else { 0.0 };
-        let brow = if look.female { look.hair } else { mul(look.hair, 0.6) };
-        // (a man's thick, low and straight; a woman's fine and arched)
-        if look.female {
-            tube(
-                o,
-                on(sx * 0.025, 0.07 + lift + tilt, 0.004),
-                on(sx * 0.08, 0.068 + lift - tilt, 0.002),
-                0.008,
-                0.007,
-                brow,
-                crown,
-                0.7,
-                6,
-            );
-        } else {
-            tube(
-                o,
-                on(sx * 0.022, 0.062 + lift + tilt, 0.005),
-                on(sx * 0.084, 0.062 + lift - tilt, 0.003),
-                0.013,
-                0.011,
-                brow,
-                crown,
-                0.6,
-                8,
-            );
-        }
-    }
-    // the facial hair, shaped to the head: a moustache under the nose, a goatee on the chin, a beard along the jaw
-    let jaw = who.beard == Beard::Full;
-    if jaw {
-        // from ear to ear round the front of the jaw and under the chin, the sideburns up to the ears
-        let k = 1.07;
-        face_shell(o, c, ax, r, k, (1.95, 2.75), (-0.15, PI + 0.15), whisk);
-        for sx in [-1.0f32, 1.0] {
-            let a = at(sx * r[0] * 0.93, 0.0, -0.01);
-            tube(o, a, at(sx * r[0] * 0.86, -0.075, 0.035), 0.022, 0.03, whisk, face, 0.6, 8);
-        }
-    }
-    if matches!(who.beard, Beard::Moustache | Beard::Both) || who.beard == Beard::Full {
-        // two rounded lobes, drooping a little at the ends
-        for sx in [-1.0f32, 1.0] {
-            shell(o, on(sx * 0.024, -0.054, 0.006), ax, [0.03, 0.014, 0.016], 0.0, PI, full, whisk);
-            shell(o, on(sx * 0.046, -0.062, 0.002), ax, [0.014, 0.014, 0.012], 0.0, PI, full, whisk);
-        }
-    }
-    if matches!(who.beard, Beard::Goatee | Beard::Both) {
-        shell(o, on(0.0, -0.118, 0.004), ax, [0.03, 0.026, 0.02], 0.0, PI, full, whisk);
-    }
-    // the mouth: a smile, a line or a frown, one smooth stroke, rounded at its ends
-    let mouth_out = if jaw { 0.014 } else { 0.008 };
-    let mouth = |u: f32| {
-        let bend = mood.clamp(-1.0, 1.0) * 0.022 * (1.0 - u * u * 4.0);
-        on(u * 0.08, -0.075 - bend, mouth_out)
-    };
-    let lip = [0.45, 0.14, 0.14];
-    if mood > 0.3 && fine() {
-        // a happy golfer's open smile: dark inside, a row of teeth under the top lip
-        let mid = mouth(0.0);
-        // (inside the smile's curve: above its lowest point, the line itself its lower lip)
-        let k = mood.min(1.0);
-        shell(o, add(add(mid, mul(crown, 0.009 * k)), mul(face, -0.004)), ax, [0.032, 0.011 * k, 0.006], 0.0, PI, full, [0.3, 0.07, 0.08]);
-        shell(o, add(add(mid, mul(crown, 0.016 * k)), mul(face, -0.002)), ax, [0.025, 0.0045, 0.005], 0.0, PI, full, white);
-    }
-    let strokes = if fine() { 8 } else { 3 };
-    for i in 0..strokes {
-        let (u0, u1) = (i as f32 / strokes as f32 - 0.5, (i + 1) as f32 / strokes as f32 - 0.5);
-        tube(o, mouth(u0), mouth(u1), 0.0085, 0.0085, lip, face, 0.8, 8);
-    }
-    if fine() {
-        for u in [-0.5, 0.5] {
-            shell(o, mouth(u), ax, [0.0085; 3], 0.0, PI, full, lip);
         }
     }
     if kind == 0x60 {

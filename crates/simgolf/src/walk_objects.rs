@@ -648,6 +648,10 @@ pub struct Objects {
     portraits: HashMap<(bool, u8), Option<Portrait>>,
     /// The portrait pages, read once by gender.
     halo: HashMap<bool, Option<Rgba>>,
+    /// The portrait pages as textures, for the golfers' painted faces, by gender.
+    halo_tex: HashMap<bool, Option<TextureId>>,
+    /// Where each stock head's three faces lie on its page (`walk_face_cells`), by gender and head.
+    face_cells: HashMap<(bool, u8), Option<[[f32; 4]; 3]>>,
     /// A moving prop's shown place (x, z) by its identity, eased between the simulation's ticks.
     eased: HashMap<u32, (f32, f32)>,
     /// The trees beyond the property (built with the ground, `walk_far_trees`).
@@ -1240,6 +1244,8 @@ impl App {
         // are drawn a little towards the eye, in front, as the overhead view draws them over it
         let mut front = Lists::default();
         let [mut blobs, mut solids, mut shadows, mut inks] = std::mem::take(&mut o.lists);
+        // the golfers' painted faces, by the portrait page they are painted from
+        let mut faces: Vec<(TextureId, Vec<Vert>)> = Vec::new();
         for l in [&mut blobs, &mut solids, &mut shadows, &mut inks] {
             l.clear();
         }
@@ -1667,11 +1673,12 @@ impl App {
                     let (kind, mood) = self.club.g.get(gi).map(|g| (g.kind, g.mood)).unwrap_or((0x20, 4));
                     // the golfer's own head: the hair, skin and beard their portrait shows (the pro's: the roster's first)
                     let roster = self.club.g.get(gi).map(|g| g.roster).unwrap_or(if owner.is_some() { 0 } else { -1 });
-                    let face = if roster >= 0 && std::env::var_os("SG_WALK_NO_PORTRAITS").is_none() {
+                    let (face, painted) = if roster >= 0 && std::env::var_os("SG_WALK_NO_PORTRAITS").is_none() {
                         let person = self.club.roster.get(roster as usize).cloned().unwrap_or_default();
-                        self.walk_portrait(o, person.female(), person.head_index(roster as usize))
+                        let (female, head) = (person.female(), person.head_index(roster as usize));
+                        (self.walk_portrait(o, female, head), self.walk_face_cells(g, o, female, head))
                     } else {
-                        None
+                        (None, None)
                     };
                     let mut look = look;
                     if let Some((hair, skin, ..)) = face {
@@ -1685,8 +1692,20 @@ impl App {
                     // as finely made as the golfer is big on the screen (sc.u.info[2]: the focal length in pixels)
                     let pixels = 1.5 * GOLFER * M * p.scale.max(0.1) * sc.u.info[2] / dist.max(1.0);
                     let detail = crate::walk_golfer::detail_for(pixels);
-                    let who = crate::walk_golfer::Who { look, height, girth, kind, mood, beard, whiskers, detail, star };
+                    let who = crate::walk_golfer::Who {
+                        look,
+                        height,
+                        girth,
+                        kind,
+                        mood,
+                        beard,
+                        whiskers,
+                        detail,
+                        star,
+                        face: painted.map(|p| p.1),
+                    };
                     let v = crate::walk_golfer::figure(&who, act, t, sc.time + ph * 10.0, club);
+                    let fv = crate::walk_golfer::take_face();
                     // facing: along the heading, or side on to it at the ball (the target on a right-hander's left)
                     let (hs, hc) = p.heading.to_radians().sin_cos();
                     let mut fwd = if act.at_ball() { [-hs, hc] } else { [hc, hs] };
@@ -1716,10 +1735,18 @@ impl App {
                         w
                     };
                     let mut gv: Vec<Vert> = v.into_iter().map(place).collect();
+                    let mut fv: Vec<Vert> = fv.into_iter().map(place).collect();
                     if toon {
                         crate::walk_toon::faceted(&mut gv, sun);
+                        crate::walk_toon::faceted(&mut fv, sun);
                     }
                     solids.extend(gv);
+                    if let Some((tex, _)) = painted {
+                        match faces.iter_mut().find(|f| f.0 == tex) {
+                            Some(f) => f.1.extend(fv),
+                            None => faces.push((tex, fv)),
+                        }
+                    }
                     blob(self, x, z, 0.5 * M, 0.38, &mut blobs);
                     continue;
                 }
@@ -1751,6 +1778,7 @@ impl App {
                             whiskers: look.hair,
                             detail: crate::walk_golfer::detail_for(pixels),
                             star: false,
+                            face: None,
                         };
                         let v = crate::walk_golfer::figure(&who, act, t, sc.time + ph * 10.0, -1);
                         // facing along the heading, else towards the eye
@@ -1858,6 +1886,9 @@ impl App {
         uf.pull[3] = 0.004;
         front.draw(gpu, Pipe::Solid, &uf);
         gpu.tris(Pipe::Solid, g.white, &sc.u.with_mode(mode::FLAT), &solids);
+        for (tex, f) in &faces {
+            gpu.tris(Pipe::Solid, *tex, &uf, f);
+        }
         // the outlines: pushed back from the eye by more than a model is deep, so only their rims show round the models
         let mut ui = sc.u.with_mode(mode::FLAT);
         ui.pull = [sc.eye[0], sc.eye[1], sc.eye[2], -0.035];
@@ -1872,16 +1903,9 @@ impl App {
     /// A stock head's colours (0..18), read from the game's own portrait of it (the halo page the screens draw from,
     /// `Art::halo_cell_in`): its hair, its skin, and its facial hair (by the stock head) and that hair's colour. None for a custom head or when the page is
     /// missing.
-    fn walk_portrait(&self, o: &mut Objects, female: bool, head: u8) -> Option<Portrait> {
-        if let Some(p) = o.portraits.get(&(female, head)) {
-            return *p;
-        }
-        if head >= 19 {
-            o.portraits.insert((female, head), None);
-            return None;
-        }
-        let page = o
-            .halo
+    /// A portrait page (Heads/golfballhalopage_*.pcx), its key colour made transparent, read once by gender.
+    fn walk_halo(&self, o: &mut Objects, female: bool) -> Option<Rgba> {
+        o.halo
             .entry(female)
             .or_insert_with(|| {
                 let sheet = if female { "Heads/golfballhalopage_female.pcx" } else { "Heads/golfballhalopage_male .pcx" };
@@ -1894,7 +1918,62 @@ impl App {
                 }
                 Some(img)
             })
-            .clone();
+            .clone()
+    }
+
+    /// A stock head's portrait page as a texture and where its three faces (happy, neutral, cross) lie on it: each face's
+    /// head box as texture coordinates, for the painted faces of the 3D golfers (walk_golfer.rs `Who::face`).
+    fn walk_face_cells(&self, g: &mut Gfx, o: &mut Objects, female: bool, head: u8) -> Option<(TextureId, [[f32; 4]; 3])> {
+        if head >= 19 {
+            return None;
+        }
+        if !o.halo_tex.contains_key(&female) {
+            let t = self.walk_halo(o, female).map(|page| sprite_texture(g, &page));
+            o.halo_tex.insert(female, t);
+        }
+        let tex = o.halo_tex.get(&female).copied().flatten()?;
+        if !o.face_cells.contains_key(&(female, head)) {
+            let page = self.walk_halo(o, female);
+            let cells = page.and_then(|page| {
+                let (pw, ph) = (page.w as usize, page.h as usize);
+                let mut out = [[0.0f32; 4]; 3];
+                for (k, cell_out) in out.iter_mut().enumerate() {
+                    let (x0, y0) = ((head / 2) as usize * 140, (head & 1) as usize * 420 + 140 * k);
+                    if x0 + 140 > pw || y0 + 140 > ph {
+                        return None;
+                    }
+                    let mut px = vec![0u8; 140 * 140 * 4];
+                    for y in 0..140 {
+                        let s = ((y0 + y) * pw + x0) * 4;
+                        px[y * 560..y * 560 + 560].copy_from_slice(&page.px[s..s + 560]);
+                    }
+                    let (bx0, by0, bx1, by1) = Mask::new(&Rgba { w: 140, h: 140, px }).bbox;
+                    if bx1 <= bx0 + 8 || by1 <= by0 + 8 {
+                        return None;
+                    }
+                    *cell_out = [
+                        (x0 + bx0) as f32 / pw as f32,
+                        (y0 + by0) as f32 / ph as f32,
+                        (x0 + bx1) as f32 / pw as f32,
+                        (y0 + by1) as f32 / ph as f32,
+                    ];
+                }
+                Some(out)
+            });
+            o.face_cells.insert((female, head), cells);
+        }
+        o.face_cells.get(&(female, head)).copied().flatten().map(|c| (tex, c))
+    }
+
+    fn walk_portrait(&self, o: &mut Objects, female: bool, head: u8) -> Option<Portrait> {
+        if let Some(p) = o.portraits.get(&(female, head)) {
+            return *p;
+        }
+        if head >= 19 {
+            o.portraits.insert((female, head), None);
+            return None;
+        }
+        let page = self.walk_halo(o, female);
         let made = page.and_then(|page| {
             // the neutral face's cell
             let (x0, y0) = ((head / 2) as usize * 140, (head & 1) as usize * 420 + 140);
