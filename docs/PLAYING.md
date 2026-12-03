@@ -1180,6 +1180,18 @@ compare pixel for pixel with the build before the extras).
   The month in progress is drawn paler, as it stands so far. The last 80 months (ten game years) are kept with the save
   while the extra is on; nothing from before it was switched on is shown. Esc, Enter, a right click, the tick or Shift+Y
   close it.
+- **Easier-to-read Histograph** (on the Info page; off, and the presets leave it as you set it): the F3 Histograph keeps
+  its page, scales and colours, but its event labels no longer pile up. Each label sits in the row where it covers the
+  fewest lines, never on another label, on a pale ground so the line behind it still shows; one that finds no room
+  becomes a dot. Holes opened (or rated top 100 or top 18) one after another share one label ("Holes 6 to 18 opened.").
+  Big events (a tournament place, a match won, J.P. Bigdome joining the board, a celebrity's home) get a gold cup and
+  bigger letters. The legend under the graph turns into buttons: *Skill*, *Cash* and *Fun* hide or show their line (the
+  ball greys out), and *Event* steps through *all*, *big* (labels for the big events only, dots for the rest), *dots*
+  and *off* (a right click steps back). A tab over the page's top right shows the last 1, 5, 10, 25 or 50 years or *All*;
+  the months always spread over the whole width (the original squeezes a young club into the left edge), and the year
+  starts are marked along the bottom. The month under the pointer (a nearby event's month first), or a month tapped on
+  the plot, shows its date, skill, cash, fun, members and event in a box. A click anywhere else, the tick or any key
+  closes the page as before. The game keeps 500 months (62 years) of history, so *All* is at most that.
 
 - **Pause in the background** (off; the presets leave it as you set it: some players leave the game running in the
   background on purpose): the game pauses when its window goes to the background (another window takes the focus, the
@@ -1267,7 +1279,10 @@ month C (from 0) up as a tap would;
 `landing` shows the landing map of the first open hole, or of hole N with `SG_LANDING_HOLE=N`, and with
 `SG_LANDING_SHOW=M[,1]` shows M (0 the shots, 1 landings, 2 waiting, 3 complaints), for the whole course with 1; `SG_HOLECOMMENTS=P[,N]` shows comments by hole for period P, 0 this
 month, 1 last month, 2 this year, scrolled N holes down;
-`SG_PEOPLE_SORT=COL[,1]` sorts the People list by column COL, downward with 1), `--edit "M:6"` opens the extras box.
+`SG_PEOPLE_SORT=COL[,1]` sorts the People list by column COL, downward with 1; `--screen histograph` with
+`SG_HISTO_DEMO=1` fills the history with a busy made-up club and `SG_HISTO_VIEW=RANGE,EVENTS,HIDDEN[,MONTH]` sets the
+easier-to-read Histograph's range (months, 0 for all), events (0 all, 1 big, 2 dots, 3 off), hidden lines (bits: 1
+skill, 2 cash, 4 fun) and a tapped month), `--edit "M:6"` opens the extras box.
 
 ## Quick save and staff areas
 

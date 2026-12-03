@@ -235,6 +235,11 @@ pub struct Settings {
     /// the haze, with a clear line round the owned land (beyond.rs). Off by default.
     #[serde(default)]
     pub land_beyond: bool,
+    /// The F3 Histograph easier to read (histo_view.rs): the legend's buttons hide a line or step the events through all,
+    /// big ones only, dots and none; labels that never sit on each other, runs of holes grouped, big events with a cup,
+    /// time-range buttons and the month under the pointer. Off by default, and the presets leave it as the player has it.
+    #[serde(default)]
+    pub clear_histograph: bool,
 }
 
 impl Settings {
@@ -295,6 +300,7 @@ impl Settings {
         high_ground: true,
         sky_beyond: false,
         land_beyond: false,
+        clear_histograph: false,
     };
     pub const ALL_OFF: Settings = Settings {
         people: false,
@@ -348,6 +354,7 @@ impl Settings {
         high_ground: false,
         sky_beyond: false,
         land_beyond: false,
+        clear_histograph: false,
     };
 
     /// The ticks as the Extras box's checkbox bits (in `UI_KEYS` order).
@@ -404,6 +411,7 @@ impl Settings {
             self.high_ground,
             self.sky_beyond,
             self.land_beyond,
+            self.clear_histograph,
         ]
         .iter()
         .enumerate()
@@ -464,6 +472,7 @@ impl Settings {
             high_ground: on(48),
             sky_beyond: on(49),
             land_beyond: on(50),
+            clear_histograph: on(51),
         }
     }
 
@@ -495,6 +504,7 @@ impl Settings {
             dark_menus: from.dark_menus,
             sky_beyond: from.sky_beyond,
             land_beyond: from.land_beyond,
+            clear_histograph: from.clear_histograph,
             ..*self
         }
     }
@@ -509,7 +519,7 @@ impl Default for Settings {
 
 /// The interface extras' lines on the Extras box's Interface page (extras_ui.rs), one tick per extra in `Settings::bits`
 /// order (text keys in lang/en.txt).
-pub const UI_KEYS: [&str; 51] = [
+pub const UI_KEYS: [&str; 52] = [
     "STR_EXTRAS_PEOPLE",
     "STR_EXTRAS_HISTORY",
     "STR_EXTRAS_NAME_TAGS",
@@ -561,6 +571,7 @@ pub const UI_KEYS: [&str; 51] = [
     "STR_EXTRAS_HIGH_GROUND",
     "STR_EXTRAS_SKY_BEYOND",
     "STR_EXTRAS_LAND_BEYOND",
+    "STR_EXTRAS_CLEAR_HISTOGRAPH",
 ];
 
 /// The update check's value when settings.json has none (`Settings::update_check`).
@@ -762,6 +773,10 @@ pub fn sky_beyond() -> bool {
 /// Whether the land beyond the property is drawn blurred (beyond.rs).
 pub fn land_beyond() -> bool {
     settings().land_beyond
+}
+/// Whether the F3 Histograph is drawn the easier-to-read way (histo_view.rs).
+pub fn clear_histograph() -> bool {
+    settings().clear_histograph
 }
 pub fn random_trees() -> bool {
     settings().random_trees
@@ -1090,6 +1105,8 @@ pub struct State {
     pub insight: crate::insight::State,
     /// The Graphs page's choices (graphs.rs).
     pub graphs: crate::graphs::State,
+    /// The clearer Histograph's choices (histo_view.rs).
+    pub histo: crate::histo_view::State,
     /// The person record of the golfer who says the message on the ticker (the clickable ticker, message_ui.rs).
     pub ticker_golfer: Option<i32>,
     /// The End of Year report shows the year in numbers (year_ui.rs), the page after the original's.
@@ -1614,7 +1631,7 @@ mod tests {
         let f = Settings { save_files: true, ..Settings::ALL_OFF };
         assert_eq!(f.bits(), 1 << 22);
         assert_eq!(Settings::from_bits(f.bits()), f);
-        assert_eq!(UI_KEYS.len(), 51);
+        assert_eq!(UI_KEYS.len(), 52);
     }
 
     #[test]
