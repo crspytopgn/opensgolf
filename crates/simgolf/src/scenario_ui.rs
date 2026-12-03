@@ -118,7 +118,8 @@ pub(crate) fn facts(app: &App) -> Facts {
     }
 }
 
-/// The example scenario that comes with the game (packs/example-scenario-desert-challenge): not a reason to ask.
+/// An example scenario (packs/example-scenario-desert-challenge, in the repository and in copies of the game up to 0.9.15):
+/// not a reason to ask.
 pub fn is_bundled_example(id: &str) -> bool {
     id.starts_with("example-")
 }

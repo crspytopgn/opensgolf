@@ -51,6 +51,8 @@ modules:
       # together in /app/lib/opensgolf, with /app/bin/opensgolf a link to it (the game resolves the link)
       - install -Dm755 target/release/opensgolf /app/lib/opensgolf/opensgolf
       - cp -r packs lang /app/lib/opensgolf/
+      # the example packs are for the tests and modders, not players (release.yml leaves them out too)
+      - rm -rf /app/lib/opensgolf/packs/example-*
       - mkdir -p /app/bin && ln -s ../lib/opensgolf/opensgolf /app/bin/opensgolf
       - install -Dm644 packaging/linux/io.github.crspytopgn.OpenSGolf.desktop -t /app/share/applications
       - install -Dm644 packaging/linux/io.github.crspytopgn.OpenSGolf.metainfo.xml -t /app/share/metainfo
