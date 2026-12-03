@@ -416,7 +416,22 @@ pub struct Walking {
     /// Where the pin of the hole being played or walked is on the screen (drawable pixels) and how far it is (yards), for
     /// the marker over it.
     pin_mark: Option<([f32; 2], f32)>,
+    /// What the golfers near enough to hear are saying (their thoughts and story lines, as the overhead view floats over
+    /// them): where over the speaker's head it goes on the screen (drawable pixels), how far off they are, the line, and its
+    /// colour.
+    speech: Vec<Speech>,
 }
+
+/// A line a golfer is saying, placed over their head on the screen (`Walking::speech`).
+struct Speech {
+    at: [f32; 2],
+    dist: f32,
+    text: String,
+    colour: [f32; 4],
+}
+
+/// How far off a golfer's words are shown over their head in the walk.
+const HEARD: f32 = 90.0 * METRE;
 
 fn held_index(k: KeyCode) -> Option<usize> {
     match k {
@@ -1062,6 +1077,7 @@ impl App {
                 }
             }
         }
+        wk.speech = if iso_q.is_none() { self.walk_speech(&vp, eye) } else { Vec::new() };
         let with_size = |u: WalkUniforms, size: f32| WalkUniforms { info: [size, u.info[1], u.info[2], u.info[3]], ..u };
         if let Some(p) = &ground.skirt {
             gpu.draw_mesh(g, Pipe::Solid, &p.mesh, p.tex, p.clean, &with_size(base, p.size));
@@ -1147,6 +1163,64 @@ impl App {
         }
     }
 
+    /// The lines the golfers near the eye are saying, over their heads: the thoughts the overhead view floats over them (with
+    /// its "Display golfer thoughts" option, coloured the same way: green or red for the newest, grey as it fades) and the
+    /// story lines, said by the golfer who says them (a partner's reply over the partner).
+    fn walk_speech(&self, vp: &Mat4, eye: [f32; 3]) -> Vec<Speech> {
+        let c15 = |v: u16| rgba(((v >> 10) & 31) as f32 / 31.0, ((v >> 5) & 31) as f32 / 31.0, (v & 31) as f32 / 31.0, 1.0);
+        let mut out = Vec::new();
+        for gi in 0..sg_core::golfer::SLOTS {
+            let gg = &self.club.g[gi];
+            if gg.hole <= 0 || !(1..=7).contains(&gg.timer) || gg.thought == 0 {
+                continue;
+            }
+            let story = gg.thought == 0x32;
+            if !story && !self.show_thoughts {
+                continue;
+            }
+            let faded = gg.timer < 5;
+            let newest = gg.thought & 0x80 == 0 && gg.thought == gg.thoughts[0] & 0x7f;
+            let colour = match (newest, gg.args[0] & 0xc000) {
+                (true, 0x4000) => c15(if faded { 0x2308 } else { 0x43f0 }),
+                (true, 0xc000) => c15(if faded { 0x6000 } else { 0x7d08 }),
+                _ => c15(if faded { 0x6318 } else { 0x7fff }),
+            };
+            let (text, speaker) = if story {
+                match self.club.story_line(gi) {
+                    Some(t) => (t, gi),
+                    None => continue,
+                }
+            } else {
+                let line = self.club.thought(&self.course, gg.thought as u32, gg.thought_arg & 0x3fff, gi);
+                let speaker = if line.partner { gi ^ 1 } else { gi };
+                (line.text, speaker)
+            };
+            if text.is_empty() {
+                continue;
+            }
+            let sp = &self.club.g[speaker];
+            let (x, z) = self.units_to_world(sp.x, sp.y);
+            let dist = ((x - eye[0]).powi(2) + (z - eye[2]).powi(2)).sqrt();
+            if dist > HEARD {
+                continue;
+            }
+            // just over the head: a person stands 1.8 m at the walk's people scale
+            let c = vp.apply([x, self.terrain.height_at(x, z) + 2.15 * HERO * METRE, z]);
+            if c[3] <= 0.0 {
+                continue;
+            }
+            let (nx, ny) = (c[0] / c[3], c[1] / c[3]);
+            if nx.abs() > 1.1 || ny.abs() > 1.1 {
+                continue;
+            }
+            let at = [(nx * 0.5 + 0.5) * self.draw_w, (0.5 - ny * 0.5) * self.draw_h];
+            out.push(Speech { at, dist, text, colour });
+        }
+        // the furthest first, so a nearer speaker's bubble is drawn over theirs
+        out.sort_by(|a, b| b.dist.total_cmp(&a.dist));
+        out
+    }
+
     /// The walk's help line, its compass and the hole nearest.
     fn walk_hud(&self, g: &mut Gfx, wk: &Walking, cam: &Cam) {
         let s = Ui::new(self.draw_w, self.draw_h);
@@ -1212,6 +1286,27 @@ impl App {
             s.put_centered(g, F_ARIAL10, x, y - 28.0, &label, white);
             s.line(g, x, y - 16.0, x, y - 4.0, 1.5, rgba(1.0, 1.0, 1.0, 0.9));
             s.fill(g, x, y - 16.0, 7.0, 5.0, rgba(0.95, 0.2, 0.15, 0.95));
+        }
+        // what the golfers nearby are saying: a speech bubble over each speaker, its tail down to their head, fainter
+        // further off
+        let k = (rt - l) / self.draw_w.max(1.0);
+        for sp in &wk.speech {
+            let (x, y) = (l + sp.at[0] * k, tp + sp.at[1] * k);
+            let fade = (1.0 - (sp.dist / HEARD - 0.6).max(0.0) / 0.4).clamp(0.0, 1.0);
+            let font = if sp.dist < 25.0 * METRE { F_INFO14 } else { F_ARIAL10 };
+            let (pad, h) = if font == F_INFO14 { (8.0, 20.0) } else { (6.0, 15.0) };
+            let w = font.width(&sp.text) + pad * 2.0;
+            let bx = (x - w * 0.5).clamp(l + 4.0, (rt - 4.0 - w).max(l + 4.0));
+            let by = y - h - 8.0;
+            let bg = rgba(0.0, 0.0, 0.0, 0.62 * fade);
+            s.fill(g, bx, by, w, h, bg);
+            for row in 0..6 {
+                let half = 6.0 - row as f32;
+                s.fill(g, x - half, by + h + row as f32, half * 2.0, 1.0, bg);
+            }
+            let mut c = sp.colour;
+            c[3] *= fade;
+            s.put(g, font, bx + pad, by + (h - font.px) * 0.5 - 1.0, &sp.text, c);
         }
         if let Some((note, _)) = wk.note.as_ref().filter(|n| crate::app::now() < n.1) {
             let w = F_ARIAL10.width(note) + 12.0;
