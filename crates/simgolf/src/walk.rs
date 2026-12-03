@@ -22,7 +22,8 @@
 //!   flags, tee markers and balls as small solids, shadows on the ground.
 //!
 //! Nothing here runs without the extra or the switch, and nothing in the game's state changes: the walk only reads it, and leaving
-//! puts the overhead camera back where it was.
+//! puts the overhead camera back where it was. The one exception is the player's own pro's round, whose shots can be aimed
+//! and taken from the walk with the same actions the overhead view's click gives (walk_aim.rs).
 //!
 //! With the switch on a scripted still (`--png`), the still is taken from the walk camera; `SG_WALK_AT=TX,TY,YAW[,PITCH]`
 //! (tiles and degrees) places it, `SG_WALK_FOLLOW=N` follows the golfer in slot N (`next`: whoever hits next) and
@@ -349,7 +350,7 @@ impl Weather {
 
 /// Following a golfer (G).
 #[derive(Clone, Copy, Debug)]
-struct Follow {
+pub(crate) struct Follow {
     /// The golfer's slot.
     slot: usize,
     /// Watching the ball since this many seconds, or the golfer (None).
@@ -380,6 +381,8 @@ struct Bench {
 pub struct Walking {
     /// On, and where it is; None in the overhead view.
     pub cam: Option<Cam>,
+    /// Playing the pro's shots from the walk (walk_aim.rs).
+    pub(crate) aim: crate::walk_aim::Aiming,
     /// The overhead camera's place, zoom and turn when the walk began, given back when it ends.
     saved: (f32, f32, f32, f32),
     /// Walk keys held: ahead, back, left, right, turn left, turn right.
@@ -399,10 +402,10 @@ pub struct Walking {
     still_begun: bool,
     /// The walk's speed (world units a second, along X and Z), the eye's eased height and the head's bob.
     vel: [f32; 2],
-    eye_y: Option<f32>,
+    pub(crate) eye_y: Option<f32>,
     bob: f32,
     bob_amp: f32,
-    follow: Option<Follow>,
+    pub(crate) follow: Option<Follow>,
     gpu: Option<WalkGpu>,
     gpu_failed: bool,
     ground: Option<Ground>,
@@ -410,7 +413,7 @@ pub struct Walking {
     /// The terrain textures given anisotropic filtering, given back their plain filtering when the walk ends.
     aniso: Vec<TextureId>,
     /// The seconds the walk has been shown (the water's and the clouds' clock), and the last frame's step.
-    time: f32,
+    pub(crate) time: f32,
     dt: f32,
     bench: Bench,
     /// Where the pin of the hole being played or walked is on the screen (drawable pixels) and how far it is (yards), for
@@ -453,7 +456,7 @@ const MAX_ZOOM: f32 = 10.0;
 
 impl Walking {
     /// The view's height in degrees, zoomed.
-    fn fov(&self) -> f32 {
+    pub(crate) fn fov(&self) -> f32 {
         FOV * ZOOM_STEP.powf(self.zoom)
     }
 }
@@ -509,6 +512,9 @@ impl Stage {
         self.walk.vel = [0.0; 2];
         self.walk.eye_y = None;
         self.walk.follow = None;
+        // the pro waiting for his shot: the walk starts behind him (walk_aim.rs)
+        self.walk.aim.was = false;
+        self.walk.aim.press = None;
         self.walk.bench.on = std::env::var_os("SG_WALK_BENCH").is_some();
         if let Ok(v) = std::env::var("SG_WALK_FOLLOW") {
             self.walk_follow_start(v.trim().parse::<usize>().ok());
@@ -533,7 +539,7 @@ impl Stage {
     }
 
     /// Follows golfer `slot`, or the first on the course.
-    fn walk_follow_start(&mut self, slot: Option<usize>) {
+    pub(crate) fn walk_follow_start(&mut self, slot: Option<usize>) {
         let list = on_course(&self.app);
         let slot = match slot {
             Some(s) if list.contains(&s) => Some(s),
@@ -564,6 +570,9 @@ impl Stage {
             return false;
         }
         if self.walk_shown() {
+            if self.walk_aim_key(k) {
+                return true;
+            }
             if is_key(k) {
                 self.walk_end();
             } else if k == KeyCode::Escape {
@@ -629,13 +638,14 @@ impl Stage {
     }
 
     pub(crate) fn walk_key_up(&mut self, k: KeyCode) {
+        self.walk_aim_key_up(k);
         if let Some(i) = held_index(k) {
             self.walk.held[i] = false;
         }
     }
 
     /// A mouse button: true when the walk camera took it.
-    pub(crate) fn walk_button(&mut self, _button: MouseButton, down: bool) -> bool {
+    pub(crate) fn walk_button(&mut self, button: MouseButton, down: bool) -> bool {
         if !self.walk_shown() {
             // the release of a button held when the walk ended is the walk's too
             return std::mem::take(&mut self.walk.looking) && !down;
@@ -645,6 +655,10 @@ impl Stage {
             return false;
         }
         self.walk.looking = down;
+        // while the pro waits for his shot, a left click aims and takes it (walk_aim.rs)
+        if button == MouseButton::Left {
+            self.walk_aim_button(down);
+        }
         true
     }
 
@@ -652,6 +666,10 @@ impl Stage {
     pub(crate) fn walk_motion(&mut self, dx: f32, dy: f32) -> bool {
         if !self.walk_shown() {
             return false;
+        }
+        // a drag in the view behind the pro turns round him (walk_aim.rs)
+        if self.walk.looking && self.walk_aim_drag(dx, dy) {
+            return true;
         }
         if self.walk.looking && self.walk.follow.is_none() {
             // (finer when zoomed in, as the view is narrower)
@@ -685,6 +703,7 @@ impl Stage {
             }
             self.walk.bench.last = Some(now);
         }
+        self.walk_aim_update(dt);
         if self.walk.follow.is_some() {
             self.walk_follow_tick(dt);
             self.walk_shot_hold();
@@ -806,8 +825,9 @@ impl Stage {
             None if moving => {
                 f.ball = Some(0.0);
                 f.still = 0.0;
-                // the ball sets off the way the golfer faces their target
-                if let Some((px, pz)) = pin {
+                // the ball sets off the way the golfer faces their target (the player's own aim for the pro)
+                let aimed = self.walk.aim.target.filter(|_| f.slot as i32 == app.club.gary);
+                if let Some((px, pz)) = aimed.or(pin) {
                     let (dx, dz) = (px - gx, pz - gz);
                     let l = (dx * dx + dz * dz).sqrt().max(1e-3);
                     f.dir = [dx / l, dz / l];
@@ -850,7 +870,10 @@ impl Stage {
                 // lower part of the view and the hole opens up beyond them, as in a cartoon golf game
                 // (test hook: SG_WALK_PORTRAIT=DEG looks at the golfer's head from 1.6 m off, DEG degrees round from
                 // the way to the pin, for close stills of the figure)
-                if let Some(deg) = std::env::var("SG_WALK_PORTRAIT").ok().and_then(|d| d.parse::<f32>().ok()) {
+                if let Some((p, at)) = self.walk_aim_view(f.slot, (gx, gz), ground) {
+                    // the pro waits for the player's shot: the view behind him, turned and raised as the player likes
+                    (p, at, 3.0)
+                } else if let Some(deg) = std::env::var("SG_WALK_PORTRAIT").ok().and_then(|d| d.parse::<f32>().ok()) {
                     let (s, k) = deg.to_radians().sin_cos();
                     let (ox, oz) = (dx * k - dz * s, dx * s + dz * k);
                     let head = ground + 0.97 * EYE;
@@ -1087,6 +1110,8 @@ impl App {
             }
         }
         wk.speech = if iso_q.is_none() { self.walk_speech(&vp, eye) } else { Vec::new() };
+        // the pro's aim line and tile (walk_aim.rs)
+        wk.aim.marks = if iso_q.is_none() && self.auto_aim != 1 { self.walk_aim_marks(&vp) } else { None };
         let with_size = |u: WalkUniforms, size: f32| WalkUniforms { info: [size, u.info[1], u.info[2], u.info[3]], ..u };
         if let Some(p) = &ground.skirt {
             gpu.draw_mesh(g, Pipe::Solid, &p.mesh, p.tex, p.clean, &with_size(base, p.size));
@@ -1258,14 +1283,24 @@ impl App {
         }
         s.line(g, cx, y + 18.0, cx, y + 22.0, 2.0, rgba(1.0, 0.85, 0.3, 1.0));
         // the hole nearest, or the golfer followed
+        let aiming = self.auto_aim != 1 && self.club.pro_aiming().is_some();
         let line = match wk.follow {
+            Some(f) if aiming && f.slot as i32 == self.club.gary => {
+                let gl = &self.club.g[f.slot];
+                let par = self.club.holes.get(gl.hole as usize).map(|h| h.par).unwrap_or(0);
+                format!("{}'s shot: hole {}, par {par}, stroke {}", self.pro_name(), gl.hole, gl.strokes + 1)
+            }
             Some(f) => {
                 let list = on_course(self);
                 let n = list.iter().position(|&x| x == f.slot).map(|p| p + 1).unwrap_or(0);
                 let gl = &self.club.g[f.slot];
                 let hole = self.club.holes.get(gl.hole as usize).map(|h| h.par).unwrap_or(0);
                 let what = if f.ball.is_some() { "watching the ball" } else { "walking with them" };
-                format!("Following golfer {n} of {}: hole {}, par {hole}, stroke {} - {what}", list.len(), gl.hole, gl.strokes + 1)
+                if f.slot as i32 == self.club.gary {
+                    format!("{}'s round: hole {}, par {hole}, stroke {} - {what}", self.pro_name(), gl.hole, gl.strokes + 1)
+                } else {
+                    format!("Following golfer {n} of {}: hole {}, par {hole}, stroke {} - {what}", list.len(), gl.hole, gl.strokes + 1)
+                }
             }
             None => match nearest_hole(self, cam.x, cam.z) {
                 Some((n, par, yards)) => format!("Hole {n}   Par {par}   {:.0} yards to the pin", yards),
@@ -1322,8 +1357,16 @@ impl App {
             s.fill(g, l + 6.0, bt - 38.0, w, 14.0, shade);
             s.put(g, F_ARIAL10, l + 12.0, bt - 36.0, note, white);
         }
-        let help = "Walk camera (beta): W A S D or arrows walk, Shift run, Q E turn, drag to look, wheel or + - zoom, G follow a \
-                    golfer (Shift+G back), H hide this, P save a picture, F12, ` or Esc back";
+        if aiming {
+            self.walk_aim_hud(g, &s, wk.aim.marks.as_ref());
+        }
+        let help = if aiming {
+            "Your shot: point at the ground to aim, click to hit (Space hits where aimed), shot shape keys or buttons, drag or Q E \
+             to look round, Up Down or V raise the view, wheel zoom, Esc walk freely, F12 or ` back"
+        } else {
+            "Walk camera (beta): W A S D or arrows walk, Shift run, Q E turn, drag to look, wheel or + - zoom, G follow a golfer \
+             (Shift+G back), H hide this, P save a picture, F12, ` or Esc back"
+        };
         let w = F_ARIAL10.width(help) + 12.0;
         s.fill(g, l + 6.0, bt - 20.0, w, 14.0, shade);
         s.put(g, F_ARIAL10, l + 12.0, bt - 18.0, help, rgba(1.0, 1.0, 1.0, 0.85));

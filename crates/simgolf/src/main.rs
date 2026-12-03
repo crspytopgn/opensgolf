@@ -141,6 +141,7 @@ mod undo;
 mod update;
 mod views;
 mod walk;
+mod walk_aim;
 mod walk_gl;
 mod walk_golfer;
 mod walk_ground;
@@ -2536,6 +2537,10 @@ impl Stage {
     /// The previews that follow the pointer on the course each frame: the tile under it, the tape's far end, the pro's aim
     /// and the armed tool's ground point; a touch target (touch.rs) stands in for the pointer.
     pub(crate) fn pointer_preview(&mut self) {
+        let walk_on = self.walk_shown();
+        if walk_on && self.app.screen == Screen::Play {
+            self.walk_aim_hover();
+        }
         let app = &mut self.app;
         let what = app.touch_target_for();
         // Mouse aim and swing (OpenSGolf extras): the mouse sets the shot's target as a finger does
@@ -2556,6 +2561,8 @@ impl Stage {
             let (vx, vy) = app.view.to_virtual(self.mouse.0, self.mouse.1);
             match hit {
                 _ if app.auto_aim != 0 => {}
+                // the walk camera aims from its own view (walk_aim.rs, below)
+                _ if walk_on => {}
                 Some((x, z)) if touch_hit.is_some() && app.club.pro_aiming().is_some() => app.aim_pointer(x, z),
                 None if touch_hit.is_some() && app.club.pro_aiming().is_some() => app.aim = None,
                 // the aiming frame runs while the pointer is above the panel (mouse y < 480)
