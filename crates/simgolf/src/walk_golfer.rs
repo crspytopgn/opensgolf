@@ -634,7 +634,7 @@ fn face_shell(out: &mut Vec<Vert>, c: V, ax: [V; 3], r: V, k: f32, ph: (f32, f32
     let (seg, rings) = (sized(40, 6, big), sized(24, 4, big));
     let local = |t: f32, p: f32| {
         let n = [p.sin() * t.cos(), p.cos(), p.sin() * t.sin()];
-        let q = [n[0] * r[0], n[1] * r[1], n[2] * r[2]];
+        let q = [n[0] * r[0] * jaw_taper(n[1]), n[1] * r[1], n[2] * r[2]];
         let up = norm([n[0] / r[0], n[1] / r[1], n[2] / r[2]]);
         (add(mul(q, k), mul(up, fullness(r, q) * k)), up)
     };
@@ -659,6 +659,34 @@ fn face_shell(out: &mut Vec<Vert>, c: V, ax: [V; 3], r: V, k: f32, ph: (f32, f32
         };
         (add(c, world(q)), world(n))
     });
+}
+
+/// How much narrower the head is across at a height `v` (-1 the chin, 1 the crown) than its ellipsoid: the jaw and chin
+/// drawn in under full cheekbones, so the head is a soft egg rather than a ball.
+fn jaw_taper(v: f32) -> f32 {
+    1.0 - 0.15 * smooth(((-v - 0.05) / 0.95).clamp(0.0, 1.0))
+}
+
+/// A cap's peak: a curved bill from `base` (on the head, at the brim's middle) `long` forward along `fwd`, `wide` across
+/// `side` at its root, its sides curving down, both faces drawn.
+#[allow(clippy::too_many_arguments)]
+fn peak(out: &mut Vec<Vert>, base: V, side: V, up: V, fwd: V, wide: f32, long: f32, col: [f32; 3]) {
+    let (seg, rings) = (sized(14, 4, 1.0), sized(5, 2, 1.0));
+    let at = |i: usize, j: usize, lift: f32| {
+        let u = i as f32 / seg as f32 * 2.0 - 1.0;
+        let v = j as f32 / rings as f32;
+        // narrowing to a rounded front, the sides bent down, the whole a little down at the front
+        let half = wide * 0.5 * (1.0 - 0.45 * v * v);
+        let back = (1.0 - u * u).max(0.0).sqrt() * 0.03;
+        let x = u * half;
+        let y = -0.018 * u * u - 0.006 * v + lift;
+        let z = long * v * (1.0 - 0.25 * u * u) - back * (1.0 - v);
+        add(add(add(base, mul(side, x)), mul(up, y)), mul(fwd, z))
+    };
+    let n_up = norm(add(up, mul(fwd, 0.15)));
+    grid(out, seg, rings, false, false, col, wide, |i, j| (at(i, j, 0.0), n_up));
+    let under = mix(col, [0.0; 3], 0.25);
+    grid(out, seg, rings, false, false, under, wide, |i, j| (at(seg - i, j, -0.007), mul(n_up, -1.0)));
 }
 
 /// A surface from a (seg + 1) x (rings + 1) grid of points and normals, each worked out once; where the first or last
@@ -861,9 +889,10 @@ pub fn figure(who: &Who, act: Act, t: f32, time: f32, club: i32) -> Vec<Vert> {
         // trousers: straight, loose legs falling to a hem over the shoe
         cloth(Cloth::Twill);
         ball(o, hip, [0.11 * g; 3], look.pants);
-        tube(o, hip, knee, 0.11 * g, 0.088 * g.sqrt(), look.pants, hip_right, 0.92, 22);
+        // (round, as the joints' balls are, so the leg runs smoothly through the knee with no ridge where they meet)
+        tube(o, hip, knee, 0.11 * g, 0.088 * g.sqrt(), look.pants, hip_right, 1.0, 22);
         ball(o, knee, [0.088 * g.sqrt(); 3], look.pants);
-        tube(o, knee, add(ankle, [0.0, -0.02, 0.0]), 0.086 * g.sqrt(), 0.084, look.pants, hip_right, 0.92, 22);
+        tube(o, knee, add(ankle, [0.0, -0.02, 0.0]), 0.088 * g.sqrt(), 0.084, look.pants, hip_right, 1.0, 22);
         // leather shoes: a rounded upper on a darker sole, the toe a little long
         cloth(Cloth::Leather);
         let toe = add(ankle, [s * 0.015, -0.02, 0.19]);
@@ -1043,7 +1072,7 @@ fn head(o: &mut Vec<Vert>, who: &Who, act: Act, neck: V, spine: V, face: V) {
     let at = |x: f32, y: f32, z: f32| add(add(add(c, mul(side, x)), mul(crown, y)), mul(face, z));
     // on the head's surface (ahead, the face's fullness included), at `x` right and `y` up, `out` beyond it
     let on = |x: f32, y: f32, out: f32| {
-        let (u, v) = (x / r[0], y / r[1]);
+        let (u, v) = (x / (r[0] * jaw_taper(y / r[1])), y / r[1]);
         let z = r[2] * (1.0 - u * u - v * v).max(0.0).sqrt();
         at(x, y, z + fullness(r, [x, y, z]) + out)
     };
@@ -1052,8 +1081,11 @@ fn head(o: &mut Vec<Vert>, who: &Who, act: Act, neck: V, spine: V, face: V) {
     // meet the head in creases, each with its own rim of light and outline, and read as lumps on the face
     let skin_at = o.len();
     face_shell(o, c, ax, r, 1.0, (0.0, PI), full, look.skin);
-    // a little rosy on the cheeks, blended into the skin's own colour
+    // a little rosy on the cheeks, blended into the skin's own colour; stubble is the skin shaded towards the whiskers
+    // round the jaw, fading out up the cheeks (a shell over it would end in a hard line across the face)
     let rosy = mix(look.skin, [0.95, 0.45, 0.45], 0.3);
+    let whisk = if who.beard == Beard::Stubble { mix(who.whiskers, look.skin, 0.2) } else { who.whiskers };
+    let stubble = who.beard == Beard::Stubble;
     for v in o[skin_at..].iter_mut() {
         let d = sub(v.pos, c);
         let (x, y, z) = (dot(d, side), dot(d, crown), dot(d, face));
@@ -1064,12 +1096,24 @@ fn head(o: &mut Vec<Vert>, who: &Who, act: Act, neck: V, spine: V, face: V) {
                 v.color[i] += (rosy[i] - v.color[i]) * k;
             }
         }
+        if stubble && z > -0.06 {
+            // below the cheekbones, and up the sides to the ears as sideburns; clear of the lips
+            let jaw = smooth(((-y - 0.025) / 0.03).clamp(0.0, 1.0));
+            let burns = smooth(((x.abs() - 0.105) / 0.03).clamp(0.0, 1.0)) * smooth(((0.03 - y) / 0.03).clamp(0.0, 1.0));
+            let lips = (-((x / 0.05).powi(2) + ((y + 0.075) / 0.02).powi(2))).exp();
+            let k = (jaw.max(burns) * (1.0 - lips * 0.6) * 0.9).clamp(0.0, 1.0);
+            for i in 0..3 {
+                v.color[i] += (whisk[i] - v.color[i]) * k;
+            }
+        }
     }
     // ears and a big round nose
     for sx in [-1.0f32, 1.0] {
         shell(o, at(sx * r[0] * 0.96, -0.01, -0.005), ax, [0.03, 0.045, 0.035], 0.0, PI, full, look.skin);
     }
-    shell(o, on(0.0, -0.03, -0.004), ax, [0.027, 0.025, 0.03], 0.0, PI, full, look.skin);
+    // the nose: smaller than a ball, its tip a little down, on a soft bridge
+    shell(o, on(0.0, -0.005, -0.012), ax, [0.014, 0.03, 0.02], 0.0, PI, full, look.skin);
+    shell(o, on(0.0, -0.034, -0.006), ax, [0.022, 0.02, 0.026], 0.0, PI, full, look.skin);
     cloth(Cloth::Plain);
     // eyes: white ovals with dark brown irises and a glint, looking where the head looks
     let iris = [0.16, 0.1, 0.07];
@@ -1081,6 +1125,17 @@ fn head(o: &mut Vec<Vert>, who: &Who, act: Act, neck: V, spine: V, face: V) {
         shell(o, add(pupil, mul(face, 0.004)), ax, [0.008, 0.01, 0.005], 0.0, PI, full, dark);
         if fine() {
             shell(o, add(add(pupil, mul(face, 0.008)), add(mul(side, 0.006), mul(crown, 0.008))), ax, [0.005; 3], 0.0, PI, full, white);
+            // the upper lid's dark line round the top of the eye, flicked out at the outer corner (longer for a woman)
+            let rim = |a: f32| add(add(add(e, mul(side, a.cos() * 0.029)), mul(crown, a.sin() * 0.035)), mul(face, 0.008));
+            let n = 6;
+            for i in 0..n {
+                let (a0, a1) = (0.25 + 2.6 * i as f32 / n as f32, 0.25 + 2.6 * (i + 1) as f32 / n as f32);
+                let (a0, a1) = if sx < 0.0 { (PI - a0, PI - a1) } else { (a0, a1) };
+                tube(o, rim(a0), rim(a1), 0.0045, 0.0045, dark, face, 0.7, 6);
+            }
+            let outer = rim(if sx < 0.0 { PI - 0.25 } else { 0.25 });
+            let flick = add(outer, add(mul(side, sx * if look.female { 0.016 } else { 0.008 }), mul(crown, 0.006)));
+            tube(o, outer, flick, 0.0045, 0.002, dark, face, 0.7, 6);
         }
         // the brows: raised when happy, down at the middle when cross, down at the outside when sad
         let tilt = if mood < -1.5 {
@@ -1095,11 +1150,10 @@ fn head(o: &mut Vec<Vert>, who: &Who, act: Act, neck: V, spine: V, face: V) {
         tube(o, on(sx * 0.025, 0.07 + lift + tilt, 0.004), on(sx * 0.08, 0.068 + lift - tilt, 0.002), 0.008, 0.007, brow, crown, 0.7, 6);
     }
     // the facial hair, shaped to the head: a moustache under the nose, a goatee on the chin, a beard along the jaw
-    let whisk = if who.beard == Beard::Stubble { mix(who.whiskers, look.skin, 0.45) } else { who.whiskers };
-    let jaw = matches!(who.beard, Beard::Full | Beard::Stubble);
+    let jaw = who.beard == Beard::Full;
     if jaw {
         // from ear to ear round the front of the jaw and under the chin, the sideburns up to the ears
-        let k = if who.beard == Beard::Full { 1.07 } else { 1.025 };
+        let k = 1.07;
         face_shell(o, c, ax, r, k, (1.95, 2.75), (-0.15, PI + 0.15), whisk);
         for sx in [-1.0f32, 1.0] {
             let a = at(sx * r[0] * 0.93, 0.0, -0.01);
@@ -1122,7 +1176,15 @@ fn head(o: &mut Vec<Vert>, who: &Who, act: Act, neck: V, spine: V, face: V) {
         let bend = mood.clamp(-1.0, 1.0) * 0.022 * (1.0 - u * u * 4.0);
         on(u * 0.08, -0.075 - bend, mouth_out)
     };
-    let lip = [0.4, 0.1, 0.1];
+    let lip = [0.45, 0.14, 0.14];
+    if mood > 0.3 && fine() {
+        // a happy golfer's open smile: dark inside, a row of teeth under the top lip
+        let mid = mouth(0.0);
+        // (inside the smile's curve: above its lowest point, the line itself its lower lip)
+        let k = mood.min(1.0);
+        shell(o, add(add(mid, mul(crown, 0.009 * k)), mul(face, -0.004)), ax, [0.032, 0.011 * k, 0.006], 0.0, PI, full, [0.3, 0.07, 0.08]);
+        shell(o, add(add(mid, mul(crown, 0.016 * k)), mul(face, -0.002)), ax, [0.025, 0.0045, 0.005], 0.0, PI, full, white);
+    }
     let strokes = if fine() { 8 } else { 3 };
     for i in 0..strokes {
         let (u0, u1) = (i as f32 / strokes as f32 - 0.5, (i + 1) as f32 / strokes as f32 - 0.5);
@@ -1171,7 +1233,7 @@ fn head(o: &mut Vec<Vert>, who: &Who, act: Act, neck: V, spine: V, face: V) {
             let band = r[0] * (1.0 - rim * rim).sqrt() * 1.08;
             let band_col = if who.star { [0.95, 0.76, 0.25] } else { look.hat };
             tube(o, at(0.0, y, 0.0), at(0.0, y + 0.03, 0.0), band, band, band_col, face, 1.0, 18);
-            tube(o, on(0.0, y + 0.012, -0.02), add(on(0.0, y + 0.012, 0.0), mul(face, 0.12)), 0.12, 0.1, look.hat, side, 0.1, 12);
+            peak(o, on(0.0, y + 0.02, 0.0), side, crown, face, 0.24, 0.12, look.hat);
             if who.star {
                 // aviators pushed up on the visor's band: two dark teardrop lenses in gold rims and the bridge between
                 let gold = [0.95, 0.76, 0.25];
@@ -1193,7 +1255,7 @@ fn head(o: &mut Vec<Vert>, who: &Who, act: Act, neck: V, spine: V, face: V) {
             shell(o, c, ax, hr(1.07), 0.0, rim.acos(), full, look.hat);
             shell(o, at(0.0, r[1] * 1.07, 0.0), ax, [0.018; 3], 0.0, PI, full, look.hat);
             let y = r[1] * rim + 0.004;
-            tube(o, on(0.0, y, -0.03), add(on(0.0, y, 0.0), mul(face, 0.11)), 0.125, 0.105, look.hat, side, 0.1, 12);
+            peak(o, on(0.0, y + 0.012, 0.0), side, crown, face, 0.25, 0.11, look.hat);
         }
     }
 }

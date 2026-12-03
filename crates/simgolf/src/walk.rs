@@ -848,11 +848,20 @@ impl Stage {
                 };
                 // close behind and over their shoulder, looking down on the ground ahead, so the golfer fills the
                 // lower part of the view and the hole opens up beyond them, as in a cartoon golf game
-                let back = 6.5 * METRE;
-                let side = 2.2 * METRE;
-                let p = [gx - dx * back - dz * side, ground + 1.5 * EYE, gz - dz * back + dx * side];
-                let at = [gx + dx * 22.0 * METRE, ground + 0.15 * EYE, gz + dz * 22.0 * METRE];
-                (p, at, 2.5)
+                // (test hook: SG_WALK_PORTRAIT=DEG looks at the golfer's head from 1.6 m off, DEG degrees round from
+                // the way to the pin, for close stills of the figure)
+                if let Some(deg) = std::env::var("SG_WALK_PORTRAIT").ok().and_then(|d| d.parse::<f32>().ok()) {
+                    let (s, k) = deg.to_radians().sin_cos();
+                    let (ox, oz) = (dx * k - dz * s, dx * s + dz * k);
+                    let head = ground + 0.97 * EYE;
+                    ([gx + ox * 1.6 * METRE, head, gz + oz * 1.6 * METRE], [gx, head, gz], 2.5)
+                } else {
+                    let back = 6.5 * METRE;
+                    let side = 2.2 * METRE;
+                    let p = [gx - dx * back - dz * side, ground + 1.5 * EYE, gz - dz * back + dx * side];
+                    let at = [gx + dx * 22.0 * METRE, ground + 0.15 * EYE, gz + dz * 22.0 * METRE];
+                    (p, at, 2.5)
+                }
             }
         };
         // a scripted still (its time run through at once) is taken from where the camera is going
