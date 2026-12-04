@@ -107,6 +107,11 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="0.9.16" date="2026-12-04">
+      <description>
+        <p>First person: golfer-sized scale, speech bubbles and rounder golfers, and your pro's round can be played from the walk camera; optional easier-to-read Histograph; last week's weekly challenge winner plays in tournaments; singular wording for counts of one and text kept inside its boxes.</p>
+      </description>
+    </release>
     <release version="0.9.15" date="2026-12-02">
       <description>
         <p>Hills up to +50 on Giant maps, with optional rock and snow; optional extras Golfers who quit come back and Beyond your land (sky or blurred land past the property); rename golfers; buying a new course keeps the game's extras; packs can rename the pro golfers.</p>

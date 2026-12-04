@@ -8,6 +8,22 @@ Almost everything OpenSGolf adds to the original game is **off until you switch 
 unless you choose otherwise. Most of it is in Preferences: *Game options* holds the extras and presets, *Graphics* holds
 Enhanced graphics and HD.
 
+## 0.9.16 (4 December 2026)
+
+- **First person feels golfer-sized:** in the walk camera (F12) people and the eye stand taller, trees are smaller and
+  the lens narrower, so the course no longer feels huge around you. The follow camera (G) looks over the golfer's
+  shoulder. Golfers' thoughts and story lines show as speech bubbles over their heads, and the 3D golfers are rounder,
+  with livelier faces.
+- **Play your pro's round in first person:** when the pro's shot comes up, the camera stands behind him. Point and click
+  to aim and hit, as on the overhead view, with the same odds; raise the camera for far targets, then follow the ball.
+- **Easier-to-read Histograph (optional):** a new line on the Info page of Game options, on in *Original + helpers* and
+  *OpenSGolf*. Event labels no longer pile up over the lines, runs of events share one label, big events get a cup,
+  the legend buttons hide or show each line, and a time range tab and drag-to-zoom pick the years shown.
+- **Last week's weekly challenge winner** plays in your tournaments and championships (with Multiplayer on).
+- **Polish:** counts of one read "1 hour ago", "1 month", "heard once" instead of "1 hours ago" and the like; the
+  Controls page heading, End of Year's sentences and the empty championship list's hint stay inside their boxes; Find
+  more shows big packs in MB.
+
 ## 0.9.15 (2 December 2026)
 
 - **Taller hills on Giant maps:** the Elevation tools now raise the land up to +50 on a Giant map instead of +10. Past
