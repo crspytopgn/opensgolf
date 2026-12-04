@@ -235,6 +235,12 @@ pub struct Settings {
     /// the haze, with a clear line round the owned land (beyond.rs). Off by default.
     #[serde(default)]
     pub land_beyond: bool,
+    /// The F3 Histograph easier to read (histo_view.rs): the legend's buttons hide a line or step the events through all,
+    /// big ones only, dots and none; labels that never sit on each other, runs of holes grouped, big events with a cup,
+    /// time-range buttons and the month under the pointer. Off by default; on in the helper presets (and for ticks saved
+    /// before it that are theirs, `follow_helpers`).
+    #[serde(default)]
+    pub clear_histograph: bool,
 }
 
 impl Settings {
@@ -295,6 +301,7 @@ impl Settings {
         high_ground: true,
         sky_beyond: false,
         land_beyond: false,
+        clear_histograph: true,
     };
     pub const ALL_OFF: Settings = Settings {
         people: false,
@@ -348,6 +355,7 @@ impl Settings {
         high_ground: false,
         sky_beyond: false,
         land_beyond: false,
+        clear_histograph: false,
     };
 
     /// The ticks as the Extras box's checkbox bits (in `UI_KEYS` order).
@@ -404,6 +412,7 @@ impl Settings {
             self.high_ground,
             self.sky_beyond,
             self.land_beyond,
+            self.clear_histograph,
         ]
         .iter()
         .enumerate()
@@ -464,6 +473,7 @@ impl Settings {
             high_ground: on(48),
             sky_beyond: on(49),
             land_beyond: on(50),
+            clear_histograph: on(51),
         }
     }
 
@@ -509,7 +519,7 @@ impl Default for Settings {
 
 /// The interface extras' lines on the Extras box's Interface page (extras_ui.rs), one tick per extra in `Settings::bits`
 /// order (text keys in lang/en.txt).
-pub const UI_KEYS: [&str; 51] = [
+pub const UI_KEYS: [&str; 52] = [
     "STR_EXTRAS_PEOPLE",
     "STR_EXTRAS_HISTORY",
     "STR_EXTRAS_NAME_TAGS",
@@ -561,6 +571,7 @@ pub const UI_KEYS: [&str; 51] = [
     "STR_EXTRAS_HIGH_GROUND",
     "STR_EXTRAS_SKY_BEYOND",
     "STR_EXTRAS_LAND_BEYOND",
+    "STR_EXTRAS_CLEAR_HISTOGRAPH",
 ];
 
 /// The update check's value when settings.json has none (`Settings::update_check`).
@@ -763,6 +774,10 @@ pub fn sky_beyond() -> bool {
 pub fn land_beyond() -> bool {
     settings().land_beyond
 }
+/// Whether the F3 Histograph is drawn the easier-to-read way (histo_view.rs).
+pub fn clear_histograph() -> bool {
+    settings().clear_histograph
+}
 pub fn random_trees() -> bool {
     settings().random_trees
 }
@@ -818,13 +833,18 @@ fn from_json(v: &serde_json::Value) -> Settings {
 /// any other ticks read it as off.
 fn follow_helpers(v: &serde_json::Value, s: &mut Settings) {
     if v.get("shore_corners").is_none() {
-        let with = Settings { shore_corners: true, high_ground: true, ..*s };
+        let with = Settings { shore_corners: true, high_ground: true, clear_histograph: true, ..*s };
         s.shore_corners = with.preset_part() == Settings::HELPERS.preset_part();
     }
     // the same for Rock and snow on high ground (0.9.15)
     if v.get("high_ground").is_none() {
-        let with = Settings { high_ground: true, ..*s };
+        let with = Settings { high_ground: true, clear_histograph: true, ..*s };
         s.high_ground = with.preset_part() == Settings::HELPERS.preset_part();
+    }
+    // the same for the easier-to-read Histograph (0.9.16)
+    if v.get("clear_histograph").is_none() {
+        let with = Settings { clear_histograph: true, ..*s };
+        s.clear_histograph = with.preset_part() == Settings::HELPERS.preset_part();
     }
 }
 
@@ -1090,6 +1110,8 @@ pub struct State {
     pub insight: crate::insight::State,
     /// The Graphs page's choices (graphs.rs).
     pub graphs: crate::graphs::State,
+    /// The clearer Histograph's choices (histo_view.rs).
+    pub histo: crate::histo_view::State,
     /// The person record of the golfer who says the message on the ticker (the clickable ticker, message_ui.rs).
     pub ticker_golfer: Option<i32>,
     /// The End of Year report shows the year in numbers (year_ui.rs), the page after the original's.
@@ -1614,7 +1636,7 @@ mod tests {
         let f = Settings { save_files: true, ..Settings::ALL_OFF };
         assert_eq!(f.bits(), 1 << 22);
         assert_eq!(Settings::from_bits(f.bits()), f);
-        assert_eq!(UI_KEYS.len(), 51);
+        assert_eq!(UI_KEYS.len(), 52);
     }
 
     #[test]
@@ -1659,6 +1681,14 @@ mod tests {
         let mut o = serde_json::to_value(Settings { graphs: false, ..Settings::HELPERS }).unwrap();
         o.as_object_mut().unwrap().remove("shore_corners");
         assert!(!from_json(&o).shore_corners);
+        // the same for the easier-to-read Histograph
+        let mut h = serde_json::to_value(Settings::HELPERS).unwrap();
+        h.as_object_mut().unwrap().remove("clear_histograph");
+        assert!(from_json(&h).clear_histograph);
+        let mut o = serde_json::to_value(Settings { graphs: false, ..Settings::HELPERS }).unwrap();
+        o.as_object_mut().unwrap().remove("clear_histograph");
+        assert!(!from_json(&o).clear_histograph);
+        assert!(!from_json(&serde_json::to_value(Settings { clear_histograph: false, ..Settings::HELPERS }).unwrap()).clear_histograph);
         let off = serde_json::to_value(Settings { shore_corners: false, ..Settings::HELPERS }).unwrap();
         assert!(!from_json(&off).shore_corners, "unticked since stays off");
         let r = Settings { random_trees: true, ..Settings::ALL_OFF };

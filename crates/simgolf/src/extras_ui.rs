@@ -231,8 +231,8 @@ const PAGE_LINES: [&[ExtrasLine]; 8] = {
         // rounded shore corners
         &[U(26), G(x::PATHS), U(21), G(0), U(28), U(34), U(FIRST_PERSON), U(36), U(45), U(47)],
         // People, extra reports, messages, loan interest on its own line, home-site details, path help, unlock info,
-        // design names, editing what golfers say
-        &[Group(0), Group(1), Group(2), U(39), U(19), U(4), U(32), U(37), U(43)],
+        // design names, editing what golfers say, the clearer Histograph
+        &[Group(0), Group(1), Group(2), U(39), U(19), U(4), U(32), U(37), U(43), U(51)],
         // the faster top speed, the hole flyover, showing a whole hole, practising a hole, challenges and the design lab,
         // pausing while the pro aims, more zoom and tilt, rock and snow on a Giant map's high ground, what the camera shows
         // beyond the land (looks, here beside the camera as the Looks page is full)
@@ -390,6 +390,7 @@ const UI_DESC: [&str; crate::extras::UI_KEYS.len()] = [
     "STR_EXTRAS_DESC_HIGH_GROUND",
     "STR_EXTRAS_DESC_BEYOND",
     "STR_EXTRAS_DESC_BEYOND",
+    "STR_EXTRAS_DESC_CLEAR_HISTOGRAPH",
 ];
 
 /// A line's description (what ticking it changes; for the preset line, what the preset in use is).
@@ -1220,7 +1221,7 @@ mod tests {
         }
         assert_eq!(PAGES.len(), PAGE_LINES.len());
         assert_eq!(BANNERS.len(), PAGES.len());
-        assert_eq!(page_lines(4).len(), 9, "the Info page's nine lines");
+        assert_eq!(page_lines(4).len(), 10, "the Info page's ten lines");
     }
 
     #[test]

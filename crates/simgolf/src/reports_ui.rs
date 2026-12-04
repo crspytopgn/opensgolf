@@ -59,7 +59,7 @@ fn c15(v: u32) -> [f32; 4] {
 /// The histograph's height of a sample (0x455ed0): linear at half scale below 501, above it ten to one plus 200. Only the cash
 /// line takes the absolute value of a small sample, so a negative balance is drawn mirrored above the baseline; a negative
 /// skill or fun sample falls below the baseline and is clipped away.
-fn squash(v: i32, mirror: bool) -> i32 {
+pub(crate) fn squash(v: i32, mirror: bool) -> i32 {
     if v >= 501 {
         v / 10 + 200
     } else if mirror {
@@ -245,12 +245,17 @@ impl App {
         // (Manual SSi 14), the legend centred with its top at 542
         use crate::ui::{F_INFO14, F_INFO_TITLE};
         s.put_centered_fit(g, F_INFO_TITLE, 375.0, 20.0, crate::ui::TITLE_ROOM, tr("STR_HISTOGRAPH_TITLE"), black());
+        // OpenSGolf extras: the easier-to-read Histograph (histo_view.rs) draws its own legend buttons
+        let clear = crate::extras::clear_histograph();
         for (x, t) in [
             (177.0, tr("STR_HISTOGRAPH_SKILL")),
             (332.0, tr("STR_HISTOGRAPH_CASH")),
             (488.0, tr("STR_HISTOGRAPH_FUN")),
             (644.0, tr("STR_HISTOGRAPH_EVENT")),
         ] {
+            if clear {
+                break;
+            }
             // with bigger text (textsize.rs) the legend and the scales grow as far as their room on the art holds
             s.put_centered(g, crate::textsize::fit(F_INFO14, 1.5, t, 150.0), x, 542.0, t, black());
         }
@@ -274,6 +279,12 @@ impl App {
             let n = if k <= 5 { 10 * cdiv * k } else { cdiv * (50 * k - 200) };
             let n = format!("\u{a7}{n}k");
             s.put_centered(g, crate::textsize::fit(F_INFO14, 1.5, &n, 56.0), 727.0, y, &n, black());
+        }
+        if clear {
+            self.draw_histograph_clear(g, &s, skill_s, cdiv);
+            self.ok_tick(g, &s, 704.0, 551.0, false);
+            g.flush();
+            return;
         }
         let months = (self.club.date() >> 10) as usize;
         let step = (600 / (months as i32 + 1)).clamp(1, 4);
