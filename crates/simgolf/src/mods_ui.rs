@@ -158,7 +158,8 @@ impl App {
         let packs: Vec<String> = missing.iter().map(|(p, _)| p.clone()).collect();
         let n: usize = missing.iter().map(|(_, n)| n).sum();
         println!("pack objects of packs not on: {missing:?}");
-        let m = trf("STR_MODS_MISSING", &[("N", &n), ("PACKS", &packs.join(", "))]);
+        let m =
+            trf(sg_core::lang::plural(n as i64, "STR_MODS_MISSING_ONE", "STR_MODS_MISSING"), &[("N", &n), ("PACKS", &packs.join(", "))]);
         self.scen.messages.push_back(m);
     }
 
@@ -227,7 +228,10 @@ impl App {
         let holes = self.hole_numbers.len();
         if t.def.holes > holes as i32 {
             self.ui_sound(24);
-            self.show_toast(&trf("STR_MODS_NEEDS_HOLES", &[("N", &t.def.holes)]));
+            self.show_toast(&trf(
+                sg_core::lang::plural(t.def.holes as i64, "STR_MODS_NEEDS_HOLE", "STR_MODS_NEEDS_HOLES"),
+                &[("N", &t.def.holes)],
+            ));
             return false;
         }
         let dir = (turn & 3) as u8;
@@ -720,7 +724,10 @@ impl App {
                 }
                 Item::OverlayOff => s.put(g, F_ARIAL10, BOX.x + 44.0, y + 6.0, tr("STR_MODS_VIEW_OFF"), navy),
                 Item::Missing(p, n) => {
-                    let line = trf("STR_MODS_MISSING_LINE", &[("PACK", p), ("N", n)]);
+                    let line = trf(
+                        sg_core::lang::plural(*n as i64, "STR_MODS_MISSING_LINE_ONE", "STR_MODS_MISSING_LINE"),
+                        &[("PACK", p), ("N", n)],
+                    );
                     s.put(g, F_ARIAL10, BOX.x + 44.0, y + 6.0, &crate::content::fit(&line, w), red);
                 }
                 Item::Warning(p, m) => {
@@ -832,7 +839,10 @@ impl App {
         if problems == 0 {
             self.show_toast(tr("STR_MODS_RELOADED"));
         } else {
-            self.show_toast(&trf("STR_MODS_RELOADED_PROBLEMS", &[("N", &problems)]));
+            self.show_toast(&trf(
+                sg_core::lang::plural(problems as i64, "STR_MODS_RELOADED_PROBLEM", "STR_MODS_RELOADED_PROBLEMS"),
+                &[("N", &problems)],
+            ));
         }
     }
 

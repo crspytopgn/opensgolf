@@ -171,7 +171,7 @@ pub fn age_words(now: f64, then: f64) -> String {
     } else if s < 3600.0 {
         trf("STR_FILES_AGE_MIN", &[("N", &((s / 60.0) as i64))])
     } else if s < 86400.0 {
-        trf("STR_FILES_AGE_HOURS", &[("N", &((s / 3600.0) as i64))])
+        trf(sg_core::lang::plural((s / 3600.0) as i64, "STR_FILES_AGE_HOUR", "STR_FILES_AGE_HOURS"), &[("N", &((s / 3600.0) as i64))])
     } else if s < 7.0 * 86400.0 {
         let d = (s / 86400.0) as i64;
         if d == 1 {
@@ -296,6 +296,7 @@ mod tests {
         assert_eq!(age_words(1000.0, 990.0), "just now");
         assert_eq!(age_words(10_000.0, 10_000.0 - 300.0), "5 min ago");
         assert_eq!(age_words(100_000.0, 100_000.0 - 7300.0), "2 hours ago");
+        assert_eq!(age_words(100_000.0, 100_000.0 - 3700.0), "1 hour ago");
         assert_eq!(age_words(1_000_000.0, 1_000_000.0 - 90_000.0), "yesterday");
         assert_eq!(age_words(1_000_000.0, 1_000_000.0 - 3.0 * 86400.0), "3 days ago");
         assert_eq!(age_words(1_700_000_000.0, 0.0), "1970-01-01");

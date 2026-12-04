@@ -584,7 +584,10 @@ impl App {
                 let p = &points[i];
                 let plays = if series == 0 { p.plays } else { hole(p, hole_no).plays };
                 if !matches!(m.key, "STR_GRAPHS_PLAYS" | "STR_GRAPHS_HOLE_PLAYS" | "STR_GRAPHS_ROUNDS") {
-                    lines.push(trf("STR_GRAPHS_FROM_PLAYS", &[("COUNT", &plays)]));
+                    lines.push(trf(
+                        sg_core::lang::plural(plays as i64, "STR_GRAPHS_FROM_PLAY", "STR_GRAPHS_FROM_PLAYS"),
+                        &[("COUNT", &plays)],
+                    ));
                 }
                 let w = lines.iter().map(|l| F_INFO14.width(l)).fold(0.0, f32::max) + 16.0;
                 let h = 16.0 * lines.len() as f32 + 8.0;
@@ -603,7 +606,8 @@ impl App {
         // the months kept; the keys under the plot
         let latest = vals.iter().rev().flatten().next().map(|&v| trf("STR_GRAPHS_LATEST", &[("VALUE", &print(m.unit, v))]));
         let series_name = if series == 0 { tr("STR_GRAPHS_CLUB").to_string() } else { trf("STR_GRAPHS_HOLE", &[("HOLE", &series)]) };
-        let months = trf("STR_GRAPHS_MONTHS", &[("COUNT", &points.len())]);
+        let months =
+            trf(sg_core::lang::plural(points.len() as i64, "STR_GRAPHS_MONTHS_ONE", "STR_GRAPHS_MONTHS"), &[("COUNT", &points.len())]);
         for (x, t) in [(177.0, series_name), (332.0, tr(m.key).to_string()), (488.0, latest.unwrap_or_default()), (644.0, months)] {
             s.put_centered(g, F_INFO14, x, LEGEND_Y, &t, black);
         }

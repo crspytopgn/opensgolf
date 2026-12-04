@@ -126,7 +126,11 @@ impl App {
         let ry = y + top + pitch * 4.0;
         s.fill(g, x + 11.0, ry + 2.0, sw, sh, rgba(0.0, 0.0, 0.0, 0.6));
         s.fill(g, x + 12.0, ry + 3.0, sw - 2.0, sh - 2.0, rgba(1.0, 0.25, 0.25, 0.8));
-        put(g, ry, &trf("STR_STAFF_VIEW_BARE", &[("COUNT", &m.bare.len())]));
+        put(
+            g,
+            ry,
+            &trf(sg_core::lang::plural(m.bare.len() as i64, "STR_STAFF_VIEW_BARE_ONE", "STR_STAFF_VIEW_BARE"), &[("COUNT", &m.bare.len())]),
+        );
         s.anchor(Anchor::Centre);
     }
 }

@@ -1414,7 +1414,14 @@ fn draw_banner(g: &mut Gfx, s: &Ui, b: &ChoiceBox, text: &str, free: bool, head:
     let (x0, x1) = (r.x + 18.0, r.x + r.w - 18.0);
     // with bigger text the band grows with its words (textsize.rs)
     let k = b.k();
-    let (f, h, ty) = (crate::textsize::fit(BANNER_FONT, k, text, x1 - x0 - 8.0), (26.0 * k).round(), (3.0 * k).round());
+    let (mut f, h, ty) = (crate::textsize::fit(BANNER_FONT, k, text, x1 - x0 - 8.0), (26.0 * k).round(), (3.0 * k).round());
+    // a banner wider than the band (a long one in the free set's wider face, or a translation) steps down a pixel at a
+    // time, lowered to keep its middle, rather than running past the box's edges
+    let base = f.px;
+    while f.px > 12.0 && f.width(text) > x1 - x0 - 8.0 {
+        f.px -= 1.0;
+    }
+    let ty = ty + ((base - f.px) / 2.0).floor();
     if free {
         // a ribbon across the box
         crate::glass_ui::capsule(g, s, x0, y - 1.0, x1 - x0, h + 2.0, [0.12, 0.46, 0.3, 1.0]);

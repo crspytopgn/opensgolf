@@ -156,7 +156,10 @@ impl App {
         let rows: [([f32; 4], String); 3] = [
             (c15(0x03e0), tr("STR_PATHVIEW_JOINED").to_string()),
             (c15(0x7e00), tr("STR_PATHVIEW_CUT").to_string()),
-            (c15(0x7fe0), trf("STR_PATHVIEW_MARKS", &[("COUNT", &m.marks.len())])),
+            (
+                c15(0x7fe0),
+                trf(sg_core::lang::plural(m.marks.len() as i64, "STR_PATHVIEW_MARK", "STR_PATHVIEW_MARKS"), &[("COUNT", &m.marks.len())]),
+            ),
         ];
         for (i, (c, t)) in rows.iter().enumerate() {
             let ry = y + (28.0 * k).round() + (15.0 * k).round() * i as f32;

@@ -795,7 +795,7 @@ impl App {
             if n == 0 {
                 put(g, ty, tr("STR_LANDING_NONE"), white);
             } else {
-                put(g, ty, &trf("STR_LANDING_SHOTS", &[("COUNT", &n)]), white);
+                put(g, ty, &trf(sg_core::lang::plural(n as i64, "STR_LANDING_SHOT", "STR_LANDING_SHOTS"), &[("COUNT", &n)]), white);
                 let c = |i: usize| counts[i];
                 let l1 = trf("STR_LANDING_GROUNDS_1", &[("FAIRWAY", &c(0)), ("ROUGH", &c(1)), ("SAND", &c(2))]);
                 let l2 = trf("STR_LANDING_GROUNDS_2", &[("WATER", &c(3)), ("GREEN", &c(4)), ("OTHER", &c(5))]);
@@ -824,7 +824,9 @@ impl App {
                 (SHOW_LANDED, n) => trf("STR_LANDING_HEAT_LANDED", &[("COUNT", &n)]),
                 // golfer ticks of 87 ms, as minutes at normal speed
                 (SHOW_WAITING, n) => trf("STR_LANDING_HEAT_WAITING", &[("MINUTES", &(n * sg_core::flight::TICK_MS as u64 / 60_000))]),
-                (_, n) => trf("STR_LANDING_HEAT_COMPLAINTS", &[("COUNT", &n)]),
+                (_, n) => {
+                    trf(sg_core::lang::plural(n as i64, "STR_LANDING_HEAT_COMPLAINT", "STR_LANDING_HEAT_COMPLAINTS"), &[("COUNT", &n)])
+                }
             };
             let words = crate::extras::wrap(small, &text, room);
             for (i, l) in words.iter().take(2).enumerate() {

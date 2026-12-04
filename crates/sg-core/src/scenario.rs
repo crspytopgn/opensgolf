@@ -127,7 +127,7 @@ impl Conditions {
         use crate::lang::trf;
         let mut v = Vec::new();
         if let Some(n) = self.holes {
-            v.push(trf("STR_GOAL_COND_HOLES", &[("N", &n)]));
+            v.push(trf(crate::lang::plural(n as i64, "STR_GOAL_COND_HOLE", "STR_GOAL_COND_HOLES"), &[("N", &n)]));
         }
         if let Some(c) = self.cash {
             v.push(trf("STR_GOAL_COND_CASH", &[("MONEY", &crate::economy::money_digits(c))]));
@@ -139,7 +139,7 @@ impl Conditions {
             v.push(trf("STR_GOAL_COND_SKILL", &[("N", &format!("{s:.2}"))]));
         }
         if let Some(n) = self.members {
-            v.push(trf("STR_GOAL_COND_MEMBERS", &[("N", &n)]));
+            v.push(trf(crate::lang::plural(n as i64, "STR_GOAL_COND_MEMBER", "STR_GOAL_COND_MEMBERS"), &[("N", &n)]));
         }
         if let Some(r) = &self.rank {
             let k = RANK_IDS.iter().position(|&x| x == r).unwrap_or(0);
