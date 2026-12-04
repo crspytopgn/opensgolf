@@ -98,7 +98,10 @@ impl App {
     fn round_words(r: &crate::extras::Round) -> String {
         let over = r.strokes as i32 - r.par as i32;
         let vs = if over == 0 { tr("STR_GPROFILE_EVEN").to_string() } else { format!("{over:+}") };
-        trf("STR_GPROFILE_ROUND", &[("STROKES", &r.strokes), ("VS", &vs), ("HOLES", &r.holes), ("SPENT", &crate::ui::money(r.spent))])
+        trf(
+            sg_core::lang::plural(r.holes as i64, "STR_GPROFILE_ROUND_ONE", "STR_GPROFILE_ROUND"),
+            &[("STROKES", &r.strokes), ("VS", &vs), ("HOLES", &r.holes), ("SPENT", &crate::ui::money(r.spent))],
+        )
     }
 
     fn profile_scroll(&mut self, d: i32) {

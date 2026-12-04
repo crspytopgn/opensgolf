@@ -457,9 +457,12 @@ impl App {
         }
         let (n, total) = area_cost(&area.tiles, |x, y| self.paint_cost_at(x, y));
         let text = if self.econ.sandbox {
-            trf("STR_AREA_TILES", &[("TILES", &n)])
+            trf(sg_core::lang::plural(n as i64, "STR_AREA_TILE", "STR_AREA_TILES"), &[("TILES", &n)])
         } else {
-            trf("STR_AREA_COST", &[("TILES", &n), ("MONEY", &crate::ui::money(-total * 100))])
+            trf(
+                sg_core::lang::plural(n as i64, "STR_AREA_COST_ONE", "STR_AREA_COST"),
+                &[("TILES", &n), ("MONEY", &crate::ui::money(-total * 100))],
+            )
         };
         let ok = self.econ.sandbox || self.econ.affordable(total as f64 * Economy::UNIT, self.hole_numbers.len());
         label(g, s, sx, sy - 22.0, &text, BODY, c15(if ok { WHITE } else { RED }));
@@ -567,9 +570,12 @@ impl App {
         }
         let (n, total) = area_cost(&tiles, |x, y| self.row_cost_at(x, y));
         let text = if self.econ.sandbox {
-            trf("STR_ROW_ITEMS", &[("ITEMS", &n)])
+            trf(sg_core::lang::plural(n as i64, "STR_ROW_ITEM", "STR_ROW_ITEMS"), &[("ITEMS", &n)])
         } else {
-            trf("STR_ROW_COST", &[("ITEMS", &n), ("MONEY", &crate::ui::money(-total * 100))])
+            trf(
+                sg_core::lang::plural(n as i64, "STR_ROW_COST_ONE", "STR_ROW_COST"),
+                &[("ITEMS", &n), ("MONEY", &crate::ui::money(-total * 100))],
+            )
         };
         let ok = self.econ.sandbox || self.econ.affordable(total as f64 * Economy::UNIT, self.hole_numbers.len());
         // above the item's own name over the footprint under the pointer (cursor_ui.rs draw_footprint)

@@ -1560,7 +1560,9 @@ impl App {
                 2 => format!("{}.{:02}", v / 100, (v % 100).abs()),
                 _ => format!("{v}"),
             };
-            s.text_centered(g, 301.0, y, &trf(subject, &[("CHANGE", &word)]), 14.0, black());
+            // kept inside the panel's left edge (187) and clear of the This Year figures: a little smaller when the face is
+            // wider than the original's (the free set's) or the words longer (a translation)
+            s.text_centered_fit(g, 301.0, y, 216.0, &trf(subject, &[("CHANGE", &word)]), 14.0, black());
             let c = match b.cmp(&a) {
                 // the exe's dark green 0x1284 (footage of the original: about (50, 156, 18) on the strokes)
                 std::cmp::Ordering::Greater => crate::info_ui::c15(0x1284),

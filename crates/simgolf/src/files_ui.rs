@@ -883,8 +883,10 @@ impl App {
             top(s, g, 320.0, 372.0, tr("STR_FILES_MORE"), 13.0, BLACK);
         }
         if n == 0 && f.kind == ListKind::Course {
-            // the port's hint: no course ships with the game
-            top(s, g, 320.0, 116.0, tr("STR_FILES_NO_CHAMP_COURSE"), 13.0, c15(0x4210));
+            // the port's hint: no course ships with the game (wrapped to the list's width, which ends at the scroll bar)
+            for (i, l) in crate::extras::wrap(font(13.0), tr("STR_FILES_NO_CHAMP_COURSE"), 440.0).iter().take(2).enumerate() {
+                top(s, g, 320.0, 116.0 + 16.0 * i as f32, l, 13.0, c15(0x4210));
+            }
         }
         if n > 0 {
             let h = (16.0 * 228.0 / n as f32).clamp(4.0, 228.0);

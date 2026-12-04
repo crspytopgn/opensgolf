@@ -159,7 +159,10 @@ fn lab_figures(st: &HoleStats, rounds: i32) -> String {
     }
     let fun = st.fun.map(|f| format!("{f}%")).unwrap_or_else(|| "-".to_string());
     let avg = st.avg.map(crate::info_ui::hundredths).unwrap_or_else(|| "-".to_string());
-    trf("STR_LAB_FIGURES", &[("FUN", &fun), ("AVG", &avg), ("ROUNDS", &rounds)])
+    trf(
+        sg_core::lang::plural(rounds as i64, "STR_LAB_FIGURES_ONE", "STR_LAB_FIGURES"),
+        &[("FUN", &fun), ("AVG", &avg), ("ROUNDS", &rounds)],
+    )
 }
 
 impl App {

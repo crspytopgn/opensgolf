@@ -57,6 +57,7 @@ STR_FILES_BACKUP                        :{NAME} (backup {N})
 STR_FILES_AGE_NOW                       :just now
 STR_FILES_AGE_MIN                       :{N} min ago
 STR_FILES_AGE_HOURS                     :{N} hours ago
+STR_FILES_AGE_HOUR                      :1 hour ago
 STR_FILES_AGE_YESTERDAY                 :yesterday
 STR_FILES_AGE_DAYS                      :{N} days ago
 STR_TITLE_CONTINUE_SAVE                 :Continue {NAME} ({AGE})
@@ -923,7 +924,9 @@ STR_CURSOR_PROFIT                       :Profit: {MONEY}
 # the port's building tools (build_tools.rs): the tape's carry from a hole's tee, the brush's rectangle and fill
 STR_TAPE_CARRY                          :From hole {HOLE}'s tee: {YARDS} yards
 STR_AREA_COST                           :{TILES} tiles: {MONEY}
+STR_AREA_COST_ONE                       :1 tile: {MONEY}
 STR_AREA_TILES                          :{TILES} tiles
+STR_AREA_TILE                           :1 tile
 STR_AREA_TOO_LARGE                      :Too large: at most {MAX} tiles
 STR_TOAST_AREA_TOO_LARGE                :That area is too large to paint at once (at most {MAX} tiles).
 
@@ -2852,10 +2855,12 @@ STR_INDEX_LOADING                       :Reading the content index...
 STR_INDEX_FAILED                        :The content index could not be read: {ERROR}
 STR_INDEX_NOTHING_NEW                   :You have every pack the index lists, in its newest version.
 STR_INDEX_LISTED                        :{N} packs you do not have yet (or have in an older version). Pick one to read about it.
+STR_INDEX_LISTED_ONE                    :1 pack you do not have yet (or have in an older version). Pick it to read about it.
 STR_INDEX_PACK_LINE                     :{KIND}{BY}{LICENCE}  -  {STATE}, {SIZE}
 STR_INDEX_NEW                           :new
 STR_INDEX_UPDATE                        :update (you have {VERSION})
 STR_INDEX_SIZE                          :{KB} KB
+STR_INDEX_SIZE_MB                       :{MB} MB
 STR_INDEX_DOWNLOAD                      :Download
 STR_INDEX_DOWNLOADING_BUTTON            :Downloading...
 STR_INDEX_DOWNLOADING                   :Downloading {PACK}...
@@ -2917,11 +2922,14 @@ STR_MODS_VIEW_ON                        :{NAME} (showing)
 STR_MODS_VIEW_OFF                       :Hide the map view
 STR_MODS_PROBLEMS                       :Problems
 STR_MODS_MISSING_LINE                   :{N} objects of the pack {PACK}, which is not on. They stay on the land until it is back, or until you take them away with the Undo tool.
+STR_MODS_MISSING_LINE_ONE               :1 object of the pack {PACK}, which is not on. It stays on the land until the pack is back, or until you take it away with the Undo tool.
 STR_MODS_MISSING                        :This game has {N} objects from packs that are not on ({PACKS}). They stay where they are. Switch the packs on in Preferences > Content to use them again.
+STR_MODS_MISSING_ONE                    :This game has 1 object from a pack that is not on ({PACKS}). It stays where it is. Switch the pack on in Preferences > Content to use it again.
 STR_MODS_MAKERS                         :For pack makers
 STR_MODS_RELOAD                         :Reload the packs' objects, art and scripts (this game is kept)
 STR_MODS_RELOADED                       :The packs were read again.
 STR_MODS_RELOADED_PROBLEMS              :The packs were read again, with {N} problems: see Information > Mods.
+STR_MODS_RELOADED_PROBLEM               :The packs were read again, with 1 problem: see Information > Mods.
 STR_MODS_BUILD_LINE                     :{NAME}  {COST}  ({W} x {H})
 STR_MODS_HELP                           :Pick something to build or a tool, then click the course. Tab turns it, Shift+click takes a pack's object away, Esc puts the tool down.
 STR_MODS_TOOL_HELD                      :{NAME}: click the course. Tab turns it, Shift+click takes a pack's object away, Esc puts the tool down.
@@ -2931,6 +2939,7 @@ STR_MODS_WATER                          :That cannot go on this ground.
 STR_MODS_LIMIT                          :No more of these can be built.
 STR_MODS_FULL                           :The course holds as many pack objects as it can.
 STR_MODS_NEEDS_HOLES                    :This needs {N} open holes first.
+STR_MODS_NEEDS_HOLE                     :This needs 1 open hole first.
 STR_MODS_CLOSE                          :Close
 STR_MODS_OK                             :OK
 STR_MODS_NO_MULTIPLAYER                 :Multiplayer is closed while content packs that add objects or scripts or change the game's data are on ({PACKS}). Switch them off in Preferences > Content and restart to play together.
@@ -2939,10 +2948,12 @@ STR_GOAL_STATE_BY                       :open, by the end of {YEAR}
 STR_GOAL_STATE_DONE                     :reached
 STR_GOAL_STATE_MISSED                   :missed
 STR_GOAL_COND_HOLES                     :{N} holes
+STR_GOAL_COND_HOLE                      :1 hole
 STR_GOAL_COND_CASH                      :§{MONEY} cash
 STR_GOAL_COND_FUN                       :fun rating {N}
 STR_GOAL_COND_SKILL                     :skill rating {N}
 STR_GOAL_COND_MEMBERS                   :{N} members
+STR_GOAL_COND_MEMBER                    :1 member
 STR_GOAL_COND_RANK                      :{RANK} rank
 STR_GOAL_AUTO                           :Reach {GOAL}
 STR_GOAL_AUTO_BY                        :Reach {GOAL} by the end of {YEAR}
@@ -3077,6 +3088,7 @@ STR_GPROFILE_SAID_BUTTON                 :Said
 STR_GPROFILE_ROUNDS_HEAD                 :{GOLFER}'s rounds here ({COUNT})
 STR_GPROFILE_NO_ROUNDS                   :No round finished here yet this game.
 STR_GPROFILE_ROUND                       :{STROKES} ({VS}) over {HOLES} holes, spent {SPENT}
+STR_GPROFILE_ROUND_ONE                  :{STROKES} ({VS}) over 1 hole, spent {SPENT}
 STR_GPROFILE_EVEN                        :even
 STR_RECORDS_ACE                          :Hole in one! {GOLFER} aces hole {HOLE}.
 STR_RECORDS_BEST                         :Hole record: {STROKES} by {GOLFER}, {DATE}
@@ -3089,9 +3101,11 @@ STR_REVIEW_TEES_OK                       :Every tee has a path within three tile
 STR_REVIEW_TEES_FAR                      :No path comes near the tee of hole {LIST}.
 STR_REVIEW_KEPT_OK                       :Your groundskeepers reach every fairway, green and tee.
 STR_REVIEW_KEPT_BARE                     :{COUNT} fairway, green and tee tiles are out of every groundskeeper's reach (Shift+A shows them).
+STR_REVIEW_KEPT_BARE_ONE                :1 fairway, green or tee tile is out of every groundskeeper's reach (Shift+A shows it).
 STR_REVIEW_FUN_OK                        :No hole is dull: every fun factor is 40% or more.
 STR_REVIEW_FUN_DULL                      :Golfers find these holes dull: {LIST}. Hole Stats shows what golfers say about each.
 STR_REVIEW_COMPLAINT                     :Hole {HOLE}: "{WHAT}" heard {COUNT} times this year.
+STR_REVIEW_COMPLAINT_ONCE               :Hole {HOLE}: "{WHAT}" heard once this year.
 STR_REVIEW_NO_COMPLAINTS                 :No complaints heard on the course this year.
 STR_REVIEW_HELP                          :Up/Down scroll; Esc, Enter or a click outside the box goes back.
 # Information > Challenges and Hole Stats' design lab (the Challenges extra)
@@ -3117,6 +3131,7 @@ STR_CHALLENGE_TURNAROUND_GOAL            :Turnaround: have {MONEY} cash by the e
 STR_LAB_MARK                             :Mark before
 STR_LAB_NO_ROUNDS                        :no rounds played yet
 STR_LAB_FIGURES                          :fun {FUN}, average {AVG} over {ROUNDS} rounds
+STR_LAB_FIGURES_ONE                     :fun {FUN}, average {AVG} over 1 round
 STR_LAB_BEFORE                           :Before ({DATE}): {YARDS} yds, par {PAR}, {FIGURES}
 STR_LAB_SINCE                            :Since: {YARDS} yds, par {PAR}, {FIGURES}
 STR_GPROFILE_HELP                        :L locate, C card, B edit bio, R rounds, N rename, Up/Down scroll; Esc, Enter or a click outside the box goes back.
@@ -3129,6 +3144,7 @@ STR_PATHVIEW_TITLE                      :Path view (Shift+V)
 STR_PATHVIEW_JOINED                     :Path joined to the clubhouse
 STR_PATHVIEW_CUT                        :Path not joined (golfers can't use it)
 STR_PATHVIEW_MARKS                      :No path: {COUNT} places
+STR_PATHVIEW_MARK                       :No path: 1 place
 STR_PATHVIEW_CLOSE                      :Shift+V hides the path view.
 STR_PATHVIEW_NO_PATH                    :No path
 STR_PATHVIEW_HOLE                       :Hole {HOLE} tee
@@ -3144,6 +3160,7 @@ STR_LANDING_SHOT_2                      :Second shot
 STR_LANDING_SHOT_3                      :Third shot
 STR_LANDING_SHOT_4                      :Fourth and later
 STR_LANDING_SHOTS                       :The last {COUNT} shots ended in:
+STR_LANDING_SHOT                        :The last shot ended in:
 STR_LANDING_GROUNDS_1                   :Fairway {FAIRWAY}   Rough {ROUGH}   Sand {SAND}
 STR_LANDING_GROUNDS_2                   :Water {WATER}   Green {GREEN}   Other {OTHER}
 STR_LANDING_NONE                        :No shots seen on this hole yet.
@@ -3166,6 +3183,7 @@ STR_LANDING_HEAT_NONE                   :Nothing seen here yet: the map fills as
 STR_LANDING_HEAT_LANDED                 :Where the last {COUNT} tee shots and approaches came to rest.
 STR_LANDING_HEAT_WAITING                :Where golfers stood waiting: {MINUTES} golfer-minutes in all.
 STR_LANDING_HEAT_COMPLAINTS             :Where golfers complained: {COUNT} complaints in all.
+STR_LANDING_HEAT_COMPLAINT              :Where golfers complained: 1 complaint in all.
 # Comments by hole (insight.rs)
 STR_HOLECOMMENTS_TITLE                  :Comments by Hole
 STR_HOLECOMMENTS_THIS_MONTH             :This month ({MONTH})
@@ -3199,11 +3217,13 @@ STR_GRAPHS_MONTH                        :{MONTH} {YEAR}
 STR_GRAPHS_SO_FAR                       :{MONTH} (so far)
 STR_GRAPHS_NO_VALUE                     :Not played this month
 STR_GRAPHS_FROM_PLAYS                   :From {COUNT} holes played
+STR_GRAPHS_FROM_PLAY                    :From 1 hole played
 STR_GRAPHS_EMPTY                        :No months yet: the graphs fill in month by month from now on.
 STR_GRAPHS_HELP                         :Left/Right: a month. Up/Down: the measure. PageUp/PageDown: club or hole.
 STR_GRAPHS_HOLE                         :Hole {HOLE}
 STR_GRAPHS_LATEST                       :Now: {VALUE}
 STR_GRAPHS_MONTHS                       :{COUNT} months
+STR_GRAPHS_MONTHS_ONE                   :1 month
 # Camera bookmarks (views.rs)
 STR_TOAST_VIEW_KEPT                     :View {SLOT} kept: {KEY} comes back to it.
 STR_TOAST_VIEW                          :View {SLOT}
@@ -3281,6 +3301,7 @@ STR_STAFF_VIEW_RANGERS                  :Rangers: {COUNT}
 STR_STAFF_VIEW_VENDORS                  :Soda vendors: {COUNT}
 STR_STAFF_VIEW_PROS                     :Club pros: {COUNT}
 STR_STAFF_VIEW_BARE                     :Unkept fairway, green, tee: {COUNT} tiles
+STR_STAFF_VIEW_BARE_ONE                 :Unkept fairway, green, tee: 1 tile
 STR_STAFF_VIEW_ON                       :Staff areas on: Shift+A hides them.
 STR_STAFF_VIEW_OFF                      :Staff areas off.
 STR_HEIGHT_VIEW_TITLE                   :Height map (Shift+K)
@@ -3380,7 +3401,9 @@ STR_CUST_LEFT_HANDED                    :Left-handed
 # total cost shown by the pointer while dragging (the sandbox shows the count only)
 STR_EXTRAS_DRAG_PLACE                   : Drag to place rows of benches and the like
 STR_ROW_COST                            :{ITEMS} items: {MONEY}
+STR_ROW_COST_ONE                        :1 item: {MONEY}
 STR_ROW_ITEMS                           :{ITEMS} items
+STR_ROW_ITEM                            :1 item
 # the Change keys screen's presets (controls.rs Preset): the buttons, and the line under them once one is clicked
 STR_CTL_PRESET_ORIGINAL                 :Original controls
 STR_CTL_PRESET_MODERN                   :Modern controls
@@ -3935,6 +3958,7 @@ STR_PRACTICE_LEVEL                      :level par
 STR_PRACTICE_UNDER                      :{N} under par
 STR_PRACTICE_OVER                       :{N} over par
 STR_PRACTICE_DONE                       :{PRO} practised hole {HOLE}: {STROKES} strokes on a par {PAR}, {AGAINST}. The hole's stroke average is {AVERAGE}.
+STR_PRACTICE_DONE_ONE                   :{PRO} practised hole {HOLE}: 1 stroke on a par {PAR}, {AGAINST}. The hole's stroke average is {AVERAGE}.
 STR_TOAST_BOUNDS_BRUSH                  :Paint hole {HOLE}'s playing area. Shift takes tiles out, Delete clears it, Space puts the brush away.
 STR_TOAST_BOUNDS_CLEARED                :Hole {HOLE} has no boundary now.
 STR_BOUNDS_LEGEND                       :Hole {HOLE}'s playing area: {TILES} tiles

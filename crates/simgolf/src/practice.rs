@@ -64,7 +64,7 @@ impl App {
         let total: i32 = h.map(|h| h.hist.iter().enumerate().map(|(i, &n)| (i % 11) as i32 * n).sum()).unwrap_or(0);
         let avg = if played > 0 { format!("{:.2}", total as f64 / played as f64) } else { "-".into() };
         let text = trf(
-            "STR_PRACTICE_DONE",
+            sg_core::lang::plural(strokes as i64, "STR_PRACTICE_DONE_ONE", "STR_PRACTICE_DONE"),
             &[("PRO", &self.pro_name()), ("HOLE", &hole), ("STROKES", &strokes), ("PAR", &par), ("AGAINST", &against), ("AVERAGE", &avg)],
         );
         println!("[{:6.1}s] {text}", self.sim_time);

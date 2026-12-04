@@ -97,7 +97,10 @@ impl App {
             out.push(if bare == 0 {
                 Item { ok: true, text: tr("STR_REVIEW_KEPT_OK").to_string() }
             } else {
-                Item { ok: false, text: trf("STR_REVIEW_KEPT_BARE", &[("COUNT", &bare)]) }
+                Item {
+                    ok: false,
+                    text: trf(sg_core::lang::plural(bare as i64, "STR_REVIEW_KEPT_BARE_ONE", "STR_REVIEW_KEPT_BARE"), &[("COUNT", &bare)]),
+                }
             });
         }
         // fun (Hole Stats')
@@ -120,7 +123,13 @@ impl App {
             });
             if let Some((text, n)) = worst {
                 heard = true;
-                out.push(Item { ok: false, text: trf("STR_REVIEW_COMPLAINT", &[("HOLE", &h), ("WHAT", &text), ("COUNT", &n)]) });
+                out.push(Item {
+                    ok: false,
+                    text: trf(
+                        sg_core::lang::plural(n as i64, "STR_REVIEW_COMPLAINT_ONCE", "STR_REVIEW_COMPLAINT"),
+                        &[("HOLE", &h), ("WHAT", &text), ("COUNT", &n)],
+                    ),
+                });
             }
         }
         if !heard {

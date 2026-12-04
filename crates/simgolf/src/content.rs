@@ -818,7 +818,10 @@ impl App {
                     v.status = if v.offers.is_empty() {
                         tr("STR_INDEX_NOTHING_NEW").to_string()
                     } else {
-                        trf("STR_INDEX_LISTED", &[("N", &v.offers.len())])
+                        trf(
+                            sg_core::lang::plural(v.offers.len() as i64, "STR_INDEX_LISTED_ONE", "STR_INDEX_LISTED"),
+                            &[("N", &v.offers.len())],
+                        )
                     };
                     v.failed = false;
                 }
@@ -987,7 +990,11 @@ impl App {
                 Some(old) => trf("STR_INDEX_UPDATE", &[("VERSION", old)]),
                 None => tr("STR_INDEX_NEW").to_string(),
             };
-            let size = trf("STR_INDEX_SIZE", &[("KB", &e.size.div_ceil(1024))]);
+            // a big pack (an HD set) reads better in MB: "59.2 MB" rather than "60647 KB"
+            let size = match e.size.div_ceil(1024) {
+                kb if kb >= 1024 => trf("STR_INDEX_SIZE_MB", &[("MB", &format!("{:.1}", kb as f64 / 1024.0))]),
+                kb => trf("STR_INDEX_SIZE", &[("KB", &kb)]),
+            };
             let line = trf(
                 "STR_INDEX_PACK_LINE",
                 &[("KIND", &kind_name(e.kind)), ("BY", &who), ("LICENCE", &lic), ("STATE", &state), ("SIZE", &size)],
