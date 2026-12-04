@@ -45,11 +45,12 @@ enum Sky {
 }
 /// How much bigger than the game's own scale a 3D golfer is drawn, so seen from eye height they stand as tall as the
 /// walker rather than looking like children (the sprites are drawn small against the course).
-const GOLFER: f32 = 1.04;
+const GOLFER: f32 = 1.04 * crate::walk::HERO;
 /// A person's height.
-const PERSON: f32 = 1.8 * M;
-/// Trees' size against the overhead art's (whose trees are drawn far larger than the ground they stand on).
-const TREE_SCALE: f32 = 0.42;
+const PERSON: f32 = 1.8 * crate::walk::HERO * M;
+/// Trees' size against the overhead art's (whose trees are drawn far larger than the ground they stand on): a big tree
+/// stands about seven or eight times a golfer's height, not a dozen.
+const TREE_SCALE: f32 = 0.3;
 /// Trees nearer than this are drawn in the round (walk_trees.rs); further ones as upright pictures, which look the same
 /// from so far and cost far less.
 const TREE_SOLID_NEAR: f32 = 110.0 * M;
@@ -1716,8 +1717,7 @@ impl App {
                     };
                     let mut gv: Vec<Vert> = v.into_iter().map(place).collect();
                     if toon {
-                        crate::walk_toon::outline(&gv, crate::walk_toon::width(dist, 0.011 * M), &mut inks);
-                        crate::walk_toon::soft(&mut gv, sun, eye);
+                        crate::walk_toon::faceted(&mut gv, sun);
                     }
                     solids.extend(gv);
                     blob(self, x, z, 0.5 * M, 0.38, &mut blobs);
@@ -1778,8 +1778,7 @@ impl App {
                             })
                             .collect();
                         if toon {
-                            crate::walk_toon::outline(&gv, crate::walk_toon::width(dist, 0.011 * M), &mut inks);
-                            crate::walk_toon::soft(&mut gv, sun, eye);
+                            crate::walk_toon::faceted(&mut gv, sun);
                         }
                         solids.extend(gv);
                         blob(self, x, z, 0.5 * M, 0.38, &mut blobs);
@@ -1844,7 +1843,6 @@ impl App {
             card(front.get(t), a, iq.r, iq.u, rect, p.mirror, 0.0, white);
         }
         o.eased = eased;
-        let mut solids_late = Vec::new();
         let mut trails = Vec::new();
         self.walk_balls(sc, &mut o.trails, &mut solids, &mut blobs, &mut trails);
         let mut u = sc.u;
@@ -1865,8 +1863,6 @@ impl App {
         ui.pull = [sc.eye[0], sc.eye[1], sc.eye[2], -0.035];
         gpu.tris(Pipe::Solid, g.white, &ui, &inks);
         gpu.tris(Pipe::Blend, g.white, &sc.u.with_mode(mode::FLAT), &trails);
-        self.walk_yardage(sc, &mut solids_late);
-        gpu.tris(Pipe::Solid, g.white, &sc.u.with_mode(mode::FLAT), &solids_late);
         let mut fall = Vec::new();
         precipitation(sc, &mut fall);
         gpu.tris(Pipe::Blend, g.white, &sc.u.with_mode(mode::FLAT), &fall);
@@ -1975,49 +1971,6 @@ impl App {
         let t = if img.w * img.h <= 128 * 128 { sprite_texture(g, &sg_core::xbrz::scale(&img, 4)) } else { sprite_texture(g, &img) };
         o.people.insert((si, i, of), t);
         t
-    }
-
-    /// Yardage posts down each hole, as on a real course: at 200, 150 and 100 yards from the pin (blue, white and red),
-    /// standing a little to the left of the line from the back tee to the pin, where the hole is long enough for them.
-    fn walk_yardage(&self, sc: &Scene, out: &mut Vec<Vert>) {
-        const YARD: f32 = TILE_SIZE / 25.0;
-        const POSTS: [(f32, [f32; 4]); 3] =
-            [(200.0, [0.16, 0.30, 0.78, 1.0]), (150.0, [0.95, 0.95, 0.93, 1.0]), (100.0, [0.80, 0.12, 0.10, 1.0])];
-        for h in self.club.holes.iter().filter(|h| h.par > 0) {
-            let tee = if h.back != (0, 0) { h.back } else { h.fwd };
-            if tee == (0, 0) {
-                continue;
-            }
-            let (tx, tz) = self.terrain.tile_centre(tee.0, tee.1);
-            let (px, pz) = self.terrain.tile_centre(h.pin.0, h.pin.1);
-            let (dx, dz) = (tx - px, tz - pz);
-            let len = (dx * dx + dz * dz).sqrt();
-            if len < 1.0 {
-                continue;
-            }
-            let (ux, uz) = (dx / len, dz / len);
-            for (yards, col) in POSTS {
-                let d = yards * YARD;
-                // a post needs room behind it: 40 yards of the hole before it
-                if d + 40.0 * YARD > len {
-                    continue;
-                }
-                // to the left looking down the hole (towards the pin: -u)
-                let side = 9.0 * YARD;
-                let (x, z) = (px + ux * d + uz * side, pz + uz * d - ux * side);
-                let gy = self.terrain.height_at(x, z);
-                let e = ((x - sc.eye[0]).powi(2) + (z - sc.eye[2]).powi(2)).sqrt();
-                if e > 350.0 * M || !sphere_visible(&sc.planes, [x, gy + 0.6 * M, z], 1.0 * M) {
-                    continue;
-                }
-                // (larger far off, as the flags are, so they can be read down the hole)
-                let big = (e / (40.0 * M)).clamp(1.0, 3.0);
-                let (r, tall) = ((0.05 * M).max(e * 0.0011) * big, 0.9 * M * big);
-                pole_tris([x, gy - 0.05 * M, z], tall, r, [0.96, 0.96, 0.94, 1.0], out);
-                ball_tris([x, gy + tall + r * 1.4, z], r * 2.2, col, out);
-                pole_tris([x, gy + tall * 0.6, z], tall * 0.28, r * 1.25, col, out);
-            }
-        }
     }
 
     /// A flag on a green (its pole, cloth and cup) or a tee's markers, in the colours of the art's own sprite.

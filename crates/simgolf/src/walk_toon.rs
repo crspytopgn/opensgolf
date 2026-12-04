@@ -78,6 +78,38 @@ pub fn soft(v: &mut [Vert], sun: [f32; 3], eye: [f32; 3]) {
     }
 }
 
+/// The finish for the golfers, as the original game's 3D people were lit: each face of the low-poly model shaded flat
+/// by its own facing (so the facets show), a plain soft ramp from shade to light with a little sky light from above, no
+/// outline, rim or gloss. Bakes the light into the colours and clears the normals, as `soft` does.
+pub fn faceted(v: &mut [Vert], sun: [f32; 3]) {
+    let sub = |a: [f32; 3], b: [f32; 3]| [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+    let dot = |a: [f32; 3], b: [f32; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    for t in v.chunks_exact_mut(3) {
+        let (e1, e2) = (sub(t[1].pos, t[0].pos), sub(t[2].pos, t[0].pos));
+        let mut n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+        let l = dot(n, n).sqrt();
+        let avg = [0, 1, 2].map(|k| t[0].normal[k] + t[1].normal[k] + t[2].normal[k]);
+        if l < 1e-12 {
+            n = avg;
+        } else {
+            n = n.map(|c| c / l);
+            if dot(n, avg) < 0.0 {
+                n = n.map(|c| -c);
+            }
+        }
+        let l = dot(n, n).sqrt().max(1e-6);
+        let n = n.map(|c| c / l);
+        let d = dot(n, sun);
+        let k = 0.62 + 0.46 * ((d + 0.25) / 1.25).clamp(0.0, 1.0) + 0.08 * n[1];
+        for p in t.iter_mut() {
+            for c in &mut p.color[..3] {
+                *c = (*c * k).min(1.0);
+            }
+            p.normal = [0.0; 3];
+        }
+    }
+}
+
 /// The two ends of `soft`'s ramp.
 const SOFT_LIT: f32 = 1.08;
 const SOFT_SHADE: f32 = 0.7;

@@ -22,7 +22,8 @@
 //!   flags, tee markers and balls as small solids, shadows on the ground.
 //!
 //! Nothing here runs without the extra or the switch, and nothing in the game's state changes: the walk only reads it, and leaving
-//! puts the overhead camera back where it was.
+//! puts the overhead camera back where it was. The one exception is the player's own pro's round, whose shots can be aimed
+//! and taken from the walk with the same actions the overhead view's click gives (walk_aim.rs).
 //!
 //! With the switch on a scripted still (`--png`), the still is taken from the walk camera; `SG_WALK_AT=TX,TY,YAW[,PITCH]`
 //! (tiles and degrees) places it, `SG_WALK_FOLLOW=N` follows the golfer in slot N (`next`: whoever hits next) and
@@ -43,8 +44,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 /// World units per metre: a tile's edge is 100 units and 25 yards (docs/DECODE_PLAYCORE.md).
 pub const METRE: f32 = TILE_SIZE / (25.0 * 0.9144);
-/// The eye's height over the ground.
-pub const EYE: f32 = 1.7 * METRE;
+/// How much bigger than life people stand against the course in the walk. The course is drawn at its true size (25 yards a
+/// tile) but its buildings and trees keep the overhead art's generous size, so a walker at a true 1.7 m felt like an ant
+/// among them; cartoon golf games stand their golfers taller against the world, and so does the walk.
+pub const HERO: f32 = 1.3;
+/// The eye's height over the ground: a person's, at the walk's people scale.
+pub const EYE: f32 = 1.7 * HERO * METRE;
 /// Walking speed (metres a second), and how many times that with Shift.
 const SPEED: f32 = 5.0;
 const FAST: f32 = 4.0;
@@ -55,8 +60,9 @@ const BRAKE: f32 = 9.0;
 const LOOK: f32 = 0.25;
 /// The steepest look up or down, degrees.
 const MAX_PITCH: f32 = 75.0;
-/// Vertical field of view, degrees.
-pub(crate) const FOV: f32 = 60.0;
+/// Vertical field of view, degrees (about 78 across a widescreen window: a wider lens pushes everything away and makes the
+/// course feel vast around a tiny walker).
+pub(crate) const FOV: f32 = 50.0;
 /// The near plane (world units).
 const NEAR: f32 = 0.3 * METRE;
 /// The far plane: past the hills on the horizon.
@@ -344,7 +350,7 @@ impl Weather {
 
 /// Following a golfer (G).
 #[derive(Clone, Copy, Debug)]
-struct Follow {
+pub(crate) struct Follow {
     /// The golfer's slot.
     slot: usize,
     /// Watching the ball since this many seconds, or the golfer (None).
@@ -375,6 +381,8 @@ struct Bench {
 pub struct Walking {
     /// On, and where it is; None in the overhead view.
     pub cam: Option<Cam>,
+    /// Playing the pro's shots from the walk (walk_aim.rs).
+    pub(crate) aim: crate::walk_aim::Aiming,
     /// The overhead camera's place, zoom and turn when the walk began, given back when it ends.
     saved: (f32, f32, f32, f32),
     /// Walk keys held: ahead, back, left, right, turn left, turn right.
@@ -394,10 +402,10 @@ pub struct Walking {
     still_begun: bool,
     /// The walk's speed (world units a second, along X and Z), the eye's eased height and the head's bob.
     vel: [f32; 2],
-    eye_y: Option<f32>,
+    pub(crate) eye_y: Option<f32>,
     bob: f32,
     bob_amp: f32,
-    follow: Option<Follow>,
+    pub(crate) follow: Option<Follow>,
     gpu: Option<WalkGpu>,
     gpu_failed: bool,
     ground: Option<Ground>,
@@ -405,13 +413,28 @@ pub struct Walking {
     /// The terrain textures given anisotropic filtering, given back their plain filtering when the walk ends.
     aniso: Vec<TextureId>,
     /// The seconds the walk has been shown (the water's and the clouds' clock), and the last frame's step.
-    time: f32,
+    pub(crate) time: f32,
     dt: f32,
     bench: Bench,
     /// Where the pin of the hole being played or walked is on the screen (drawable pixels) and how far it is (yards), for
     /// the marker over it.
     pin_mark: Option<([f32; 2], f32)>,
+    /// What the golfers near enough to hear are saying (their thoughts and story lines, as the overhead view floats over
+    /// them): where over the speaker's head it goes on the screen (drawable pixels), how far off they are, the line, and its
+    /// colour.
+    speech: Vec<Speech>,
 }
+
+/// A line a golfer is saying, placed over their head on the screen (`Walking::speech`).
+struct Speech {
+    at: [f32; 2],
+    dist: f32,
+    text: String,
+    colour: [f32; 4],
+}
+
+/// How far off a golfer's words are shown over their head in the walk.
+const HEARD: f32 = 90.0 * METRE;
 
 fn held_index(k: KeyCode) -> Option<usize> {
     match k {
@@ -433,7 +456,7 @@ const MAX_ZOOM: f32 = 10.0;
 
 impl Walking {
     /// The view's height in degrees, zoomed.
-    fn fov(&self) -> f32 {
+    pub(crate) fn fov(&self) -> f32 {
         FOV * ZOOM_STEP.powf(self.zoom)
     }
 }
@@ -489,6 +512,9 @@ impl Stage {
         self.walk.vel = [0.0; 2];
         self.walk.eye_y = None;
         self.walk.follow = None;
+        // the pro waiting for his shot: the walk starts behind him (walk_aim.rs)
+        self.walk.aim.was = false;
+        self.walk.aim.press = None;
         self.walk.bench.on = std::env::var_os("SG_WALK_BENCH").is_some();
         if let Ok(v) = std::env::var("SG_WALK_FOLLOW") {
             self.walk_follow_start(v.trim().parse::<usize>().ok());
@@ -513,7 +539,7 @@ impl Stage {
     }
 
     /// Follows golfer `slot`, or the first on the course.
-    fn walk_follow_start(&mut self, slot: Option<usize>) {
+    pub(crate) fn walk_follow_start(&mut self, slot: Option<usize>) {
         let list = on_course(&self.app);
         let slot = match slot {
             Some(s) if list.contains(&s) => Some(s),
@@ -544,6 +570,9 @@ impl Stage {
             return false;
         }
         if self.walk_shown() {
+            if self.walk_aim_key(k) {
+                return true;
+            }
             if is_key(k) {
                 self.walk_end();
             } else if k == KeyCode::Escape {
@@ -609,13 +638,14 @@ impl Stage {
     }
 
     pub(crate) fn walk_key_up(&mut self, k: KeyCode) {
+        self.walk_aim_key_up(k);
         if let Some(i) = held_index(k) {
             self.walk.held[i] = false;
         }
     }
 
     /// A mouse button: true when the walk camera took it.
-    pub(crate) fn walk_button(&mut self, _button: MouseButton, down: bool) -> bool {
+    pub(crate) fn walk_button(&mut self, button: MouseButton, down: bool) -> bool {
         if !self.walk_shown() {
             // the release of a button held when the walk ended is the walk's too
             return std::mem::take(&mut self.walk.looking) && !down;
@@ -625,6 +655,10 @@ impl Stage {
             return false;
         }
         self.walk.looking = down;
+        // while the pro waits for his shot, a left click aims and takes it (walk_aim.rs)
+        if button == MouseButton::Left {
+            self.walk_aim_button(down);
+        }
         true
     }
 
@@ -632,6 +666,10 @@ impl Stage {
     pub(crate) fn walk_motion(&mut self, dx: f32, dy: f32) -> bool {
         if !self.walk_shown() {
             return false;
+        }
+        // a drag in the view behind the pro turns round him (walk_aim.rs)
+        if self.walk.looking && self.walk_aim_drag(dx, dy) {
+            return true;
         }
         if self.walk.looking && self.walk.follow.is_none() {
             // (finer when zoomed in, as the view is narrower)
@@ -665,6 +703,7 @@ impl Stage {
             }
             self.walk.bench.last = Some(now);
         }
+        self.walk_aim_update(dt);
         if self.walk.follow.is_some() {
             self.walk_follow_tick(dt);
             self.walk_shot_hold();
@@ -786,8 +825,9 @@ impl Stage {
             None if moving => {
                 f.ball = Some(0.0);
                 f.still = 0.0;
-                // the ball sets off the way the golfer faces their target
-                if let Some((px, pz)) = pin {
+                // the ball sets off the way the golfer faces their target (the player's own aim for the pro)
+                let aimed = self.walk.aim.target.filter(|_| f.slot as i32 == app.club.gary);
+                if let Some((px, pz)) = aimed.or(pin) {
                     let (dx, dz) = (px - gx, pz - gz);
                     let l = (dx * dx + dz * dz).sqrt().max(1e-3);
                     f.dir = [dx / l, dz / l];
@@ -826,11 +866,25 @@ impl Stage {
                     }
                     None => (f.dir[0], f.dir[1]),
                 };
-                let back = 5.5 * METRE;
-                let side = 1.6 * METRE;
-                let p = [gx - dx * back - dz * side, ground + EYE, gz - dz * back + dx * side];
-                let at = [gx + dx * 40.0 * METRE, ground + 0.6 * EYE, gz + dz * 40.0 * METRE];
-                (p, at, 2.5)
+                // close behind and over their shoulder, looking down on the ground ahead, so the golfer fills the
+                // lower part of the view and the hole opens up beyond them, as in a cartoon golf game
+                // (test hook: SG_WALK_PORTRAIT=DEG looks at the golfer's head from 1.6 m off, DEG degrees round from
+                // the way to the pin, for close stills of the figure)
+                if let Some((p, at)) = self.walk_aim_view(f.slot, (gx, gz), ground) {
+                    // the pro waits for the player's shot: the view behind him, turned and raised as the player likes
+                    (p, at, 3.0)
+                } else if let Some(deg) = std::env::var("SG_WALK_PORTRAIT").ok().and_then(|d| d.parse::<f32>().ok()) {
+                    let (s, k) = deg.to_radians().sin_cos();
+                    let (ox, oz) = (dx * k - dz * s, dx * s + dz * k);
+                    let head = ground + 0.97 * EYE;
+                    ([gx + ox * 1.6 * METRE, head, gz + oz * 1.6 * METRE], [gx, head, gz], 2.5)
+                } else {
+                    let back = 6.5 * METRE;
+                    let side = 2.2 * METRE;
+                    let p = [gx - dx * back - dz * side, ground + 1.5 * EYE, gz - dz * back + dx * side];
+                    let at = [gx + dx * 22.0 * METRE, ground + 0.15 * EYE, gz + dz * 22.0 * METRE];
+                    (p, at, 2.5)
+                }
             }
         };
         // a scripted still (its time run through at once) is taken from where the camera is going
@@ -1055,6 +1109,9 @@ impl App {
                 }
             }
         }
+        wk.speech = if iso_q.is_none() { self.walk_speech(&vp, eye) } else { Vec::new() };
+        // the pro's aim line and tile (walk_aim.rs)
+        wk.aim.marks = if iso_q.is_none() && self.auto_aim != 1 { self.walk_aim_marks(&vp) } else { None };
         let with_size = |u: WalkUniforms, size: f32| WalkUniforms { info: [size, u.info[1], u.info[2], u.info[3]], ..u };
         if let Some(p) = &ground.skirt {
             gpu.draw_mesh(g, Pipe::Solid, &p.mesh, p.tex, p.clean, &with_size(base, p.size));
@@ -1140,6 +1197,64 @@ impl App {
         }
     }
 
+    /// The lines the golfers near the eye are saying, over their heads: the thoughts the overhead view floats over them (with
+    /// its "Display golfer thoughts" option, coloured the same way: green or red for the newest, grey as it fades) and the
+    /// story lines, said by the golfer who says them (a partner's reply over the partner).
+    fn walk_speech(&self, vp: &Mat4, eye: [f32; 3]) -> Vec<Speech> {
+        let c15 = |v: u16| rgba(((v >> 10) & 31) as f32 / 31.0, ((v >> 5) & 31) as f32 / 31.0, (v & 31) as f32 / 31.0, 1.0);
+        let mut out = Vec::new();
+        for gi in 0..sg_core::golfer::SLOTS {
+            let gg = &self.club.g[gi];
+            if gg.hole <= 0 || !(1..=7).contains(&gg.timer) || gg.thought == 0 {
+                continue;
+            }
+            let story = gg.thought == 0x32;
+            if !story && !self.show_thoughts {
+                continue;
+            }
+            let faded = gg.timer < 5;
+            let newest = gg.thought & 0x80 == 0 && gg.thought == gg.thoughts[0] & 0x7f;
+            let colour = match (newest, gg.args[0] & 0xc000) {
+                (true, 0x4000) => c15(if faded { 0x2308 } else { 0x43f0 }),
+                (true, 0xc000) => c15(if faded { 0x6000 } else { 0x7d08 }),
+                _ => c15(if faded { 0x6318 } else { 0x7fff }),
+            };
+            let (text, speaker) = if story {
+                match self.club.story_line(gi) {
+                    Some(t) => (t, gi),
+                    None => continue,
+                }
+            } else {
+                let line = self.club.thought(&self.course, gg.thought as u32, gg.thought_arg & 0x3fff, gi);
+                let speaker = if line.partner { gi ^ 1 } else { gi };
+                (line.text, speaker)
+            };
+            if text.is_empty() {
+                continue;
+            }
+            let sp = &self.club.g[speaker];
+            let (x, z) = self.units_to_world(sp.x, sp.y);
+            let dist = ((x - eye[0]).powi(2) + (z - eye[2]).powi(2)).sqrt();
+            if dist > HEARD {
+                continue;
+            }
+            // just over the head: a person stands 1.8 m at the walk's people scale
+            let c = vp.apply([x, self.terrain.height_at(x, z) + 2.15 * HERO * METRE, z]);
+            if c[3] <= 0.0 {
+                continue;
+            }
+            let (nx, ny) = (c[0] / c[3], c[1] / c[3]);
+            if nx.abs() > 1.1 || ny.abs() > 1.1 {
+                continue;
+            }
+            let at = [(nx * 0.5 + 0.5) * self.draw_w, (0.5 - ny * 0.5) * self.draw_h];
+            out.push(Speech { at, dist, text, colour });
+        }
+        // the furthest first, so a nearer speaker's bubble is drawn over theirs
+        out.sort_by(|a, b| b.dist.total_cmp(&a.dist));
+        out
+    }
+
     /// The walk's help line, its compass and the hole nearest.
     fn walk_hud(&self, g: &mut Gfx, wk: &Walking, cam: &Cam) {
         let s = Ui::new(self.draw_w, self.draw_h);
@@ -1168,14 +1283,24 @@ impl App {
         }
         s.line(g, cx, y + 18.0, cx, y + 22.0, 2.0, rgba(1.0, 0.85, 0.3, 1.0));
         // the hole nearest, or the golfer followed
+        let aiming = self.auto_aim != 1 && self.club.pro_aiming().is_some();
         let line = match wk.follow {
+            Some(f) if aiming && f.slot as i32 == self.club.gary => {
+                let gl = &self.club.g[f.slot];
+                let par = self.club.holes.get(gl.hole as usize).map(|h| h.par).unwrap_or(0);
+                format!("{}'s shot: hole {}, par {par}, stroke {}", self.pro_name(), gl.hole, gl.strokes + 1)
+            }
             Some(f) => {
                 let list = on_course(self);
                 let n = list.iter().position(|&x| x == f.slot).map(|p| p + 1).unwrap_or(0);
                 let gl = &self.club.g[f.slot];
                 let hole = self.club.holes.get(gl.hole as usize).map(|h| h.par).unwrap_or(0);
                 let what = if f.ball.is_some() { "watching the ball" } else { "walking with them" };
-                format!("Following golfer {n} of {}: hole {}, par {hole}, stroke {} - {what}", list.len(), gl.hole, gl.strokes + 1)
+                if f.slot as i32 == self.club.gary {
+                    format!("{}'s round: hole {}, par {hole}, stroke {} - {what}", self.pro_name(), gl.hole, gl.strokes + 1)
+                } else {
+                    format!("Following golfer {n} of {}: hole {}, par {hole}, stroke {} - {what}", list.len(), gl.hole, gl.strokes + 1)
+                }
             }
             None => match nearest_hole(self, cam.x, cam.z) {
                 Some((n, par, yards)) => format!("Hole {n}   Par {par}   {:.0} yards to the pin", yards),
@@ -1206,13 +1331,42 @@ impl App {
             s.line(g, x, y - 16.0, x, y - 4.0, 1.5, rgba(1.0, 1.0, 1.0, 0.9));
             s.fill(g, x, y - 16.0, 7.0, 5.0, rgba(0.95, 0.2, 0.15, 0.95));
         }
+        // what the golfers nearby are saying: a speech bubble over each speaker, its tail down to their head, fainter
+        // further off
+        let k = (rt - l) / self.draw_w.max(1.0);
+        for sp in &wk.speech {
+            let (x, y) = (l + sp.at[0] * k, tp + sp.at[1] * k);
+            let fade = (1.0 - (sp.dist / HEARD - 0.6).max(0.0) / 0.4).clamp(0.0, 1.0);
+            let font = if sp.dist < 25.0 * METRE { F_INFO14 } else { F_ARIAL10 };
+            let (pad, h) = if font == F_INFO14 { (8.0, 20.0) } else { (6.0, 15.0) };
+            let w = font.width(&sp.text) + pad * 2.0;
+            let bx = (x - w * 0.5).clamp(l + 4.0, (rt - 4.0 - w).max(l + 4.0));
+            let by = y - h - 8.0;
+            let bg = rgba(0.0, 0.0, 0.0, 0.62 * fade);
+            s.fill(g, bx, by, w, h, bg);
+            for row in 0..6 {
+                let half = 6.0 - row as f32;
+                s.fill(g, x - half, by + h + row as f32, half * 2.0, 1.0, bg);
+            }
+            let mut c = sp.colour;
+            c[3] *= fade;
+            s.put(g, font, bx + pad, by + (h - font.px) * 0.5 - 1.0, &sp.text, c);
+        }
         if let Some((note, _)) = wk.note.as_ref().filter(|n| crate::app::now() < n.1) {
             let w = F_ARIAL10.width(note) + 12.0;
             s.fill(g, l + 6.0, bt - 38.0, w, 14.0, shade);
             s.put(g, F_ARIAL10, l + 12.0, bt - 36.0, note, white);
         }
-        let help = "Walk camera (beta): W A S D or arrows walk, Shift run, Q E turn, drag to look, wheel or + - zoom, G follow a \
-                    golfer (Shift+G back), H hide this, P save a picture, F12, ` or Esc back";
+        if aiming {
+            self.walk_aim_hud(g, &s, wk.aim.marks.as_ref());
+        }
+        let help = if aiming {
+            "Your shot: point at the ground to aim, click to hit (Space hits where aimed), shot shape keys or buttons, drag or Q E \
+             to look round, Up Down or V raise the view, wheel zoom, Esc walk freely, F12 or ` back"
+        } else {
+            "Walk camera (beta): W A S D or arrows walk, Shift run, Q E turn, drag to look, wheel or + - zoom, G follow a golfer \
+             (Shift+G back), H hide this, P save a picture, F12, ` or Esc back"
+        };
         let w = F_ARIAL10.width(help) + 12.0;
         s.fill(g, l + 6.0, bt - 20.0, w, 14.0, shade);
         s.put(g, F_ARIAL10, l + 12.0, bt - 18.0, help, rgba(1.0, 1.0, 1.0, 0.85));
@@ -1250,13 +1404,13 @@ mod tests {
         // half way up the slope, half the height
         let mid = eye_height(&t, 50.0, 0.0);
         assert!((mid - (2.0 * sg_core::terrain::HEIGHT_STEP + EYE)).abs() < 1e-3);
-        // a step towards the hill climbs it, and the eye stays 1.7 m over the ground
+        // a step towards the hill climbs it, and the eye stays at eye height over the ground
         let mut c = Cam { x: 100.0, z: 0.0, yaw: 270.0, pitch: 0.0 };
         let before = c.eye(&t)[1];
         c.walk(&t, 50.0, 0.0);
         assert!((c.x - 50.0).abs() < 1e-3 && c.z.abs() < 1e-3);
         assert!(c.eye(&t)[1] > before);
-        assert!((c.eye(&t)[1] - t.height_at(c.x, c.z) - 1.7 * METRE).abs() < 1e-3);
+        assert!((c.eye(&t)[1] - t.height_at(c.x, c.z) - EYE).abs() < 1e-3);
         // and the map's edge stops the walk
         c.walk(&t, 10_000.0, 0.0);
         assert!(c.x > -400.0 && c.x < -398.0);
@@ -1264,8 +1418,8 @@ mod tests {
 
     #[test]
     fn eye_height_is_a_golfers() {
-        // 25 yards a tile: 1.7 m is about 7.4 units
-        assert!((EYE - 7.437).abs() < 0.01);
+        // 25 yards a tile: 1.7 m is about 7.4 units, at the people scale
+        assert!((EYE - 7.437 * HERO).abs() < 0.01);
     }
 
     #[test]
