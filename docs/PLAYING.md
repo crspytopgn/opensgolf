@@ -1675,8 +1675,18 @@ lies a little below its banks, trees near the eye are solids built from
 their own pictures (walk_trees.rs), golfers within 220 m are jointed cartoon 3D figures coloured from their outfits and
 posed by what they are doing (walk_golfer.rs), and staff and residents are drawn in relief. W A S D or the arrows walk
 (Shift runs), a drag with a mouse button held looks round, G follows the golfers one after another (Shift+G back) and
-their ball's flight and roll, and F12 or Esc goes back to the overhead camera where it was. It only reads the game. The
+their ball's flight and roll, and F12 or Esc goes back to the overhead camera where it was. The
 `--walk` command-line switch makes F12 work without the tick (and takes scripted stills from the walk camera).
+
+Your pro's round can be played from the first-person view too (walk_aim.rs). When his shot comes up the camera stands
+behind him looking at the pin. Point at the ground to aim and click to hit, exactly as on the overhead view: the aim
+goes to the same tile, the shot shape keys (S F D H L) or the buttons along the bottom pick the shape, and the shot is
+worked out from his skills in the same way, so playing in first person is neither easier nor harder. The aim line is drawn
+as an arc in the air with its shadow on the ground, the aimed tile is outlined in yellow, and the panel shows the same
+attitude, club, distance, lie and skills as the Player panel. Space hits where you last aimed. Q and E or the Left and
+Right keys turn the view round him, and Up and Down, V or a drag up and down raise it high over the hole to pick a far
+target. Then the camera follows the ball, and the walk to it. Esc leaves the view behind him to walk freely (a click still
+aims and hits) and V goes back to it. Apart from your pro's shots, the view only reads the game.
 
 **Play upright on phones and tablets** (an interface extra on the Extras box's edges page, off by default; portrait.rs)
 lets a phone or tablet play held upright on the whole tall screen: no card in the browser, and the Android app turns every
