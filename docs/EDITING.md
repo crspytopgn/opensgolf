@@ -79,7 +79,8 @@ the current design, light under the pointer); a click in the panel picks the des
 amenity starts at the first bench, a random flower bed of the first shape, a random tree or bridge, and no landmark (a click on
 the course with no landmark chosen puts the tool down). Over a landmark the strip names it with its price and its effect.
 
-SG_BUILD=kind arms the building tool with an exe object kind for scripted stills (SG_DESIGN=n picks design n), SG_PAINT=type
+SG_BUILD=kind arms the building tool with an exe object kind for scripted stills (SG_DESIGN=n picks design n, SG_TURN=n turns
+it n quarter turns as Tab does), SG_PAINT=type
 the terrain brush of a tile type, and `--edit "K:owned,free"` sets the club's landmark masks.
 SG_CURSOR_TILE="x,y" (tiles, fractions allowed) holds the pointer on a tile for scripted stills.
 
