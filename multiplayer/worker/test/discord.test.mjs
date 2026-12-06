@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { memoryDb } from "./d1shim.mjs";
 import worker, { storeResult, readResult, board } from "../src/index.js";
 import { londonHour, mondayPost, postsNow } from "../src/discord.js";
@@ -15,6 +16,17 @@ test("only the Monday run that is midday in London posts, in winter and in summe
   assert.ok(!postsNow(at("2026-06-01T12:00:00Z"), at("2026-06-01T12:00:20Z")));
   // a run that starts more than an hour late never posts (the post that went out at midnight)
   assert.ok(!postsNow(at("2026-11-30T12:00:00Z"), at("2026-12-01T00:45:00Z")));
+  // never on another day, even at midday (a cron weekday of 1 is Sunday on Cloudflare and posted a day early)
+  assert.ok(!postsNow(at("2026-12-06T12:00:00Z"), at("2026-12-06T12:00:20Z")));
+  assert.ok(!postsNow(at("2026-06-07T11:00:00Z"), at("2026-06-07T11:00:20Z")));
+  assert.ok(postsNow(at("2026-12-07T12:00:00Z"), at("2026-12-07T12:00:20Z")));
+});
+
+test("the cron names Monday, not a number (Cloudflare counts 1 = Sunday)", () => {
+  const toml = readFileSync(new URL("../wrangler.toml", import.meta.url), "utf8");
+  const crons = JSON.parse(toml.match(/^crons\s*=\s*(\[.*\])/m)[1]);
+  assert.ok(crons.length > 0);
+  for (const c of crons) assert.equal(c.split(" ")[4], "MON");
 });
 
 test("the Monday post: this week's challenge and last week's top 3", async () => {
