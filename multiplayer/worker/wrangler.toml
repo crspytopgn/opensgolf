@@ -17,8 +17,9 @@ bucket_name = "opensgolf-saves"
 
 # The weekly challenge's Monday post in the community Discord (src/discord.js): crons are in UTC, so it runs at 11:00 and
 # 12:00 and only the run that is midday in London posts. Needs the DISCORD_CHALLENGE_WEBHOOK secret.
+# Use MON, never a number: Cloudflare counts weekdays from 1 = Sunday (not 1 = Monday like standard cron).
 [triggers]
-crons = ["0 11 * * 1", "0 12 * * 1"]
+crons = ["0 11 * * MON", "0 12 * * MON"]
 
 [observability]
 enabled = true

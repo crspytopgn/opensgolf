@@ -23,12 +23,19 @@ export function londonHour(d) {
   return Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", hour: "2-digit", hourCycle: "h23" }).format(d));
 }
 
+/** The weekday in London at `d`: "Mon", "Tue", ... */
+export function londonWeekday(d) {
+  return new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", weekday: "short" }).format(d);
+}
+
 /**
- * Whether a cron run meant for `scheduled` posts: only the one that falls on 12 o'clock in London (the cron runs at 11:00
- * and 12:00 UTC on Mondays), and never one that starts more than an hour late.
+ * Whether a cron run meant for `scheduled` posts: only the one that falls on 12 o'clock on a Monday in London (the cron
+ * runs at 11:00 and 12:00 UTC on Mondays), and never one that starts more than an hour late. The Monday check also
+ * guards against a misread cron weekday (Cloudflare counts 1 = Sunday), which once sent the post a day early.
  */
 export function postsNow(scheduled, now) {
-  return londonHour(scheduled) === 12 && now.getTime() - scheduled.getTime() < 3600000;
+  return londonWeekday(scheduled) === "Mon" && londonHour(scheduled) === 12
+    && now.getTime() - scheduled.getTime() < 3600000;
 }
 
 const cleanNick = (nick) => [...String(nick)].filter((c) => /[\p{L}\p{N} \-_.]/u.test(c)).join("").slice(0, 24) || "anon";

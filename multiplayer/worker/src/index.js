@@ -409,7 +409,7 @@ export default {
   },
 
   async scheduled(event, env) {
-    // Mondays at 11:00 and 12:00 UTC: the run that is midday in London sends the weekly challenge's Discord post
+    // Mondays (cron MON) at 11:00 and 12:00 UTC: the run that is midday in London sends the weekly challenge's Discord post
     if (!env.DISCORD_CHALLENGE_WEBHOOK || !postsNow(new Date(event.scheduledTime), new Date())) return;
     const now = new Date(event.scheduledTime);
     await sendMondayPost(env.DISCORD_CHALLENGE_WEBHOOK, (c) => board(env.DB, c, "", ""), now);
