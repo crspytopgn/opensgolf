@@ -1,5 +1,5 @@
 //! The reference half of the web site's feature guide (web/guide.html, published with the browser version on GitHub
-//! Pages): every option of Preferences, Game options and the Enhanced graphics settings, with where it is, what it does,
+//! Pages): every option of Preferences, Extras and the Enhanced graphics settings, with where it is, what it does,
 //! whether it is on for a new player and which presets switch it on, and every key of Change keys. It is made here from
 //! the same lists, texts and defaults the game draws its boxes from, so it cannot drift from the game: the test below
 //! fails when web/guide.html's generated part differs from what this makes.
@@ -137,7 +137,7 @@ fn prefs_rows(out: &mut String) {
     out.push_str("</tbody></table></div>\n");
 }
 
-/// The rows of the Game options box, page by page.
+/// The rows of the Extras box, page by page.
 fn extras_rows(out: &mut String) {
     use crate::extras::Settings;
     let off = (Extras::default(), Settings::ALL_OFF);
@@ -149,9 +149,9 @@ fn extras_rows(out: &mut String) {
         ExtrasLine::Ui(i) => Settings::ALL_OFF.with_kept(&Settings::from_bits(1 << i)).bits() & 1 << i != 0,
         _ => false,
     };
-    out.push_str("<h3 id=\"ref-game-options\">Game options</h3>\n");
+    out.push_str("<h3 id=\"ref-game-options\">Extras</h3>\n");
     out.push_str(&format!(
-        "<p class=\"lede\"><b>Preferences › Game options</b>. The first line steps through the presets: <b>{}</b>, <b>{}</b>, <b>{}</b> and <b>{}</b>. \
+        "<p class=\"lede\"><b>Preferences › Extras</b>. The first line steps through the presets: <b>{}</b>, <b>{}</b>, <b>{}</b> and <b>{}</b>. \
          The same choice is the <b>Game</b> box on Select Difficulty and the launcher's <b>How to play</b> tab. \
          Lines that change how the game plays carry a tag: <i>{}</i>, <i>{}</i>, <i>{}</i> or <i>{}</i>.</p>\n",
         esc(tr(Preset::Original.key())),

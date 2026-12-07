@@ -5,7 +5,7 @@ The big things each version brought, newest first. Every release, with its downl
 (*Check for updates* on the title menu, then *Update now*).
 
 Almost everything OpenSGolf adds to the original game is **off until you switch it on**, so the game plays as it did in 2002
-unless you choose otherwise. Most of it is in Preferences: *Game options* holds the extras and presets, *Graphics* holds
+unless you choose otherwise. Most of it is in Preferences: *Extras* holds the extras and presets (also on the title menu), *Graphics* holds
 Enhanced graphics and HD.
 
 ## 0.9.16 (4 December 2026)

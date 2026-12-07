@@ -1053,6 +1053,8 @@ impl App {
         self.draw_update_button(g, &s);
         // and "Continue" with the newest save under it (backups.rs)
         self.draw_continue_button(g, &s);
+        // and "Extras..." under Start New Game (extras_ui.rs)
+        self.draw_extras_button(g, &s);
         // and "Course editor..." (editor.rs)
         self.draw_editor_button(g, &s);
         // and the big "Join us on Discord" (welcome.rs)
@@ -1411,7 +1413,8 @@ mod title_layout_tests {
         {
             let editor = crate::editor::title_button_rect();
             let discord = crate::welcome::discord_button_rect();
-            let mut all = vec![files, launcher, mods, cont, editor, discord];
+            let extras = crate::extras_ui::title_button_rect();
+            let mut all = vec![files, launcher, mods, cont, editor, discord, extras];
             if with_update {
                 all.push(update);
             }
@@ -1430,7 +1433,7 @@ mod title_layout_tests {
             }
             // and the logo in the middle (its hover region, main.rs)
             let logo = Rect::new(168.0, 198.0, 472.0, 176.0);
-            for b in [cont, editor, discord] {
+            for b in [cont, editor, discord, extras] {
                 assert!(!meets(&b, &logo), "{b:?} meets the logo");
                 for (k, m) in MENU_BTN.iter().enumerate() {
                     assert!(!meets(&b, m), "{b:?} meets the title's button {k}");

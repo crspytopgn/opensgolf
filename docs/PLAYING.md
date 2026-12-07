@@ -99,11 +99,11 @@ finger (a tap is a click) and a controller (the stick moves the pointer, A click
   chosen, as before. A choice the system does not offer is not shown (on Android the free graphics are not offered once
   your files are in; in the browser the files are chosen on the page, and *Back to the page* returns to it).
 - **How to play**: the four choices of *How would you like to play?* (*The original game*, *Original + helpers*,
-  *OpenSGolf*, *Custom*; see below), the one in use marked. A choice is put in use exactly as Game options puts it;
-  *Custom* opens Game options when you have no mix of your own yet, and *Game options...* opens it at any time.
+  *OpenSGolf*, *Custom*; see below), the one in use marked. A choice is put in use exactly as Extras puts it;
+  *Custom* opens Extras when you have no mix of your own yet, and *Extras...* opens it at any time.
 - **Features**: every option OpenSGolf adds in one list that scrolls (the mouse wheel, a drag with the mouse or a
   finger, the Up, Down, PageUp, PageDown, Home and End keys, with a scroll bar at the right), in groups: *General* (the
-  bug fixes and the update check), the pages of Game options (*Gameplay*, *Sandbox*, *Looks*, *Info*, *Saves*,
+  bug fixes and the update check), the pages of Extras (*Gameplay*, *Sandbox*, *Looks*, *Info*, *Saves*,
   *Controls*), then the pages of the Enhanced graphics settings, starting with Enhanced graphics' own switch. Each group
   has a heading saying what it changes; each line has its tick (or, for a setting with choices, its value, stepped by a
   click) and what it does. A click (a tap that does not drag) puts the change in use at once, saved as Preferences
@@ -250,7 +250,7 @@ and Safari clears a site's storage after some days of use without a visit to it,
   server's copy stays under the code). Test hook: `?board=<url>` in the page's address uses another server (for example
   `node multiplayer/worker/test/serve.mjs 8799`).
 
-**In the game**, with the Import and export saved games extra on (System Functions > Preferences > Game options,
+**In the game**, with the Import and export saved games extra on (System Functions > Preferences > Extras,
 Saves; not in the original; up to 0.4.9 it was part of Course sharing, so settings from then with Course sharing on
 have it on),
 Load Previous Game has two buttons of the port's own under the list: **Import a save file...** (the system's file
@@ -330,7 +330,7 @@ What changes with the size (n is the map's edge in tiles, 50 on the original's m
   instead of a spike with a cliff round it (ground within the
   original's heights is never moved by this). Slopes on and round ground above +10 are shaded softer, so a tall hill's
   far side does not go black, and with Enhanced graphics a tall hill's shadow reaches at most 6 tiles and is never fully
-  dark. The *Rock and snow on high ground* look (Preferences, Game options, Play page) turns ground above about +24 to rock and above
+  dark. The *Rock and snow on high ground* look (Preferences, Extras, Play page) turns ground above about +24 to rock and above
   about +40 to snow (Links a little higher; Desert sandstone rock from lower down and Tropical dark volcanic rock, both with no
   snow); fairways, greens, tees, bunkers and water keep their own look. The heightmap import keeps the
   original's +10 top. Original, Large and Huge maps keep +10.
@@ -454,8 +454,8 @@ not.
 
 The first time the title menu shows for a new player (no settings saved yet), a box asks **How would you like to
 play?** with the four presets above, each with a line on what it means: *The original game*, *Original + helpers*,
-*OpenSGolf* and *Custom*. A choice puts the preset in use exactly as choosing it in Preferences > Game options does
-(gameplay and interface extras; your pauses, update check and controls ticks stay); *Custom* opens Game options to tick
+*OpenSGolf* and *Custom*. A choice puts the preset in use exactly as choosing it in Preferences > Extras does
+(gameplay and interface extras; your pauses, update check and controls ticks stay); *Custom* opens Extras to tick
 your own mix. Nothing is marked as the current choice, and Esc, a right-click or a click outside the box keeps the
 settings as they are (the original game). It is asked once (settings.json's `welcome_shown`, false until the box has
 shown, so closing the game before it comes up asks again next time).
@@ -479,7 +479,7 @@ System Functions > Preferences starts with the original's own four ticks, exactl
 golfers' thoughts**, **Advisor and first-time messages**, **Ambient animals** and **Sound**. Under a divider headed
 *OpenSGolf* come the port's own lines, one per group, each opening a box of its own (the port's, drawn for reading):
 
-- **Game options...**: the OpenSGolf extras box (presets, gameplay, sandbox, looks, info, helpers; see the next section).
+- **Extras...**: the OpenSGolf extras box (presets, gameplay, sandbox, looks, info, helpers; see the next section).
 - **Graphics...**: *HD graphics* and *Enhanced graphics* (two ticks, each off by default; with both off you play in
   Classic, the original's own graphics; they can be on together), *Make HD graphics from my SimGolf files...* (with the
   original files in use; see *Making HD graphics* below), *Pixel-perfect scaling* (also on Enhanced graphics' Display
@@ -502,7 +502,7 @@ The foot of Preferences and of each box says in a sentence what the OpenSGolf li
 screen the line last tapped; a line that opens something opens on the second tap, the first showing what it does; ticks
 and the Text size and Language lines act on the first tap). Typing a letter or digit in Preferences or one of its boxes
 opens Search on it. Ticks change nothing until the box's OK (Enter, or the tick); Esc leaves them as they were. A box
-opened from Preferences (Graphics, Game files, More, Game options, the Enhanced graphics settings, Search, the keys and
+opened from Preferences (Graphics, Game files, More, Extras, the Enhanced graphics settings, Search, the keys and
 Content packs screens) goes back to the box it was opened from when you close it. The settings are the same ones as
 before, kept under the same names in `settings.json`. Test hooks: `--edit "M:2"` opens Preferences, `M:9`, `M:10` and
 `M:11` its Graphics, Game files and More boxes (`SG_POPUP_MOUSE=x,y` leaves the pointer on a line, to show its
@@ -532,7 +532,9 @@ earlier run made); `--screen hd-make` opens the line's question, `--screen hd-re
 
 ## OpenSGolf extras (optional, not in the original)
 
-Preferences (System Functions, Preferences) has a **Game options...** line. It opens a box of optional changes,
+The title menu's **Extras...** button (under *Start New Game*) and Preferences (System Functions,
+Preferences) **Extras...** line open the same box; from the title menu it sets the extras new
+games start with (`--screen extras-title` opens it there for stills). It is a box of optional changes,
 all off unless you tick them. Its first line is **Preset: Original / Original + helpers / OpenSGolf / Custom** (a click
 steps to the next, as the Game box does; it says Custom whenever the ticks are no preset, and the foot of the box
 describes the preset in use while the pointer is on it). Below it the options are sorted by kind on eight pages (tabs
@@ -580,7 +582,7 @@ coming back, set par, hole boundaries, higher staff limits, no new dandelions, t
 freeze golfer happiness, unlock all) or
 slate **Experimental** (the cut content). The foot of the box describes the line under the pointer in a sentence (on a
 touch screen the line last tapped); with none, it says how to read the box. Preferences > More > Search lists every option with
-its place and tag ("Game options > Gameplay · Medium change: Weather that matters..."), and typing a tag's words (*big change*) finds the
+its place and tag ("Extras > Gameplay · Medium change: Weather that matters..."), and typing a tag's words (*big change*) finds the
 options so tagged. With every extra off the game plays exactly as the original. What you tick on the Gameplay, Club,
 Sandbox and Looks pages in a game applies to that game only and is saved with it (a save made with everything off is unchanged);
 new games start with what is ticked on the title screens (the box opened from the title menu, or the Game box of Select
@@ -941,7 +943,7 @@ Preferences > More has a **Search options...** line, and typing a letter or digi
 open does the same: a box that finds an option in any of the Preferences' boxes by its words. Type to narrow the list (each word you type must
 start a word of the option or of its page's name, in any order and any case; Backspace takes back a letter); it shows up
 to ten options at once with where each is, by the Preferences line that leads to it (*Graphics* for HD and Enhanced
-graphics, *Graphics > Water* for an Enhanced graphics page, *Game options > Gameplay* for an extras page, *More* for the
+graphics, *Graphics > Water* for an Enhanced graphics page, *Extras > Gameplay* for an extras page, *More* for the
 bug fixes and the update check, *Controls and keys* for the keyboard controls, *Preferences* for the text size), and how
 many more there are; a box's name finds what is in it (*more*). A click on a found option ticks or
 unticks it, or steps a setting with choices, as on its own page; a click on a key opens Change keys with that action
@@ -1020,7 +1022,7 @@ names). They only add a screen, a tag, a strip, a button or a save: helpers (and
 Ravine and Brush art, the hole flyover), none of them
 changes how the game plays. A new player starts with them off; the *Original + helpers* and *OpenSGolf* presets turn
 them on in one click (the two pauses and the three controls ticks excepted, which stay as you set them), and System
-Functions, Preferences, *Game options...* ticks them on its Info, Play, Saves and Controls pages (the Info page partly by groups) and
+Functions, Preferences, *Extras...* ticks them on its Info, Play, Saves and Controls pages (the Info page partly by groups) and
 Looks page (kept in `settings.json` under `ui_extras`, one tick each; a tick missing there reads as off, and so do they
 all when settings.json has no `ui_extras` at all, as in settings from before the extras or written only by other
 screens), and `--no-extras` turns them all off for one run. With every tick off the game draws and plays exactly as before (the stills of every report, panel and menu
@@ -1327,7 +1329,7 @@ The port's own camera helpers (crates/simgolf/src/views.rs); nothing changes unt
   Shift+Alt+1 to 4 go back to a bookmark and Ctrl+Shift+1 to 4 keep one (for keyboards whose F keys need Fn).
 - **Middle button drag**: dragging with the middle mouse button moves the course whatever tool is held (with the smooth
   camera it coasts on when let go).
-- **More zoom and tilt**: an OpenSGolf extra (Preferences, *Game options...*, Play page, *More zoom and tilt*), off by
+- **More zoom and tilt**: an OpenSGolf extra (Preferences, *Extras...*, Play page, *More zoom and tilt*), off by
   default and on with the *Original + helpers* and *OpenSGolf* presets. With it the zoom (z / x, the wheel, a pinch, the
   dock's buttons) goes on past the original's three levels: three doublings closer than its closest and one further out
   than its farthest, the range photo mode has. **End** and **PageDown** (beside the turns on PageUp and Home) tilt the
@@ -1341,7 +1343,7 @@ The port's own camera helpers (crates/simgolf/src/views.rs); nothing changes unt
   round crown keeps its size, and people shrink only a little from above; and the rules keyed to the zoom (thought bubbles, golfer names, home names) read the nearest of the
   original's levels. Camera bookmarks keep the tilt too. The keys can be moved in Change keys. Kept as `camera_more`
   under `ui_extras` in `settings.json`.
-- **Zoom towards the pointer**: an OpenSGolf extra (Preferences, *Game options...*, Controls page, *Controls: zoom
+- **Zoom towards the pointer**: an OpenSGolf extra (Preferences, *Extras...*, Controls page, *Controls: zoom
   towards the pointer*), off by default and part of the *Modern controls* preset: see *OpenSGolf extras* above.
 - **The right button** is the original's: on the course a right click with a building, path or amenity tool in hand,
   a message showing, a golfer's card open or an employee being moved only puts that away; with an elevation tool it
@@ -1352,7 +1354,7 @@ The port's own camera helpers (crates/simgolf/src/views.rs); nothing changes unt
   #67); that drag is now the **Right-drag panning** extra (Controls page, *Right-drag moves the course*; off by
   default, off for settings saved by 0.4.7, and part of the *Modern controls* preset): with it on, a drag with the right button moves the course and a right click that does not move (less than 5
   pixels) does the original's on release. The middle button and the arrow keys always move the course.
-- **Mouse aim and swing**: an OpenSGolf extra (Preferences, *Game options...*, Controls page, *Aim and swing
+- **Mouse aim and swing**: an OpenSGolf extra (Preferences, *Extras...*, Controls page, *Aim and swing
   with the mouse as by touch*), off by default and in no preset; the extras presets leave it as you have it. In the
   original (and with it off) your pro's shot follows the pointer and a click on the course shoots at once. With it on,
   the mouse aims as a finger does on a phone or tablet (see *Aiming your pro and placing buildings by touch* under
@@ -1426,7 +1428,7 @@ tile x,y to the pointer (`SG_CURSOR_TILE`) and `SG_AREA=f` holds Alt (with `SG_P
 
 ### Random trees
 
-An OpenSGolf extra (Preferences, *Game options...*, Looks page: only which picture each tree gets changes), off by
+An OpenSGolf extra (Preferences, *Extras...*, Looks page: only which picture each tree gets changes), off by
 default and on in the *Original + helpers* and *OpenSGolf* presets; ticks saved before it read as off. In the original a tree brush keeps one look while it is in hand (picked at
 random when you pick the brush, Tab steps it) and the scenic tree tool one of its seven trees until you choose another.
 With **Random trees** on, every tree the woods, pine and palm brushes plant, by a click, a painted stroke, a rectangle or

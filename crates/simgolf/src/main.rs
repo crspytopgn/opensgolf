@@ -1718,6 +1718,11 @@ impl Stage {
                     "scenarios" => app.open_scenarios(),
                     // Mods... from the title menu (content.rs)
                     "content-title" => app.open_content_from_title(),
+                    // Extras... from the title menu (extras_ui.rs)
+                    "extras-title" => {
+                        app.screen = Screen::Menu;
+                        app.open_extras_from_title();
+                    }
                     "land" => app.open_land_screen(),
                     // the launcher (launcher.rs), over the title menu
                     "launcher" => app.screen = Screen::Menu,
@@ -2059,7 +2064,7 @@ impl Stage {
             return;
         }
         // the welcome boxes (welcome.rs): Esc, a right-click or a click outside keeps the settings as they are
-        // (a preset is put in use as Game options' preset line and OK put it; Custom without a mix opens Game options)
+        // (a preset is put in use as Extras' preset line and OK put it; Custom without a mix opens Extras)
         if kind == popup_ui::PopupKind::Welcome {
             self.app.close_popup();
             match self.app.welcome_pick(r) {
@@ -2321,7 +2326,7 @@ impl Stage {
     }
 
     /// What a click (or a key) on the launcher does (launcher.rs): the tab, the tick and the links there, the rest here, as
-    /// the title menu, Preferences and Game options do it.
+    /// the title menu, Preferences and Extras do it.
     fn launcher_act(&mut self, h: launcher::Hit) {
         use launcher::{Hit, Look};
         self.app.ui_sound(0x18);
@@ -2341,8 +2346,8 @@ impl Stage {
             }
             // in a browser the page has the files' picker: back to it (as the title menu's Quit)
             Hit::BackToPage => quit_game(&mut self.app),
-            // a preset put in use as "How would you like to play?" and Game options do; Custom without a mix of the
-            // player's own (or chosen again) opens Game options to tick one
+            // a preset put in use as "How would you like to play?" and Extras do; Custom without a mix of the
+            // player's own (or chosen again) opens Extras to tick one
             Hit::Preset(k) => {
                 let (ex, ui) = (self.app.extras_shown(), extras::settings());
                 let again =
@@ -2831,6 +2836,10 @@ impl Stage {
             if app.mods_button().has(vx, vy) {
                 hit = content::TITLE_HOVER;
             }
+            // the port's own: "Extras..." (extras_ui.rs)
+            if app.extras_button().has(vx, vy) {
+                hit = extras_ui::TITLE_HOVER;
+            }
             // the port's own: "This week's challenge" (mp/title.rs)
             #[cfg(feature = "multiplayer")]
             if mp::title::shown() && app.weekly_button().has(vx, vy) {
@@ -2917,6 +2926,7 @@ impl Stage {
                 editor::EDITOR_HOVER => app.open_editor_start(),
                 welcome::DISCORD_HOVER => app.open_discord(),
                 content::TITLE_HOVER => app.open_content_from_title(),
+                extras_ui::TITLE_HOVER => app.open_extras_from_title(),
                 #[cfg(feature = "multiplayer")]
                 mp::title::HOVER => app.open_weekly_from_title(),
                 _ => quit_game(app),
@@ -3314,7 +3324,7 @@ impl Stage {
             enhanced::backdrop(&mut self.g, &ui::Screen::new(app.draw_w, app.draw_h), false);
         }
         if app.launcher.is_some() {
-            // the launcher over the whole window (launcher.rs), a box it opened (Game options) over it
+            // the launcher over the whole window (launcher.rs), a box it opened (Extras) over it
             app.draw_launcher(&mut self.g, self.fullscreen);
             if app.screen == Screen::Popup {
                 ui::set_face(None);
