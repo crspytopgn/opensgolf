@@ -107,6 +107,11 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="0.9.17" date="2026-12-07">
+      <description>
+        <p>Extras button on the title menu (the Preferences line is now called Extras); bigger people in first person; the land offer stops once all land is bought; optional Nothing stops fast play; End of Year highlights no longer repeat old events in very long games; putting green and driving range previews no longer turn.</p>
+      </description>
+    </release>
     <release version="0.9.16" date="2026-12-04">
       <description>
         <p>First person: golfer-sized scale, speech bubbles and rounder golfers, and your pro's round can be played from the walk camera; optional easier-to-read Histograph; last week's weekly challenge winner plays in tournaments; singular wording for counts of one and text kept inside its boxes.</p>
