@@ -327,7 +327,10 @@ impl Club {
         let diff = self.difficulty;
         let k = self.ceo_count;
         let mut ceo = v == 1 && present & 4 == 0 && k < 8 && self.par(2 + 2 * k) != 0;
-        let mut comm = v == 3 && present & 2 == 0 && !self.island && (self.purchases + 2) * (diff + 2) * 50 < rating;
+        // with the original's bugs fixed (docs/FIXES.md 18) he no longer comes once every tract is bought: the exe sends him
+        // (and asks to buy land) on every turn the rating allows, with nothing left to sell
+        let sold_out = self.land_sold_out && crate::fixes::on();
+        let mut comm = v == 3 && present & 2 == 0 && !self.island && !sold_out && (self.purchases + 2) * (diff + 2) * 50 < rating;
         let mut heir =
             v == 5 && present & 4 == 0 && (self.donations + 1) * (self.donations + 1) * 25 < rating && self.landmarks_owned < 0xffff;
         // the port's Cheats box, "Force a VIP visit now" (cheats.rs): this pair brings a visitor whatever its number and the
@@ -590,6 +593,27 @@ mod tests {
             ["Wealthy Heiress Ivana Richman has decided not to donate a landmark to your course. 'I don't like this course much.' \
               she comments. 'I'll be back in a few months.'"]
         );
+    }
+
+    #[test]
+    fn with_the_bugs_fixed_the_commissioner_stops_coming_once_all_land_is_bought() {
+        let commissioner_comes = |sold_out: bool, fixed: bool| {
+            crate::fixes::set(fixed);
+            let mut cl = Club::default();
+            cl.holes[1].par = 4;
+            cl.difficulty = 0;
+            cl.ratings.fun = 1000;
+            cl.land_sold_out = sold_out;
+            // pair 3 (the second golfer in slot 7) is the commissioner's turn
+            cl.vip_check(&mut ExeRng::from_clock(1), 7, false);
+            crate::fixes::set(false);
+            cl.g[7].vip() == 0x40
+        };
+        assert!(commissioner_comes(false, false));
+        assert!(commissioner_comes(false, true));
+        // the exe sends him with nothing left to sell
+        assert!(commissioner_comes(true, false));
+        assert!(!commissioner_comes(true, true));
     }
 
     #[test]

@@ -73,6 +73,14 @@ pub fn roll(land: &Land, purchases: i32, rng: &mut ExeRng) -> [Tract; 9] {
     out
 }
 
+/// Whether any tract still has land for sale (out-of-bounds tiles); false once every tract is bought.
+pub fn for_sale(land: &Land) -> bool {
+    (0..9).any(|i| {
+        let (a0, b0) = origin(i);
+        (0..side()).any(|db| (0..side()).any(|da| land.ty[((a0 + da) * mn() + b0 + db) as usize] == T_OUT))
+    })
+}
+
 /// Buys tract i: its out-of-bounds tiles take back their types from before the border (heights, flags and objects stay).
 pub fn buy(land: &mut Land, i: usize) {
     let (a0, b0) = origin(i);
@@ -151,6 +159,7 @@ mod tests {
     #[test]
     fn prices_and_buying() {
         let mut land = Land::from_terrain(&crate::terrain::Terrain::default(), 0);
+        assert!(!for_sale(&land), "nothing out of bounds, nothing for sale");
         let (a0, b0) = origin(4);
         for da in 0..side() {
             for db in 0..side() {
@@ -168,7 +177,9 @@ mod tests {
         assert!((120..=240).contains(&tr[4].price), "{}", tr[4].price);
         assert_eq!(tr[4].top[0], 13);
         assert!(describe(&tr[4], 4, 0).starts_with("Buy tract #5, 25 acres of trees"));
+        assert!(for_sale(&land));
         buy(&mut land, 4);
+        assert!(!for_sale(&land), "the last tract bought");
         assert_eq!(land.ty[(a0 * mn() + b0) as usize], 13);
         assert_eq!(roll(&land, 1, &mut rng)[4].oob, 0);
     }

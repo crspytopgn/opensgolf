@@ -745,6 +745,8 @@ pub struct App {
     /// The tick the End of Year report reads (0x44cff0 reads the date of the moment it opens: the year index of the tick
     /// that ends the year, so 2000 + n after the n-th season, the year just finished).
     pub year_end_tick: u32,
+    /// The year-end report waits for normal speed (the Nothing stops fast play extra, `fast_play_on`).
+    pub year_end_due: bool,
     pub roster_offset: usize,
     /// The accomplishment snapshots still to take (id and map point), and the snapshots taken this session.
     pub snapshot_due: Vec<(usize, (i32, i32))>,
@@ -1178,6 +1180,7 @@ impl App {
             cust: None,
             year_notice: String::new(),
             year_end_tick: 0,
+            year_end_due: false,
             roster_offset: 0,
             snapshot_due: Vec::new(),
             snapshots: HashMap::new(),
@@ -2927,7 +2930,17 @@ impl App {
             self.econ.cash = 10000.0 * Economy::UNIT;
         }
         self.club.island = self.land.as_ref().map(|l| l.slot.record().coast == 2).unwrap_or(false);
-        if std::mem::take(&mut self.club.land_offer) {
+        // every tract bought (docs/FIXES.md 18): the commissioner stops coming (vips.rs `vip_check`), and an approval
+        // given before the last tract was bought is let go, as there is nothing left to buy
+        if tick.is_multiple_of(32) || self.club.land_offer {
+            self.club.land_sold_out = self.land.as_ref().is_some_and(|l| !sg_core::tracts::for_sale(l));
+        }
+        if self.club.land_sold_out && sg_core::fixes::on() {
+            self.club.land_offer = false;
+            self.club.land_kept = false;
+        }
+        // the Nothing stops fast play extra: the question waits for normal speed (`fast_play_on`)
+        if !self.fast_play_on() && std::mem::take(&mut self.club.land_offer) {
             // the commissioner approved an expansion: sound 56 and the question; yes shows the tracts
             self.ui_sound(56);
             if self.ui_ok {
@@ -3062,6 +3075,11 @@ impl App {
             self.top10_year_end();
             #[cfg(feature = "multiplayer")]
             self.rival_year_end();
+        }
+        // a year-end report that waited for normal speed (the Nothing stops fast play extra) comes now
+        if self.year_end_due && !self.fast_play_on() && self.screen == Screen::Play {
+            self.year_end_due = false;
+            self.show_year_end();
         }
         self.wildlife_tick();
         self.tourney_after_tick();
@@ -4086,6 +4104,12 @@ impl App {
         }
     }
 
+    /// The Nothing stops fast play extra (extras.rs) at work: the game runs faster than normal, so the commissioner's land
+    /// question and the year-end report wait for normal speed and a great shot's SimFoto does not hold the game.
+    pub fn fast_play_on(&self) -> bool {
+        crate::extras::fast_play_on() && self.speed > 1
+    }
+
     /// The Information menu's Buy land line (the Keep the land offer extra): shown while an approval waits.
     pub fn land_waiting(&self) -> bool {
         self.club.extras.keep_land && self.club.land_kept
@@ -4141,6 +4165,7 @@ impl App {
         self.club.purchases += 1;
         // the approval the Keep the land offer extra kept is used
         self.club.land_kept = false;
+        self.club.land_sold_out = self.land.as_ref().is_some_and(|l| !sg_core::tracts::for_sale(l));
         println!("bought tract {} for {}", i + 1, crate::ui::money(cost as i64));
         self.screen = Screen::Play;
         self.dirty = true;

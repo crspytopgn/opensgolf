@@ -241,6 +241,12 @@ pub struct Settings {
     /// before it that are theirs, `follow_helpers`).
     #[serde(default)]
     pub clear_histograph: bool,
+    /// Nothing stops the game while it runs faster than normal (`App::fast_play_on`): the County commissioner's land
+    /// question and the year-end report wait until the speed is back at normal, and a great shot's SimFoto is told on the
+    /// ticker instead of holding the game. Off by default: the original stops for each of them. A preset leaves it as the
+    /// player has it, as the pauses (it changes when the game runs).
+    #[serde(default)]
+    pub fast_play_on: bool,
 }
 
 impl Settings {
@@ -302,6 +308,7 @@ impl Settings {
         sky_beyond: false,
         land_beyond: false,
         clear_histograph: true,
+        fast_play_on: false,
     };
     pub const ALL_OFF: Settings = Settings {
         people: false,
@@ -356,6 +363,7 @@ impl Settings {
         sky_beyond: false,
         land_beyond: false,
         clear_histograph: false,
+        fast_play_on: false,
     };
 
     /// The ticks as the Extras box's checkbox bits (in `UI_KEYS` order).
@@ -413,6 +421,7 @@ impl Settings {
             self.sky_beyond,
             self.land_beyond,
             self.clear_histograph,
+            self.fast_play_on,
         ]
         .iter()
         .enumerate()
@@ -474,6 +483,7 @@ impl Settings {
             sky_beyond: on(49),
             land_beyond: on(50),
             clear_histograph: on(51),
+            fast_play_on: on(52),
         }
     }
 
@@ -505,6 +515,7 @@ impl Settings {
             dark_menus: from.dark_menus,
             sky_beyond: from.sky_beyond,
             land_beyond: from.land_beyond,
+            fast_play_on: from.fast_play_on,
             ..*self
         }
     }
@@ -519,7 +530,7 @@ impl Default for Settings {
 
 /// The interface extras' lines on the Extras box's Interface page (extras_ui.rs), one tick per extra in `Settings::bits`
 /// order (text keys in lang/en.txt).
-pub const UI_KEYS: [&str; 52] = [
+pub const UI_KEYS: [&str; 53] = [
     "STR_EXTRAS_PEOPLE",
     "STR_EXTRAS_HISTORY",
     "STR_EXTRAS_NAME_TAGS",
@@ -572,6 +583,7 @@ pub const UI_KEYS: [&str; 52] = [
     "STR_EXTRAS_SKY_BEYOND",
     "STR_EXTRAS_LAND_BEYOND",
     "STR_EXTRAS_CLEAR_HISTOGRAPH",
+    "STR_EXTRAS_FAST_PLAY_ON",
 ];
 
 /// The update check's value when settings.json has none (`Settings::update_check`).
@@ -639,6 +651,10 @@ pub fn pause_background() -> bool {
 }
 pub fn pause_events() -> bool {
     settings().pause_events
+}
+/// Whether nothing stops the game while it runs faster than normal (`App::fast_play_on`).
+pub fn fast_play_on() -> bool {
+    settings().fast_play_on
 }
 pub fn landing_map() -> bool {
     settings().landing_map
@@ -1636,7 +1652,7 @@ mod tests {
         let f = Settings { save_files: true, ..Settings::ALL_OFF };
         assert_eq!(f.bits(), 1 << 22);
         assert_eq!(Settings::from_bits(f.bits()), f);
-        assert_eq!(UI_KEYS.len(), 52);
+        assert_eq!(UI_KEYS.len(), 53);
     }
 
     #[test]

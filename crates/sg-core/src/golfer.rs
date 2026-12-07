@@ -393,6 +393,11 @@ pub struct Club {
     pub celeb_homes: i32,
     /// The property is an island (no commissioner comes) and a sandbox game (no visitors come).
     pub island: bool,
+    /// Every tract of the property is bought (set by the game from the land, `tracts::for_sale`): with the original's bugs
+    /// fixed (docs/FIXES.md) the County commissioner stops coming, as there is no land left to approve. Not saved: the
+    /// game sets it again from the land.
+    #[serde(skip)]
+    pub land_sold_out: bool,
     pub sandbox: bool,
     /// Building kinds unlocked (0x5a6364): kinds below it may be built. Starts at 6, 17 in sandbox; only ever grows.
     pub unlocked: i32,
@@ -588,6 +593,7 @@ impl Club {
             land_offer: false,
             celeb_homes: 0,
             island: false,
+            land_sold_out: false,
             sandbox: false,
             unlocked: 6,
             celebrities: Vec::new(),
