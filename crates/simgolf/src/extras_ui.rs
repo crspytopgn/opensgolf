@@ -281,10 +281,10 @@ const PAGE_LINES: [&[ExtrasLine]; 8] = {
         // People, extra reports, messages, loan interest on its own line, home-site details, path help, unlock info,
         // design names, editing what golfers say, the clearer Histograph
         &[Group(0), Group(1), Group(2), U(39), U(19), U(4), U(32), U(37), U(43), U(51)],
-        // the faster top speed, the hole flyover, showing a whole hole, practising a hole, challenges and the design lab,
+        // the faster top speed, nothing stopping fast play, the hole flyover, showing a whole hole, practising a hole, challenges and the design lab,
         // pausing while the pro aims, more zoom and tilt, rock and snow on a Giant map's high ground, what the camera shows
         // beyond the land (looks, here beside the camera as the Looks page is full)
-        &[U(38), U(29), U(40), U(42), U(33), U(30), U(46), U(48), ExtrasLine::Beyond],
+        &[U(38), U(52), U(29), U(40), U(42), U(33), U(30), U(46), U(48), ExtrasLine::Beyond],
         // autosave, the Load list newest first (with backups), import and export saved games, sharing, save pictures
         &[U(5), U(31), U(22), U(7), U(6)],
         // zoom towards the pointer, right click puts the tool away, drag to place, right-drag panning, edge scrolling, mouse
@@ -439,6 +439,7 @@ const UI_DESC: [&str; crate::extras::UI_KEYS.len()] = [
     "STR_EXTRAS_DESC_BEYOND",
     "STR_EXTRAS_DESC_BEYOND",
     "STR_EXTRAS_DESC_CLEAR_HISTOGRAPH",
+    "STR_EXTRAS_DESC_FAST_PLAY_ON",
 ];
 
 /// A line's description (what ticking it changes; for the preset line, what the preset in use is).
@@ -1300,8 +1301,8 @@ mod tests {
         assert_eq!(page_lines(7), [14, 25, 15, 20, 27, 24, 41, 44, 8, 9].map(ExtrasLine::Ui));
         // the Saves page holds the saving and sharing ticks only, autosave first
         assert_eq!(page_lines(6), [5, 31, 22, 7, 6].map(ExtrasLine::Ui));
-        // the Play page: the speed, the hole tools, the pro, the camera, the mountains' look, beyond the land
-        let mut play = [38, 29, 40, 42, 33, 30, 46, 48].map(ExtrasLine::Ui).to_vec();
+        // the Play page: the speed, nothing stopping fast play, the hole tools, the pro, the camera, the mountains' look, beyond the land
+        let mut play = [38, 52, 29, 40, 42, 33, 30, 46, 48].map(ExtrasLine::Ui).to_vec();
         play.push(ExtrasLine::Beyond);
         assert_eq!(page_lines(5), play);
         // walk-ins and hole boundaries are gameplay; walk-ins a light touch

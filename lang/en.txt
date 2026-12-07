@@ -4032,3 +4032,5 @@ STR_HISTO_ORD_ND                        :{N}nd
 STR_HISTO_ORD_RD                        :{N}rd
 STR_HISTO_ORD_TH                        :{N}th
 STR_HISTO_ZOOMED                        :Zoomed in: right click, or pick a range at the top, to go back.
+STR_EXTRAS_FAST_PLAY_ON                 : Nothing stops fast play
+STR_EXTRAS_DESC_FAST_PLAY_ON            :While the game runs faster than normal, nothing stops it: the County commissioner's land question and the year-end report wait until you are back at normal speed, and great-shot SimFotos are told on the ticker instead of holding the game.

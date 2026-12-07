@@ -1246,7 +1246,13 @@ impl App {
             return;
         }
         let first = self.show_snapshots && self.club.first_great_shot(self.club.g[g].hole);
-        let held = pro || (first && self.club.gary == -1);
+        let mut held = pro || (first && self.club.gary == -1);
+        // the Nothing stops fast play extra: a photo that would wait for a click is gone after a frame, its words on the
+        // ticker
+        if held && self.fast_play_on() {
+            held = false;
+            self.post_message(&text, 1, g as i32);
+        }
         self.ui_sound(0x95);
         println!("[{:6.1}s] great shot (photo {l},{t} to {r},{b}): {text}", self.sim_time);
         self.great_shot = Some(GreatShot { g, bad, text, rect: (l, t, r, b), ground, air, held, date: self.simfoto_date(), shown: false });
@@ -1506,6 +1512,15 @@ impl App {
         // OpenSGolf extras (year_ui.rs): the year in numbers marks the year's end, and its page comes after this one
         self.year_mark();
         self.xs.year_page = false;
+        // the Nothing stops fast play extra: the report waits for normal speed (app.rs club_tick)
+        self.year_end_due = self.fast_play_on();
+        if !self.year_end_due {
+            self.show_year_end();
+        }
+    }
+
+    /// The year-end report's screen over the course (the report of the year `year_end_tick` ended).
+    pub fn show_year_end(&mut self) {
         if self.ui_ok && self.screen == Screen::Play {
             self.screen = Screen::YearEnd;
             self.screen_jingle(0x7f, Screen::YearEnd);

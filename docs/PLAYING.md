@@ -1146,6 +1146,13 @@ compare pixel for pixel with the build before the extras).
   Golfer edits, saved with the game.
 - **Faster top speed** (a Play page tick; off, on in the helper presets): ] and the touch Speed button go on to **x16**
   after x8. How fast the game really runs at x16 depends on the computer.
+- **Nothing stops fast play** (a Play page tick; off, and the presets leave it as you set it, as the pauses): while the
+  game runs faster than normal (x2 and up), nothing stops it. The County commissioner's "Do you wish to purchase
+  additional land?" question waits until the speed is back at normal (his approval is on the ticker as before), and so
+  does the year-end report (only the last one, if several years went by); a great shot's SimFoto that would wait for a
+  click is shown for a moment and its words go on the ticker. For leaving the game running fast to watch how holes
+  play. The Pause on big news tick still pauses when it is on. With the original's bugs fixed the commissioner also stops
+  coming once every tract is bought (docs/FIXES.md 18).
 - **Show a whole hole** (a Play page tick; off, on in the helper presets): Hole Stats gets a **Show hole** button, and
   the hole keys (1 to 9, Shift for 10 to 18) frame the whole hole on the screen, tees, yardage markers and green, in the
   part over the dock's panel, instead of the original's jump that only centres the camera between the back tee and the
@@ -1285,7 +1292,7 @@ month C (from 0) up as a tap would;
 `landing` shows the landing map of the first open hole, or of hole N with `SG_LANDING_HOLE=N`, and with
 `SG_LANDING_SHOW=M[,1]` shows M (0 the shots, 1 landings, 2 waiting, 3 complaints), for the whole course with 1; `SG_HOLECOMMENTS=P[,N]` shows comments by hole for period P, 0 this
 month, 1 last month, 2 this year, scrolled N holes down;
-`SG_PEOPLE_SORT=COL[,1]` sorts the People list by column COL, downward with 1; `--screen histograph` with
+`SG_SPEED=N` starts at game speed N (2, 4, 8 or 16; for timed runs of Nothing stops fast play), `SG_PEOPLE_SORT=COL[,1]` sorts the People list by column COL, downward with 1; `--screen histograph` with
 `SG_HISTO_DEMO=1` fills the history with a busy made-up club and `SG_HISTO_VIEW=RANGE,EVENTS,HIDDEN[,MONTH[,FROM,TO]]` sets
 the easier-to-read Histograph's range (months, 0 for all), events (0 all, 1 big, 2 dots, 3 members only), hidden lines
 (bits: 1 skill, 2 cash, 4 fun), a tapped month and a zoomed span), `--edit "M:6"` opens the extras box.

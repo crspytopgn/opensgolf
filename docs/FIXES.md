@@ -29,6 +29,7 @@ their code was read). Each entry says whether the port had the bug, why, and wha
 | 9 | A new arrival overwrites a slow golfer still on the course | yes | original | setting |
 | 11 | A click on the zoomed-out Golfers panel list picks the wrong golfer | yes | original | setting |
 | 17 | The chosen theme pack is forgotten when the game starts again | yes | original | setting |
+| 18 | The County commissioner keeps offering land after every tract is bought | yes | original | setting |
 | 10 | Other checks: sprite queue cap, more than 32 golfers drawn, full accomplishment history, Shift+T, Esc in Preferences and the world map, the ball's shadow | no | | |
 
 ## 1. Water above sea level (black triangles at waterfalls and on slopes)
@@ -201,3 +202,13 @@ Standard, so a pack of the player's own had to be picked again every time. With 
 settings.json (`theme_pack`; picking Standard, or leaving the screen with a key, removes it) and comes back at the next
 start while its folder is still under Themes (`files_ui::remembered_theme_pack`, crates/simgolf/src/files_ui.rs). Stills
 (`--png`) and timed runs (`--time`) always start on Standard.
+
+## 18. Land offered when there is none left
+
+The County commissioner comes on his visitor turn whenever the club's rating is over his mark ((purchases + 2) *
+(difficulty + 2) * 50, golf.exe 0x45ea24 to 0x45ea78), and a pleased round always ends with his approval and the question
+"Do you wish to purchase additional land?" (0x4266b0 sets the question's flag with no other test). Neither looks at the
+land: once every tract is bought, purchases stops going up, his mark stops rising, and he comes back and asks again every
+few game days. On a fast speed the question (which stops the game) came about every 50 seconds. With the setting he no
+longer comes once no tract has out-of-bounds land left (`Club::land_sold_out`, set from `tracts::for_sale`; vips.rs
+`vip_check`), and an approval still waiting from before the last tract was bought is let go (app.rs `club_tick`).

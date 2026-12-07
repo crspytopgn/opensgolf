@@ -1896,6 +1896,10 @@ impl Stage {
         if std::env::var_os("SG_PAUSED").is_some() {
             app.paused = true;
         }
+        // SG_SPEED=N starts at game speed N (2, 4, 8 or 16), as ] does, for timed runs of the Nothing stops fast play extra
+        if let Some(s) = std::env::var("SG_SPEED").ok().and_then(|v| v.parse::<u8>().ok()).filter(|s| [2, 4, 8, 16].contains(s)) {
+            app.act(sg_core::action::Action::Speed(s));
+        }
         // SG_TAPE and SG_AREA: the measuring tape and the brush's rectangle and fill, for stills (build_tools.rs)
         build_tools::test_hooks(&mut app);
         // SG_STAFF_VIEW=1 shows the staff areas (Shift+A, staffview_ui.rs), for stills
