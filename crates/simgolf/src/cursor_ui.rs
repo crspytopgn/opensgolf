@@ -289,7 +289,12 @@ impl App {
                         layers.push((body, shadow, flat));
                     }
                 }
-                let facing = self.turn & 3;
+                // Tab turns the building's own picture, as the object is placed facing that way. The whole-lot picture of a
+                // putting green or driving range never turns (the exe draws its view 0, 0x41a36a): the lot is laid out the
+                // same way whatever the turn (its hut or shop on the anchor tile, 0x463180 cases 6 and 10, the range's
+                // facing even cleared to 0), so a turned picture showed the hut or shop where it would not stand. It still
+                // follows the camera, so it matches the lot as placed in every view. A driving range never turns.
+                let facing = if whole.is_some() || kind == land::K_DRIVING_RANGE { 0 } else { self.turn & 3 };
                 for &(body, _, flat) in &layers {
                     if flat {
                         self.preview_quad(g, u, body, quarter, facing, 0, x, z, look);

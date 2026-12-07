@@ -880,6 +880,10 @@ fn panel_test_hooks(app: &mut App) {
             app.design_hover = d;
         }
     }
+    // SG_TURN=n turns the building tool n quarter turns, as Tab does
+    if let Some(n) = std::env::var("SG_TURN").ok().and_then(|v| v.parse::<i32>().ok()) {
+        app.turn = n & 3;
+    }
     // SG_PAINT=type arms the terrain brush that paints that tile type (0 the tee, 1 the green)
     if let Some(k) = std::env::var("SG_PAINT").ok().and_then(|v| v.parse::<i32>().ok()).and_then(|t| PAINT.iter().position(|p| p.ty == t)) {
         app.edit = true;
