@@ -46,9 +46,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 pub const METRE: f32 = TILE_SIZE / (25.0 * 0.9144);
 /// How much bigger than life people stand against the course in the walk. The course is drawn at its true size (25 yards a
 /// tile) but its buildings and trees keep the overhead art's generous size, so a walker at a true 1.7 m felt like an ant
-/// among them. In the overhead view a big tree stands about twice a golfer's height and a clubhouse three or four times;
-/// at this scale the walk has nearly the same.
-pub const HERO: f32 = 3.0;
+/// among them; at three times life they looked like giants among the trees. Twice life (with the trees a little bigger,
+/// `walk_objects::TREE_SCALE`) sits between the two.
+pub const HERO: f32 = 2.0;
 /// A metre at the people's scale: the walker's stride, the follow camera's distance and the like grow with them.
 pub const PM: f32 = HERO * METRE;
 /// The eye's height over the ground: a person's, at the walk's people scale.

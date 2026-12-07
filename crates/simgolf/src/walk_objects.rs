@@ -50,7 +50,7 @@ const GOLFER: f32 = 1.04 * crate::walk::HERO;
 const PERSON: f32 = 1.8 * crate::walk::HERO * M;
 /// Trees' size against the overhead art's (whose trees are drawn far larger than the ground they stand on): a big tree
 /// stands about seven or eight times a golfer's height, not a dozen.
-const TREE_SCALE: f32 = 0.3;
+const TREE_SCALE: f32 = 0.36;
 /// Trees nearer than this are drawn in the round (walk_trees.rs); further ones as upright pictures, which look the same
 /// from so far and cost far less.
 const TREE_SOLID_NEAR: f32 = 110.0 * M;
