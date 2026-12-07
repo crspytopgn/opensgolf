@@ -479,7 +479,7 @@ System Functions > Preferences starts with the original's own four ticks, exactl
 golfers' thoughts**, **Advisor and first-time messages**, **Ambient animals** and **Sound**. Under a divider headed
 *OpenSGolf* come the port's own lines, one per group, each opening a box of its own (the port's, drawn for reading):
 
-- **Extras: first-person view and more...**: the OpenSGolf extras box (presets, gameplay, sandbox, looks, info, helpers; see the next section).
+- **Extras...**: the OpenSGolf extras box (presets, gameplay, sandbox, looks, info, helpers; see the next section).
 - **Graphics...**: *HD graphics* and *Enhanced graphics* (two ticks, each off by default; with both off you play in
   Classic, the original's own graphics; they can be on together), *Make HD graphics from my SimGolf files...* (with the
   original files in use; see *Making HD graphics* below), *Pixel-perfect scaling* (also on Enhanced graphics' Display
@@ -532,8 +532,8 @@ earlier run made); `--screen hd-make` opens the line's question, `--screen hd-re
 
 ## OpenSGolf extras (optional, not in the original)
 
-The title menu's **Extras and first-person...** button (under *Start New Game*) and Preferences (System Functions,
-Preferences) **Extras: first-person view and more...** line open the same box; from the title menu it sets the extras new
+The title menu's **Extras...** button (under *Start New Game*) and Preferences (System Functions,
+Preferences) **Extras...** line open the same box; from the title menu it sets the extras new
 games start with (`--screen extras-title` opens it there for stills). It is a box of optional changes,
 all off unless you tick them. Its first line is **Preset: Original / Original + helpers / OpenSGolf / Custom** (a click
 steps to the next, as the Game box does; it says Custom whenever the ticks are no preset, and the foot of the box
