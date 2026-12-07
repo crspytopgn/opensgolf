@@ -8,6 +8,23 @@ Almost everything OpenSGolf adds to the original game is **off until you switch 
 unless you choose otherwise. Most of it is in Preferences: *Extras* holds the extras and presets (also on the title menu), *Graphics* holds
 Enhanced graphics and HD.
 
+## 0.9.17 (7 December 2026)
+
+- **Extras on the title menu:** a new *Extras...* button under Start New Game opens the extras box straight from the
+  title menu. In Preferences its line is now called *Extras...* too (it was *Game options...*).
+- **Bigger people in first person:** in the walk camera (F12) golfers, staff and the eye stand about half as tall again,
+  and trees are a fifth bigger, so a golfer looks the right size against the course. Walking speed and the follow
+  camera grow with them.
+- **No land offer once all land is bought:** the County commissioner kept asking whether you wanted more land even when
+  every tract was already yours (the original game does the same). He now stops coming once there is nothing left to
+  buy. This is under *Fix the original game's bugs*, so unticking that brings the old behaviour back.
+- **Nothing stops fast play (optional):** a new line on the Play page of Extras, off by default. While the game runs
+  faster than normal, the land question and the year-end report wait until you are back at normal speed, and a
+  great-shot SimFoto shows for a moment and goes on the ticker instead of waiting for a click.
+- **End of Year highlights** no longer bring back old events (such as "Hole 7 opened.") in games past about 62 years.
+- **Putting green and driving range previews** no longer turn with Tab. The lots are always laid out the same way, so the
+  preview now shows where the hut or shop will really stand.
+
 ## 0.9.16 (4 December 2026)
 
 - **First person feels golfer-sized:** in the walk camera (F12) people and the eye stand taller, trees are smaller and
