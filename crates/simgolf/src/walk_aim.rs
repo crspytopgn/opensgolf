@@ -20,7 +20,7 @@
 use crate::app::App;
 use crate::gfx::{Gfx, Mat4};
 use crate::ui::{rgba, Screen as Ui, F_ARIAL10};
-use crate::walk::{heading, Cam, EYE, METRE};
+use crate::walk::{heading, Cam, EYE, METRE, PM};
 use crate::Stage;
 use miniquad::KeyCode;
 use sg_core::terrain::{Terrain, TILE_SIZE};
@@ -384,10 +384,10 @@ impl Stage {
         let mix = |a: f32, b: f32| a + (b - a) * h;
         let (s, c) = self.walk.aim.yaw.to_radians().sin_cos();
         let (dx, dz) = (s, -c);
-        let back = mix(6.5 * METRE, 0.32 * span);
-        let side = mix(2.2 * METRE, 0.0);
+        let back = mix(5.0 * PM, 0.32 * span);
+        let side = mix(1.7 * PM, 0.0);
         let up = mix(1.5 * EYE, 0.62 * span);
-        let ahead = mix(22.0 * METRE, 0.62 * span);
+        let ahead = mix(17.0 * PM, 0.62 * span);
         let p = [gx - dx * back - dz * side, ground + up, gz - dz * back + dx * side];
         let (ax, az) = (gx + dx * ahead, gz + dz * ahead);
         let at = [ax, app.terrain.height_at(ax, az) + mix(0.15 * EYE, 0.0), az];

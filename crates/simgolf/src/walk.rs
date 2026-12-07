@@ -46,12 +46,15 @@ use std::sync::atomic::{AtomicBool, Ordering};
 pub const METRE: f32 = TILE_SIZE / (25.0 * 0.9144);
 /// How much bigger than life people stand against the course in the walk. The course is drawn at its true size (25 yards a
 /// tile) but its buildings and trees keep the overhead art's generous size, so a walker at a true 1.7 m felt like an ant
-/// among them; cartoon golf games stand their golfers taller against the world, and so does the walk.
-pub const HERO: f32 = 1.3;
+/// among them. In the overhead view a big tree stands about twice a golfer's height and a clubhouse three or four times;
+/// at this scale the walk has nearly the same.
+pub const HERO: f32 = 3.0;
+/// A metre at the people's scale: the walker's stride, the follow camera's distance and the like grow with them.
+pub const PM: f32 = HERO * METRE;
 /// The eye's height over the ground: a person's, at the walk's people scale.
 pub const EYE: f32 = 1.7 * HERO * METRE;
-/// Walking speed (metres a second), and how many times that with Shift.
-const SPEED: f32 = 5.0;
+/// Walking speed (people-scale metres a second: it grows with them), and how many times that with Shift.
+const SPEED: f32 = 3.85;
 const FAST: f32 = 4.0;
 /// How quickly the walk gets up to speed and stops (per second; higher is quicker).
 const ACCEL: f32 = 7.0;
@@ -68,10 +71,10 @@ const NEAR: f32 = 0.3 * METRE;
 /// The far plane: past the hills on the horizon.
 const FAR: f32 = 26000.0;
 /// How far a walker keeps from a wall or a trunk.
-const BODY: f32 = 0.4 * METRE;
+const BODY: f32 = 0.3 * PM;
 /// The head's bob while walking: its height and the length of a step.
-const BOB: f32 = 0.03 * METRE;
-const STEP: f32 = 0.75 * METRE;
+const BOB: f32 = 0.023 * PM;
+const STEP: f32 = 0.58 * PM;
 /// The key that turns the walk camera on and off (one the game leaves unused).
 pub const KEY: KeyCode = KeyCode::F12;
 /// The same, a key that needs no fn on a laptop (a Mac's F12 is its volume key): ` (the key left of 1, or of Z on a Mac's
@@ -715,7 +718,7 @@ impl Stage {
         let ahead = (h[0] as i32 - h[1] as i32) as f32;
         let right = (h[3] as i32 - h[2] as i32) as f32;
         let len = (ahead * ahead + right * right).sqrt().max(1.0);
-        let speed = SPEED * METRE * if self.shift { FAST } else { 1.0 };
+        let speed = SPEED * PM * if self.shift { FAST } else { 1.0 };
         let ([fx, fz], [rx, rz]) = c.axes();
         let want = [(fx * ahead + rx * right) / len * speed, (fz * ahead + rz * right) / len * speed];
         let rate = if ahead == 0.0 && right == 0.0 { BRAKE } else { ACCEL };
@@ -741,7 +744,7 @@ impl Stage {
         // the head's bob, with the pace
         let pace = (v[0] * v[0] + v[1] * v[1]).sqrt();
         self.walk.bob += pace * dt / STEP * std::f32::consts::PI;
-        self.walk.bob_amp = ease(self.walk.bob_amp, (pace / (SPEED * METRE)).min(1.0), 6.0, dt);
+        self.walk.bob_amp = ease(self.walk.bob_amp, (pace / (SPEED * PM)).min(1.0), 6.0, dt);
         let target = eye_height(terrain, c.x, c.z) + self.walk.bob.sin().abs() * BOB * self.walk.bob_amp;
         self.walk.eye_y = Some(match self.walk.eye_y {
             Some(y) if (y - target).abs() < 3.0 * METRE => ease(y, target, 14.0, dt),
@@ -877,12 +880,12 @@ impl Stage {
                     let (s, k) = deg.to_radians().sin_cos();
                     let (ox, oz) = (dx * k - dz * s, dx * s + dz * k);
                     let head = ground + 0.97 * EYE;
-                    ([gx + ox * 1.6 * METRE, head, gz + oz * 1.6 * METRE], [gx, head, gz], 2.5)
+                    ([gx + ox * 1.23 * PM, head, gz + oz * 1.23 * PM], [gx, head, gz], 2.5)
                 } else {
-                    let back = 6.5 * METRE;
-                    let side = 2.2 * METRE;
+                    let back = 5.0 * PM;
+                    let side = 1.7 * PM;
                     let p = [gx - dx * back - dz * side, ground + 1.5 * EYE, gz - dz * back + dx * side];
-                    let at = [gx + dx * 22.0 * METRE, ground + 0.15 * EYE, gz + dz * 22.0 * METRE];
+                    let at = [gx + dx * 17.0 * PM, ground + 0.15 * EYE, gz + dz * 17.0 * PM];
                     (p, at, 2.5)
                 }
             }
@@ -1239,7 +1242,7 @@ impl App {
                 continue;
             }
             // just over the head: a person stands 1.8 m at the walk's people scale
-            let c = vp.apply([x, self.terrain.height_at(x, z) + 2.15 * HERO * METRE, z]);
+            let c = vp.apply([x, self.terrain.height_at(x, z) + 2.15 * PM, z]);
             if c[3] <= 0.0 {
                 continue;
             }
