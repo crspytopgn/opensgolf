@@ -1334,7 +1334,7 @@ STR_MENU_PREFS_TEXT_SIZE                : Text size: {SIZE}
 # Preferences' layout (the port's own, prefs_ui.rs): the original's four ticks, a divider, then one line per group of the
 # port's options, each opening a box (Text size steps at once). The options start with a space.
 STR_PREFS_DIVIDER                       :OpenSGolf
-STR_PREFS_GAME_OPTIONS                  : Game options...
+STR_PREFS_GAME_OPTIONS                  : Extras: first-person view and more...
 STR_PREFS_GRAPHICS                      : Graphics...
 STR_PREFS_CONTROLS                      : Controls and keys...
 STR_PREFS_GAME_FILES                    : Game files...
@@ -1380,8 +1380,8 @@ STR_SEARCH_PLACE_KEYS                   :Controls and keys
 STR_SEARCH_PLACE_GRAPHICS               :Graphics
 STR_SEARCH_PLACE_FILES                  :Game files
 STR_SEARCH_PLACE_MORE                   :More
-STR_SEARCH_PLACE_GAME_OPTIONS           :Game options
-# a box and the page in it (Graphics > Water, Game options > Gameplay)
+STR_SEARCH_PLACE_GAME_OPTIONS           :Extras
+# a box and the page in it (Graphics > Water, Extras > Gameplay)
 STR_SEARCH_PLACE_IN                     :{A} > {B}
 # a found option's category and its page or tag (Graphics · Water, Gameplay · Noticeable)
 STR_SEARCH_PLACE_TWO                    :{A} · {B}
@@ -3701,8 +3701,8 @@ STR_WELCOME_HELPERS_NOTE                :Plays exactly like 2002, with handy ext
 STR_WELCOME_OPENSGOLF                   : OpenSGolf
 STR_WELCOME_OPENSGOLF_NOTE              :Original + helpers, plus our new gameplay: weather that matters, forward and middle tees, a second course, more staff and animals.
 STR_WELCOME_CUSTOM                      : Custom
-STR_WELCOME_CUSTOM_NOTE                 :Your own mix: opens Game options to tick each extra yourself.
-STR_WELCOME_CHANGE                      :You can change this any time in Preferences > Game options.
+STR_WELCOME_CUSTOM_NOTE                 :Your own mix: opens Extras to tick each extra yourself.
+STR_WELCOME_CHANGE                      :You can change this any time: Extras... on the title menu.
 # "What's new" after an update ({VERSION} is e.g. 0.6). Each highlight is a line (starting with a space) and a note.
 STR_WHATSNEW_TITLE                      :What's new in OpenSGolf {VERSION}
 STR_WHATSNEW_SMOOTH                     : Smoother play
@@ -3890,6 +3890,8 @@ STR_LAUNCHER_COFFEE                     :Buy me a coffee
 STR_LAUNCHER_TITLE_BUTTON               :Launcher...
 # The title menu's Mods... button (content.rs): the Content screen over the title menu
 STR_MODS_TITLE_BUTTON                   :Mods...
+# The title menu's Extras button (extras_ui.rs): the OpenSGolf extras box over the title menu
+STR_EXTRAS_TITLE_BUTTON                 :Extras and first-person...
 # Game files: what is in use ({N} sounds of the player's own play; {DIR} a folder) and the two choices
 STR_LAUNCHER_FILES_MINE                 :Your SimGolf files: all art and {N} sounds
 STR_LAUNCHER_FILES_MINE_QUIET           :Your SimGolf files: all art (the free sounds play)
@@ -3910,7 +3912,7 @@ STR_LAUNCHER_BACK_TO_PAGE               :Back to the page
 STR_LAUNCHER_IN_USE                     :In use
 STR_LAUNCHER_NOT_HERE                   :Not offered on this device.
 # How to play (the choices are STR_WELCOME_*)
-STR_LAUNCHER_GAME_OPTIONS               :Game options...
+STR_LAUNCHER_GAME_OPTIONS               :Extras...
 STR_LAUNCHER_GUIDE                      :Feature guide
 # Display & sound
 STR_LAUNCHER_DISPLAY                    :Display

@@ -14,7 +14,7 @@
     do. Each says where it is, whether it is on for a new player, and what it does, and may link to its row in the
     reference (#opt-...). To add a feature, copy an article into the section it belongs to; put data-since="0.x" on it
     so the "New in" pill shows. Keep to what is merged on main.
-  * the reference (generated, between the reference markers): every option of Preferences, Game options and the Enhanced
+  * the reference (generated, between the reference markers): every option of Preferences, Extras and the Enhanced
     graphics settings, and every key, made from the game's own lists by crates/simgolf/src/guide.rs. Never edit it by
     hand: after changing an option or a key, run  OPENSGOLF_WRITE_GUIDE=1 cargo test -p opensgolf guide  (the test fails
     while it is out of date).
@@ -234,7 +234,7 @@
       </article>
       <article class="feat" id="presets">
         <h3>Presets: how would you like to play?</h3>
-        <p class="meta"><span class="pill off">Original</span> for a new player. <b>Where:</b> the launcher's How to play tab, the Game box on Select Difficulty, or the first line of Preferences › Game options</p>
+        <p class="meta"><span class="pill off">Original</span> for a new player. <b>Where:</b> the launcher's How to play tab, the Game box on Select Difficulty, or the first line of Preferences › Extras</p>
         <p><b>Original</b>: every extra off, Classic graphics. <b>Original + helpers</b> (recommended): every helper and
           look on, nothing that changes play. <b>OpenSGolf</b>: the helpers plus weather that matters, forward and middle
           tees, a second course, more staff and animals to buy. <b>Custom</b>: your own mix. Presets never touch your
@@ -260,7 +260,7 @@
           size.</p>
         <p>On a Giant map the Elevation tools raise the land up to +50 instead of the original's +10,
           for real mountains: the Area tool grows them as smooth round hills, and <b>Rock and snow on high ground</b>
-          (Game options, Play) caps them with rock and snow. The smaller sizes keep +10.</p>
+          (Extras, Play) caps them with rock and snow. The smaller sizes keep +10.</p>
       </article>
     </div>
 
@@ -312,7 +312,7 @@
       </article>
       <article class="feat" id="mouse-helpers">
         <h3>Modern mouse controls</h3>
-        <p class="meta"><span class="pill off">Off</span> <b>Where:</b> Preferences › Game options › Controls</p>
+        <p class="meta"><span class="pill off">Off</span> <b>Where:</b> Preferences › Extras › Controls</p>
         <p>Zoom towards the pointer, right click puts the tool away, right-drag panning, and aim and swing your pro with the
           mouse as on a touch screen. Dragging with the middle button always moves the course.
           <a href="#ref-game-options-controls">Details</a>.</p>
@@ -336,24 +336,24 @@
       </article>
       <article class="feat" id="pauses">
         <h3>Pause in the background, pause on big news</h3>
-        <p class="meta"><span class="pill off">Off</span> <b>Where:</b> Preferences › Game options › Controls</p>
+        <p class="meta"><span class="pill off">Off</span> <b>Where:</b> Preferences › Extras › Controls</p>
         <p>Stops the game (and its sound) while its window is in the background, and pauses after a VIP visit, a tournament
           or a land offer so you never miss them.</p>
       </article>
       <article class="feat" id="pause-aim" data-since="0.8">
         <h3>Pause while you aim</h3>
-        <p class="meta"><span class="pill off">Off</span> <b>Where:</b> Preferences › Game options › Play › Pause while you aim your pro</p>
+        <p class="meta"><span class="pill off">Off</span> <b>Where:</b> Preferences › Extras › Play › Pause while you aim your pro</p>
         <p>The game stands still while your pro waits for your shot, in tournaments too, and goes on as you swing. <a href="#opt-extras-pause-aim">Reference</a>.</p>
       </article>
       <article class="feat" id="redo" data-since="0.8.6">
         <h3>Redo, and a longer undo</h3>
-        <p class="meta"><span class="pill off">Off</span> (on in the helper presets). <b>Where:</b> Preferences › Game options › Controls › Redo, and a longer undo. <b>Keys:</b> <kbd>Ctrl+Y</kbd> or <kbd>Ctrl+Shift+Z</kbd>, or the touch Redo button</p>
+        <p class="meta"><span class="pill off">Off</span> (on in the helper presets). <b>Where:</b> Preferences › Extras › Controls › Redo, and a longer undo. <b>Keys:</b> <kbd>Ctrl+Y</kbd> or <kbd>Ctrl+Shift+Z</kbd>, or the touch Redo button</p>
         <p>Does again what Undo took back, money and all, and Undo keeps your last 100 clicks instead of 30. A new click
           clears what there was to redo. <a href="#opt-extras-redo">Reference</a>.</p>
       </article>
       <article class="feat" id="fine-height" data-since="0.8.6">
         <h3>Fine elevation on touch screens</h3>
-        <p class="meta"><span class="pill off">Off</span> <b>Where:</b> Preferences › Game options › Controls › Fine elevation on touch screens</p>
+        <p class="meta"><span class="pill off">Off</span> <b>Where:</b> Preferences › Extras › Controls › Fine elevation on touch screens</p>
         <p>With an elevation tool in hand, a tap picks a corner of the ground (ringed in gold) instead of raising it, and
           the Raise and Lower buttons step it up or down one notch a press. With the Elevation panel's square and area
           tools they step the whole square or area. Each press can be undone. <a href="#opt-extras-fine-height">Reference</a>.</p>
@@ -365,13 +365,13 @@
       </article>
       <article class="feat" id="speed16" data-since="0.8.6">
         <h3>Faster top speed (x16)</h3>
-        <p class="meta"><span class="pill off">Off</span> (on in the helper presets). <b>Where:</b> Preferences › Game options › Play › Faster top speed</p>
+        <p class="meta"><span class="pill off">Off</span> (on in the helper presets). <b>Where:</b> Preferences › Extras › Play › Faster top speed</p>
         <p>One more step after x8, for skipping long quiet stretches. How fast the game really runs at x16 depends on your
           computer. <a href="#opt-extras-fast-speed">Reference</a>.</p>
       </article>
       <article class="feat" id="portrait" data-since="0.8">
         <h3>Play upright on phones and tablets</h3>
-        <p class="meta"><span class="pill off">Off</span> <b>Where:</b> Preferences › Game options › Looks › Play upright on phones and tablets</p>
+        <p class="meta"><span class="pill off">Off</span> <b>Where:</b> Preferences › Extras › Looks › Play upright on phones and tablets</p>
         <p>A phone or tablet held upright plays on the whole tall screen, with the dock, panels and money at its edges, instead of asking you to turn it sideways. <a href="#opt-extras-portrait">Reference</a>.</p>
       </article>
       <article class="feat" id="desktop-shortcut" data-since="0.7.6">
@@ -404,7 +404,7 @@
       </article>
       <article class="feat" id="drag-place">
         <h3>Drag to place</h3>
-        <p class="meta"><span class="pill off">Off</span> <b>Where:</b> Preferences › Game options › Controls, or the Modern controls preset</p>
+        <p class="meta"><span class="pill off">Off</span> <b>Where:</b> Preferences › Extras › Controls, or the Modern controls preset</p>
         <p>Drag to lay a row of benches, flower beds, ball washers, willows or bridges, with the row and its cost shown
           before you let go.</p>
       </article>
@@ -421,25 +421,25 @@
       </article>
       <article class="feat" id="tees" data-since="0.7">
         <h3>Forward and middle tees</h3>
-        <p class="meta"><span class="pill off">Off</span> (on in the OpenSGolf preset). <b>Where:</b> Preferences › Game options › Gameplay › Multiple tees</p>
+        <p class="meta"><span class="pill off">Off</span> (on in the OpenSGolf preset). <b>Where:</b> Preferences › Extras › Gameplay › Multiple tees</p>
         <p>Tab with the Tees tool places a forward or middle tee. Less skilled golfers play from the front, strong golfers,
           pros and tournaments from the back. <a href="#opt-extras-tees">Reference</a>.</p>
       </article>
       <article class="feat" id="second-course" data-since="0.7">
         <h3>A second course</h3>
-        <p class="meta"><span class="pill off">Off</span> (on in the OpenSGolf preset). <b>Where:</b> Preferences › Game options › Gameplay › Second course</p>
+        <p class="meta"><span class="pill off">Off</span> (on in the OpenSGolf preset). <b>Where:</b> Preferences › Extras › Gameplay › Second course</p>
         <p>Once your 18 holes are open, a Course A | Course B switch appears over the Build Course panel and you build
           holes B1 to B18 on the same land, with their own Course Report and Hole Stats.
           <a href="#opt-extras-second-course">Reference</a>.</p>
       </article>
       <article class="feat" id="set-par">
         <h3>Set a hole's par</h3>
-        <p class="meta"><span class="pill off">Off</span> <b>Where:</b> Preferences › Game options › Gameplay › Set par</p>
+        <p class="meta"><span class="pill off">Off</span> <b>Where:</b> Preferences › Extras › Gameplay › Set par</p>
         <p>Minus and plus buttons on Hole Stats set a hole's par from 2 to 6. <a href="#opt-extras-set-par">Reference</a>.</p>
       </article>
       <article class="feat" id="looks">
         <h3>Turning buildings, path styles, lamps, random trees</h3>
-        <p class="meta"><span class="pill off">Off</span> (on in both helper presets). <b>Where:</b> Preferences › Game options › Looks</p>
+        <p class="meta"><span class="pill off">Off</span> (on in both helper presets). <b>Where:</b> Preferences › Extras › Looks</p>
         <p>Tab turns a placed building or the clubhouse; paths in brick, gravel, dark stone or boardwalk, with lamp posts
           to place; every tree planted takes a random size and species. Looks only: play is unchanged.
           <a href="#ref-game-options-looks">Details</a>.</p>
@@ -451,7 +451,7 @@
       </article>
       <article class="feat" id="staff-names" data-since="0.8.4">
         <h3>Staff names</h3>
-        <p class="meta"><span class="pill off">Off</span> (on in both helper presets). <b>Where:</b> Preferences › Game options › Looks</p>
+        <p class="meta"><span class="pill off">Off</span> (on in both helper presets). <b>Where:</b> Preferences › Extras › Looks</p>
         <p>Every employee gets a first and last name of their own, kept with the game, instead of every groundskeeper being
           the same Randy. Rename still wins. <a href="#opt-extras-staff-names">Reference</a>.</p>
       </article>
@@ -463,20 +463,20 @@
       </article>
       <article class="feat" id="flyover" data-since="0.7">
         <h3>Hole flyover and showcase</h3>
-        <p class="meta">Flyover <span class="pill off">Off</span> (Preferences › Game options › Play); showcase <span class="pill act">Always there</span> (<kbd>Shift+O</kbd>)</p>
+        <p class="meta">Flyover <span class="pill off">Off</span> (Preferences › Extras › Play); showcase <span class="pill act">Always there</span> (<kbd>Shift+O</kbd>)</p>
         <p>The flyover adds a Fly over button to Hole Stats that flies the camera from the tee to the green and back. The
           showcase flies over the whole course hole by hole with the interface hidden.</p>
       </article>
       <article class="feat" id="show-hole" data-since="0.8.6">
         <h3>Show a whole hole</h3>
-        <p class="meta"><span class="pill off">Off</span> (on in the helper presets). <b>Where:</b> Preferences › Game options › Play › Show a whole hole</p>
+        <p class="meta"><span class="pill off">Off</span> (on in the helper presets). <b>Where:</b> Preferences › Extras › Play › Show a whole hole</p>
         <p>Hole Stats gets a <b>Show hole</b> button, and the hole keys (<kbd>1</kbd> to <kbd>9</kbd>, with Shift for 10 to
           18) frame the whole hole, tees, bends and green, above the build panel, instead of only centring on it. With
           Classic graphics it picks the closest of the original's zoom levels that fits. <a href="#opt-extras-fit-hole">Reference</a>.</p>
       </article>
       <article class="feat" id="practise-hole" data-since="0.8.6">
         <h3>Practise a hole</h3>
-        <p class="meta"><span class="pill off">Off</span> (on in the helper presets). <b>Where:</b> Preferences › Game options › Play › Practise a hole. <b>Key:</b> <kbd>Backspace</kbd> for a mulligan, or the touch Mulligan button</p>
+        <p class="meta"><span class="pill off">Off</span> (on in the helper presets). <b>Where:</b> Preferences › Extras › Play › Practise a hole. <b>Key:</b> <kbd>Backspace</kbd> for a mulligan, or the touch Mulligan button</p>
         <p>Hole Stats gets a <b>Practise</b> button: your pro and a partner play just that hole, and you aim the shots as
           in a practice round. While you practise, a mulligan takes your last shot back to hit it again. When the pro
           holes out, the ticker gives the score against par next to the hole's stroke average. Nothing goes in the round
@@ -484,7 +484,7 @@
       </article>
       <article class="feat" id="bounds" data-since="0.8.6">
         <h3>Hole boundaries and out of bounds</h3>
-        <p class="meta"><span class="pill off">Off</span> (on in the OpenSGolf preset) <b>Where:</b> Preferences › Game options › Gameplay <span class="tag">Medium change</span></p>
+        <p class="meta"><span class="pill off">Off</span> (on in the OpenSGolf preset) <b>Where:</b> Preferences › Extras › Gameplay <span class="tag">Medium change</span></p>
         <p>Hole Stats gets a <b>Boundary</b> button that frames the hole and hands you a brush: click or drag to paint the
           hole's playing area (green), <kbd>Shift</kbd> to take tiles out, <kbd>Delete</kbd> to clear it. Golfers playing
           that hole aim inside the area, and a ball that stops outside it is out of bounds: back to where it was hit, with
@@ -495,7 +495,7 @@
 
     <!-- ===================================================================================================== -->
     <h2 class="bar" id="gameplay">New gameplay</h2>
-    <p class="intro">All off for a new player, and all in <b>Preferences › Game options</b>, on the <b>Gameplay</b>,
+    <p class="intro">All off for a new player, and all in <b>Preferences › Extras</b>, on the <b>Gameplay</b>,
       <b>Club</b> and <b>Sandbox</b> pages. Each carries a tag saying how much it changes the game. The full list, with what each preset
       sets, is in the <a href="#ref-game-options-gameplay">reference</a>.</p>
     <div class="feats">
@@ -519,7 +519,7 @@
       </article>
       <article class="feat" id="comebacks" data-since="0.9.15">
         <h3>Golfers who quit come back</h3>
-        <p class="meta"><span class="pill off">Off</span> (on in the OpenSGolf preset) <b>Where:</b> Preferences › Game options › Gameplay <span class="tag">Medium change</span></p>
+        <p class="meta"><span class="pill off">Off</span> (on in the OpenSGolf preset) <b>Where:</b> Preferences › Extras › Gameplay <span class="tag">Medium change</span></p>
         <p>In the original a golfer who quits is gone for good, so after a bad spell your course slowly empties. With this
           on, each month about a quarter of them give the club another try as visitors. Works in a game already under way.
           <a href="#opt-extras-comebacks">Reference</a>.</p>
@@ -606,7 +606,7 @@
       </article>
       <article class="feat" id="clear-histograph" data-since="0.9.16">
         <h3>Easier-to-read Histograph</h3>
-        <p class="meta"><span class="pill off">Off</span> <b>Where:</b> Preferences › Game options › Info (on in the helper presets)</p>
+        <p class="meta"><span class="pill off">Off</span> <b>Where:</b> Preferences › Extras › Info (on in the helper presets)</p>
         <p>The F3 Histograph without the pile of labels: each label finds a clear spot, runs of holes share one label, big
           events get a gold cup, the legend's buttons hide a line or show all events, big ones, dots or none, and buttons
           at the top (or keys 1 to 6) show the last 1, 5, 10, 25 or 50 years. Drag across the graph to zoom in, and point
@@ -635,29 +635,29 @@
       </article>
       <article class="feat" id="design-names" data-since="0.8.4">
         <h3>Design names</h3>
-        <p class="meta"><span class="pill off">Off</span> (on in the helper presets). <b>Where:</b> Preferences › Game options › Info</p>
+        <p class="meta"><span class="pill off">Off</span> (on in the helper presets). <b>Where:</b> Preferences › Extras › Info</p>
         <p>The design strip names each bench, flower bed and scenic tree ("Japanese maple", "Purple irises, curved bed"),
           and pointing at one on the course says what it is. <a href="#opt-extras-design-names">Reference</a>.</p>
       </article>
       <article class="feat" id="unlock-info" data-since="0.8">
         <h3>What unlocks it</h3>
-        <p class="meta"><span class="pill off">Off</span> (on in the helper presets). <b>Where:</b> Preferences › Game options › Info</p>
+        <p class="meta"><span class="pill off">Off</span> (on in the helper presets). <b>Where:</b> Preferences › Extras › Info</p>
         <p>Clicking a building that is still locked says how many holes open it and how many the course has. <a href="#opt-extras-unlock-info">Reference</a>.</p>
       </article>
       <article class="feat" id="challenges" data-since="0.8">
         <h3>Challenges and before/after hole figures</h3>
-        <p class="meta"><span class="pill off">Off</span> <b>Where:</b> Preferences › Game options › Play › Challenges and before/after hole figures</p>
+        <p class="meta"><span class="pill off">Off</span> <b>Where:</b> Preferences › Extras › Play › Challenges and before/after hole figures</p>
         <p>Information › Challenges offers six aims, from a perfect par 3 and a signature par 5 to a balanced eighteen and a cash turnaround, checked every month. Hole Stats' <b>Mark before</b> keeps a hole's figures to compare with play after you change it. <a href="#opt-extras-challenges">Reference</a>.</p>
       </article>
       <article class="feat" id="money-split" data-since="0.8.6">
         <h3>Loan interest on its own line</h3>
-        <p class="meta"><span class="pill off">Off</span> (on in the helper presets). <b>Where:</b> Preferences › Game options › Info</p>
+        <p class="meta"><span class="pill off">Off</span> (on in the helper presets). <b>Where:</b> Preferences › Extras › Info</p>
         <p>The Financial Report shows the interest on your debt on a line of its own, and Maintenance becomes Upkeep, the
           upkeep alone. The total is the same. Months from before the option was on stay combined. <a href="#opt-extras-money-split">Reference</a>.</p>
       </article>
       <article class="feat" id="golfer-lines" data-since="0.8.6">
         <h3>Edit what golfers say</h3>
-        <p class="meta"><span class="pill off">Off</span> (on in the helper presets). <b>Where:</b> Preferences › Game options › Info. <b>Key:</b> <kbd>S</kbd> on a golfer's profile</p>
+        <p class="meta"><span class="pill off">Off</span> (on in the helper presets). <b>Where:</b> Preferences › Extras › Info. <b>Key:</b> <kbd>S</kbd> on a golfer's profile</p>
         <p>A golfer's profile gets a <b>Lines</b> button that lists the twenty things the golfer says (their signature
           saying, a good shot, a tree hit and so on). Click one to write the golfer's own; leave it empty to go back to the
           usual line. <a href="#opt-extras-golfer-lines">Reference</a>.</p>
@@ -674,17 +674,17 @@
     <div class="feats">
       <article class="feat" id="autosave">
         <h3>Autosave</h3>
-        <p class="meta"><span class="pill off">Off</span> (on in both helper presets). <b>Where:</b> Preferences › Game options › Saves</p>
+        <p class="meta"><span class="pill off">Off</span> (on in both helper presets). <b>Where:</b> Preferences › Extras › Saves</p>
         <p>Saves every five minutes of play and as the window goes to the background, keeping the last three.</p>
       </article>
       <article class="feat" id="save-newest" data-since="0.8">
         <h3>Saves newest first, with backups</h3>
-        <p class="meta"><span class="pill off">Off</span> (on in the helper presets). <b>Where:</b> Preferences › Game options › Saves</p>
+        <p class="meta"><span class="pill off">Off</span> (on in the helper presets). <b>Where:</b> Preferences › Extras › Saves</p>
         <p>Load Previous Game lists saves newest first with how long ago each was made, saving over a game keeps its last three versions as backups, and the title menu's <b>Continue</b> loads your newest save. <a href="#opt-extras-save-newest">Reference</a>.</p>
       </article>
       <article class="feat" id="save-pictures">
         <h3>Save pictures</h3>
-        <p class="meta"><span class="pill off">Off</span> (on in both helper presets). <b>Where:</b> Preferences › Game options › Saves</p>
+        <p class="meta"><span class="pill off">Off</span> (on in both helper presets). <b>Where:</b> Preferences › Extras › Saves</p>
         <p>Load Previous Game draws a map of the selected save's course. Double-click (or double-tap) a save to load it.</p>
       </article>
       <article class="feat" id="sharing">
@@ -752,7 +752,7 @@
     <div class="feats">
       <article class="feat" id="first-person" data-since="0.8">
         <h3>Walk your course in first person (beta)</h3>
-        <p class="meta"><span class="pill off">Off</span> <b>Where:</b> Preferences › Game options › Looks › First-person view (beta, F12), on computers</p>
+        <p class="meta"><span class="pill off">Off</span> <b>Where:</b> Preferences › Extras › Looks › First-person view (beta, F12), on computers</p>
         <p>F12 on the course puts you on the ground at a golfer's eye height, with 3D buildings for every theme, trees in the
           round and cartoon 3D golfers that swing, putt and cheer. <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> walk,
           a drag looks round, <kbd>G</kbd> follows a golfer and their shot, <kbd>F12</kbd> or <kbd>Esc</kbd> goes back.
@@ -785,18 +785,18 @@
       </article>
       <article class="feat" id="wide-ui">
         <h3>Interface at the screen's edges</h3>
-        <p class="meta"><span class="pill on">On</span> <b>Where:</b> Preferences › Game options › Looks</p>
+        <p class="meta"><span class="pill on">On</span> <b>Where:</b> Preferences › Extras › Looks</p>
         <p>On a wide screen the dock, panels and money sit at the screen's edges instead of in a 4:3 box in the middle,
           with Classic graphics too.</p>
       </article>
       <article class="feat" id="dark-launcher" data-since="0.8.6">
         <h3>Dark launcher</h3>
-        <p class="meta"><span class="pill off">Off</span> <b>Where:</b> Preferences › Game options › Looks, or the launcher's Features tab</p>
+        <p class="meta"><span class="pill off">Off</span> <b>Where:</b> Preferences › Extras › Looks, or the launcher's Features tab</p>
         <p>The launcher in the same dark colours this web page uses with a dark theme. The game's own screens are unchanged. <a href="#opt-extras-dark-menus">Reference</a>.</p>
       </article>
       <article class="feat" id="beyond-land" data-since="0.9.15">
         <h3>Beyond your land</h3>
-        <p class="meta"><span class="pill off">Off</span> <b>Where:</b> Preferences › Game options › Play</p>
+        <p class="meta"><span class="pill off">Off</span> <b>Where:</b> Preferences › Extras › Play</p>
         <p>What shows past the land you own: black as the original, a blue sky, or blurred land. Blurred land shows the real
           land you may buy later, softly blurred with its trees, and more land past the map's edge fading into a haze, with
           a faint line and a soft shadow round your own land, a road winding off to your clubhouse past a few homes, and a
@@ -805,7 +805,7 @@
       </article>
       <article class="feat" id="camera-more" data-since="0.9.12">
         <h3>More zoom and tilt</h3>
-        <p class="meta"><span class="pill off">Off</span> (on with Original + helpers) <b>Where:</b> Preferences › Game options › Play <b>Keys:</b> <kbd>End</kbd> / <kbd>PageDown</kbd> tilt, <kbd>Shift+Z</kbd> resets</p>
+        <p class="meta"><span class="pill off">Off</span> (on with Original + helpers) <b>Where:</b> Preferences › Extras › Play <b>Keys:</b> <kbd>End</kbd> / <kbd>PageDown</kbd> tilt, <kbd>Shift+Z</kbd> resets</p>
         <p>Zoom closer than the original's closest level and out past its farthest, and tilt the camera from a low look across
           the course to nearly straight down (or hold <kbd>Ctrl</kbd> and turn the wheel). The camera always starts at the
           original's view, and <kbd>Shift+Z</kbd> puts it back. <a href="#opt-extras-camera-more">Reference</a>.</p>
@@ -932,8 +932,8 @@
 <tr><td><b>Count my play time (anonymous)</b><span class="where">Preferences › More</span></td><td>Sends your play time anonymously, to the second: only your system and version, never names or saves. <span class="when">Not in store builds.</span></td><td><span class="pill on">On</span></td></tr>
 <tr><td><b>Multiplayer</b><span class="where">Preferences › More</span></td><td>Picking Multiplayer on Start New Game turns this on. Untick it to stop sending your nickname, id and results. <span class="when">Not in the F-Droid build.</span></td><td><span class="pill off">Off</span></td></tr>
 </tbody></table></div>
-<h3 id="ref-game-options">Game options</h3>
-<p class="lede"><b>Preferences › Game options</b>. The first line steps through the presets: <b>Original</b>, <b>Original + helpers</b>, <b>OpenSGolf</b> and <b>Custom</b>. The same choice is the <b>Game</b> box on Select Difficulty and the launcher's <b>How to play</b> tab. Lines that change how the game plays carry a tag: <i>Small change</i>, <i>Medium change</i>, <i>Big change</i> or <i>Experimental</i>.</p>
+<h3 id="ref-game-options">Extras</h3>
+<p class="lede"><b>Preferences › Extras</b>. The first line steps through the presets: <b>Original</b>, <b>Original + helpers</b>, <b>OpenSGolf</b> and <b>Custom</b>. The same choice is the <b>Game</b> box on Select Difficulty and the launcher's <b>How to play</b> tab. Lines that change how the game plays carry a tag: <i>Small change</i>, <i>Medium change</i>, <i>Big change</i> or <i>Experimental</i>.</p>
 <h4 id="ref-game-options-gameplay">Gameplay <span class="banner">Changes how the game plays.</span></h4>
 <div class="tw"><table>
 <thead><tr><th>Option</th><th>What it does</th><th>New player</th><th>Original + helpers</th><th>OpenSGolf</th></tr></thead>

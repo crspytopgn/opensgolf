@@ -14,9 +14,9 @@
 //! * **Game files**: what is in use and what was found (gamefiles.rs), with "Use my SimGolf files" (the title button's
 //!   picker: a folder, a .zip or the CD) and "Play with the free graphics", where this system offers them.
 //! * **How to play**: the four presets of "How would you like to play?" (welcome.rs `CHOICES`), the one in use marked; a
-//!   choice is put in use exactly as that box and Game options put it.
+//!   choice is put in use exactly as that box and Extras put it.
 //! * **Features**: every option of Preferences (prefs_search.rs's list, less the keys, the text size and HD), a screen of
-//!   one group at a time (General, the Game options pages, the Enhanced graphics pages), each with what it does and its
+//!   one group at a time (General, the Extras pages, the Enhanced graphics pages), each with what it does and its
 //!   tick or value, put in use at once as Search's OK puts it; Feature guide opens the web site's guide (web/guide.html).
 //! * **Display & sound**: a window or full screen and the window's size (desktop), Classic / Enhanced / HD graphics (HD
 //!   where a pack is made), the text size, the sound and the language: the same settings as Preferences, saved the same way.
@@ -119,7 +119,7 @@ pub enum Hit {
     BackToPage,
     /// A preset of "How would you like to play?" (welcome.rs `CHOICES`).
     Preset(usize),
-    /// Game options... (the extras box).
+    /// Extras... (the extras box).
     GameOptions,
     /// Feature guide (the website's guide to every OpenSGolf feature, in the browser).
     Guide,
@@ -1911,7 +1911,7 @@ fn news_tab(m: &Model, r: Rect, compact: bool, out: &mut Out) {
 #[derive(Clone, Debug, PartialEq)]
 pub struct FeatureRow {
     pub hit: crate::prefs_search::Hit,
-    /// The group it is listed under (a page of Game options or of the Enhanced graphics settings), and its banner.
+    /// The group it is listed under (a page of Extras or of the Enhanced graphics settings), and its banner.
     pub group: String,
     pub banner: String,
     pub name: String,
@@ -1919,12 +1919,12 @@ pub struct FeatureRow {
     pub on: bool,
     /// A setting with choices: its value (a click steps it on); none for a tick.
     pub value: Option<String>,
-    /// Its section in the side list (General, each Game options page, Graphics) and the section's name.
+    /// Its section in the side list (General, each Extras page, Graphics) and the section's name.
     pub section: usize,
     pub section_name: String,
 }
 
-/// Every line of the Features tab, in groups: General (the bug fixes, the update check), the Game options pages
+/// Every line of the Features tab, in groups: General (the bug fixes, the update check), the Extras pages
 /// (Gameplay, Sandbox, Looks, Info, Saves, Controls) and the Enhanced graphics pages, the master switch first. The same
 /// options Preferences has (prefs_search.rs `all`, less the keys, the text size and HD, which have screens of their own),
 /// with the same words, so a new option is listed here by itself. `original_files`: the cut content is listed (extras_ui).
@@ -2630,7 +2630,7 @@ mod tests {
         layout(&Model { tab: Tab::Play, ..Model::sample() }, 1067.0, 600.0, &mut out);
         let k: Vec<usize> = out.hits.iter().filter_map(|(_, h)| if let Hit::Preset(k) = h { Some(*k) } else { None }).collect();
         assert_eq!(k.len(), crate::welcome::CHOICES.len());
-        // and each is put in use as that box puts it (main.rs launcher_act: welcome::pick, then Game options' apply)
+        // and each is put in use as that box puts it (main.rs launcher_act: welcome::pick, then Extras' apply)
         let ui = Settings { update_check: true, ..Settings::ALL_OFF };
         for (i, (p, _, _)) in crate::welcome::CHOICES.iter().enumerate().take(3) {
             let Some(crate::welcome::Pick::Put(e, u)) = crate::welcome::pick(Some(i), Extras::default(), ui, None) else { panic!("{p:?}") };

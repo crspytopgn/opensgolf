@@ -2,8 +2,8 @@
 //!
 //! * "How would you like to play?", once, at the first title menu of a new player (no settings.json yet, `decide`). Its
 //!   four choices are the four presets of the OpenSGolf extras (extras_ui.rs `Preset::ALL`: the original game, Original +
-//!   helpers, OpenSGolf, Custom), put in use as choosing them in Preferences > Game options does; Custom, which has no mix
-//!   of the player's own yet, opens Game options to tick one. Esc, a right-click or a click outside the box keeps the
+//!   helpers, OpenSGolf, Custom), put in use as choosing them in Preferences > Extras does; Custom, which has no mix
+//!   of the player's own yet, opens Extras to tick one. Esc, a right-click or a click outside the box keeps the
 //!   settings as they are (the original game). Nothing is marked as the current choice.
 //! * "What's new in OpenSGolf 0.6", once after an update (a player with a settings.json from before, compared with its
 //!   "last_version_seen", which holds the minor version: 0.6.1 does not show 0.6's box again to a player who saw it). A
@@ -409,14 +409,14 @@ pub const CHOICES: [(Preset, &str, &str); 4] = [
 /// What a choice of the first box does.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Pick {
-    /// These extras (gameplay, interface) put in use as Game options' OK does (main.rs apply_extras).
+    /// These extras (gameplay, interface) put in use as Extras' OK does (main.rs apply_extras).
     Put(Extras, crate::extras::Settings),
-    /// Custom without a mix of the player's own: Game options opens to tick one.
+    /// Custom without a mix of the player's own: Extras opens to tick one.
     OwnMix,
 }
 
 /// The first box's choice `k` from the extras `e` and `ui` in use (`custom`: the player's own mix kept, if any), as the
-/// preset line of Game options puts it (`Preset::apply`); none for Esc or a click outside (nothing changes).
+/// preset line of Extras puts it (`Preset::apply`); none for Esc or a click outside (nothing changes).
 pub fn pick(
     k: Option<usize>,
     mut e: Extras,
@@ -733,10 +733,10 @@ mod tests {
             assert_eq!(Preset::of(&pe, &pu), *p);
             let (mut we, mut wu) = (e, ui);
             assert!(p.apply(&mut we, &mut wu, None));
-            assert_eq!((pe, pu), (we, wu), "as Game options' preset line puts it");
+            assert_eq!((pe, pu), (we, wu), "as Extras' preset line puts it");
             assert!(pu.update_check && pu.wide_ui && pu.mouse_swing);
         }
-        // Custom: Game options opens to tick a mix (a new player has none), or the mix kept comes back
+        // Custom: Extras opens to tick a mix (a new player has none), or the mix kept comes back
         assert_eq!(pick(Some(3), e, ui, None), Some(Pick::OwnMix));
         let mix = (Extras { no_weeds: true, ..Extras::default() }, Settings { people: true, ..Settings::ALL_OFF });
         assert_eq!(pick(Some(3), e, ui, Some(mix)), Some(Pick::Put(mix.0, mix.1.with_kept(&ui))));
@@ -754,7 +754,7 @@ mod tests {
             for i in opts {
                 assert!(l[i + 1].starts_with('\t') && l[i + 1].len() > 1, "{}", l[i]);
             }
-            assert_eq!(l.last().unwrap(), "\tYou can change this any time in Preferences > Game options.");
+            assert_eq!(l.last().unwrap(), "\tYou can change this any time: Extras... on the title menu.");
         }
     }
 

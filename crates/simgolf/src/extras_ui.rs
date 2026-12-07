@@ -62,6 +62,54 @@ fn save(e: &Extras) {
     }
 }
 
+// ---- the title menu's Extras button ------------------------------------------------------------------------------------------
+
+/// The title menu's Extras button's hover value (after mp::title::HOVER).
+pub const TITLE_HOVER: i32 = 15;
+
+/// The title menu's Extras button: under Start New Game, right-aligned with Check for updates, in the bare strip above the
+/// logo (a player who never opens Preferences still finds the extras; the top row is full).
+pub fn title_button_rect() -> Rect {
+    let w = (crate::ui::F_MANUAL15.width(sg_core::lang::tr("STR_EXTRAS_TITLE_BUTTON")) + 24.0).clamp(120.0, 210.0);
+    Rect::new(792.0 - w, 176.0, w, 22.0)
+}
+
+impl App {
+    /// The title menu's Extras button.
+    pub fn extras_button(&self) -> Rect {
+        title_button_rect()
+    }
+
+    /// The title menu's Extras button: the Extras box over the title menu, setting the extras new games start with.
+    pub fn open_extras_from_title(&mut self) {
+        self.hover = -1;
+        self.open_popup(crate::popup_ui::PopupKind::Extras);
+    }
+
+    /// Draws the title menu's Extras button, in the Continue button's style.
+    pub fn draw_extras_button(&self, g: &mut crate::gfx::Gfx, s: &crate::ui::Screen) {
+        use crate::ui::{rgb, rgba};
+        let r = self.extras_button();
+        let lit = self.hover == TITLE_HOVER;
+        let label = sg_core::lang::tr("STR_EXTRAS_TITLE_BUTTON");
+        if crate::glass_ui::active() {
+            crate::glass_ui::title_button(g, s, r.x, r.y, r.w, r.h, label, lit);
+            return;
+        }
+        s.fill(g, r.x - 1.0, r.y - 1.0, r.w + 2.0, r.h + 2.0, rgba(1.0, 1.0, 1.0, 0.85));
+        s.fill(g, r.x, r.y, r.w, r.h, if lit { rgba(0.13, 0.32, 0.55, 0.95) } else { rgba(0.08, 0.16, 0.32, 0.88) });
+        s.put_centered_fit(
+            g,
+            crate::ui::F_MANUAL15,
+            r.x + r.w / 2.0,
+            r.y + 3.0,
+            r.w - 12.0,
+            label,
+            rgb(1.0, 1.0, if lit { 1.0 } else { 0.8 }),
+        );
+    }
+}
+
 // ---- the Extras box (Preferences > OpenSGolf extras) ------------------------------------------------------------------------
 
 /// The Extras box's pages (tabs along its top, drawn as the Enhanced graphics box's), sorted by the three classes of extra

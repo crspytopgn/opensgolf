@@ -1,6 +1,6 @@
 //! Preferences and its OpenSGolf boxes (the port's own layout; docs/PLAYING.md, "Preferences"). Preferences keeps the
 //! original's four ticks first, exactly as the original has them, then a divider and one line per group of the port's own
-//! options: Game options... (the OpenSGolf extras box), Graphics... (HD, Enhanced, pixel-perfect and the Enhanced graphics
+//! options: Extras... (the OpenSGolf extras box), Graphics... (HD, Enhanced, pixel-perfect and the Enhanced graphics
 //! settings), Controls and keys... (keys_ui.rs), Text size (stepped at once), Game files... (your SimGolf files or the
 //! free graphics, Content packs, Language) and More... (the bug fixes, the update checks, Search, Report a problem, the
 //! launcher, What's new, Support OpenSGolf, the play-time count). Each port line shows a one-line description at the box's foot when pointed at (on a touch screen when
