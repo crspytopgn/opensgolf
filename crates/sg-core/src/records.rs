@@ -96,6 +96,18 @@ impl Club {
         self.event_log[i] = ty | (arg as u16 & 0x1f);
     }
 
+    /// Empties this month's event log entry as the month starts (the port's own; Club::tick at each month start). The log
+    /// keeps 500 months, a little over 62 years, and the exe never empties a slot once written: from the 63rd year a month
+    /// with no event of its own still held the event of the same slot 500 months before, so the year-end highlights and the
+    /// Histograph showed events from long-gone years again ("Hole 7 opened." decades after it opened). Every slot is still
+    /// empty when its month first starts, so nothing changes in a game's first 62 years.
+    pub fn clear_month_event(&mut self) {
+        let i = ((self.date() >> 10) % 500) as usize;
+        if let Some(v) = self.event_log.get_mut(i) {
+            *v = 0;
+        }
+    }
+
     /// The text of a log entry (year-end screen 0x44cff0); empty when it shows nothing.
     pub fn event_text(&self, v: u16) -> String {
         let (ty, arg) = (v & 0xffe0, (v & 0x1f) as i32);
@@ -157,6 +169,23 @@ impl Club {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn month_start_empties_the_slot_of_500_months_before() {
+        let mut cl = Club { tick: 0x400 * 3, ..Default::default() };
+        cl.event_log = vec![0; 500];
+        cl.holes[7].par = 4;
+        cl.log_event(log::HOLE, 7);
+        assert_ne!(cl.event_log[3], 0);
+        // the same month, a lap of the log (500 months) later: its month start empties the slot, so the year-end report of
+        // that year has no stale "Hole 7 opened."
+        cl.tick = 0x400 * (500 + 3);
+        cl.clear_month_event();
+        assert_eq!(cl.event_log[3], 0);
+        // an event of the month itself, logged after its start, stays
+        cl.log_event(log::HOLE, 7);
+        assert_eq!(cl.event_text(cl.event_log[3]), "Hole 7 opened.");
+    }
 
     #[test]
     fn log_and_awards() {

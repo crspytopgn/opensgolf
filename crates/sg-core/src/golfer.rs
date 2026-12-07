@@ -1722,6 +1722,8 @@ impl Club {
         // the month start goes by the date (sg_core::extras::Calendar; the game tick itself with the extras off)
         if self.date() > 0 && self.cal.new_month(tick) {
             self.month_decay();
+            // the month's event log slot starts empty (records.rs clear_month_event: no event of 500 months before)
+            self.clear_month_event();
             // the Golfers who quit come back extra (the port's own; no draw with it off)
             if self.extras.comebacks {
                 self.comebacks(rng);
