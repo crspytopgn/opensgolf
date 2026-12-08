@@ -259,6 +259,30 @@ test("sounds in a coding the game cannot play are counted and named", () => {
     assert.ok(s.problem && /2 of your sounds use a format OpenSGolf can't play yet \(e\.g\. DSP Group TrueSpeech\)/.test(s.text), s.text);
 });
 
+test("the Latest news box shows CHANGELOG.md's newest versions, with whatsnew.json's words where it has them", () => {
+    const md = ["# What's new", "", "Intro.", "", "## 1.2.3 (7 December 2026)", "",
+        "- **Extras on the title menu:** a new button", "  that wraps onto a second line.",
+        "- **Nothing stops fast play (optional):** a new line.",
+        "- **End of Year highlights** no longer bring back old events (such as \"Hole 7 opened.\") in old games.",
+        "- **Buying a new course** (F6, the world map) now keeps the extras, instead of the new game's.",
+        "- **Fixed (#176):** a fix.", "", "## 1.2 (1 November 2026)", "", "- **Multiplayer (beta).** Start New Game.", "",
+        "### Fix releases", "", "- **1.1.1:** not a version section.", "", "## 1.1 (9 October 2026)", "", "Prose only.", ""].join("\n");
+    const n = f.sgChangelogNews(md);
+    assert.deepStrictEqual(n.map(e => [e.version, e.date, e.iso, e.title]), [
+        ["1.2.3", "7 December 2026", "2026-12-07", "OpenSGolf 1.2.3"], ["1.2", "1 November 2026", "2026-11-01", "OpenSGolf 1.2 released"]]);
+    assert.strictEqual(n[0].text, "Extras on the title menu. Nothing stops fast play. End of Year highlights no longer bring back old events in old games. " +
+        "Buying a new course now keeps the extras. And more.");
+    assert.strictEqual(n[1].text, "Multiplayer (beta).");
+    const hand = [{ date: "1 November 2026", title: "OpenSGolf 1.2 released: multiplayer", text: "Hand words." }, { date: "x" }];
+    assert.deepStrictEqual(f.sgNewsList(md, hand).map(e => e.text), [n[0].text, "Hand words."]);
+    assert.deepStrictEqual(f.sgNewsList(null, hand), [hand[0]]);
+    assert.deepStrictEqual(f.sgNewsList("no sections", null), []);
+    // the repository's own CHANGELOG.md gives its newest section first
+    const real = fs.readFileSync(path.join(__dirname, "../CHANGELOG.md"), "utf8");
+    const top = /^## (\S+) \(/m.exec(real)[1];
+    assert.strictEqual(f.sgChangelogNews(real)[0].version, top);
+});
+
 test("a phone or tablet held upright is asked to turn; a desktop window never is", () => {
     assert.strictEqual(f.sgPortraitAsk(true, 390, 664, false), true); // iPhone 13 upright
     assert.strictEqual(f.sgPortraitAsk(true, 820, 1180, false), true); // iPad Air upright

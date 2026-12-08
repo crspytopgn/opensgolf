@@ -2259,10 +2259,12 @@ function sgResetGraphics() {
     sgStatus("The graphics settings were put back to their defaults (Classic, no frame rate cap). Your saved games are kept.");
 }
 
-// The Latest news box: the newest entries of whatsnew.json (the same list as the game's What's new box), from GitHub so a
-// change there shows without publishing the page again, else the copy published with the page; without either the
-// page's own entries stay.
+// The Latest news box: the newest versions in CHANGELOG.md (files.js sgNewsList), so each release shows here as soon as
+// its CHANGELOG section is on main, with no hand-written entry needed. A version with an entry in whatsnew.json's "news"
+// shows that entry's words instead. Both come from GitHub, so a change shows without publishing the page again, else from
+// the copies published with the page; without either the page's own entry stays.
 const SG_NEWS_URL = "https://raw.githubusercontent.com/crspytopgn/opensgolf/main/whatsnew.json";
+const SG_CHANGELOG_URL = "https://raw.githubusercontent.com/crspytopgn/opensgolf/main/CHANGELOG.md";
 function sgNewsHtml(news, now) {
     const esc = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
     return news.slice(0, 2).map((n, k) => {
@@ -2271,20 +2273,33 @@ function sgNewsHtml(news, now) {
         return "<dt>" + esc(n.date) + (fresh ? ' <span class="new">NEW!</span>' : "") + "</dt><dd><b>" + esc(n.title) + "</b> " + esc(n.text) + more + "</dd>";
     }).join("");
 }
-async function sgNews() {
-    const box = document.getElementById("news");
-    if (!box) return;
-    for (const url of [SG_NEWS_URL, "whatsnew.json"]) {
+async function sgNewsFetch(urls, read) {
+    for (const url of urls) {
         try {
             const r = await fetch(url, { cache: "no-cache" });
-            if (!r.ok) continue;
-            const j = await r.json();
-            if (Array.isArray(j.news) && j.news.length && j.news.every(n => n && n.date && n.title && n.text)) {
-                box.innerHTML = sgNewsHtml(j.news, Date.now());
-                return;
+            if (r.ok) {
+                const v = await read(r);
+                if (v) return v;
             }
         } catch (e) {}
     }
+    return null;
+}
+async function sgNews() {
+    const box = document.getElementById("news");
+    if (!box) return;
+    const [md, hand] = await Promise.all([
+        sgNewsFetch([SG_CHANGELOG_URL, "CHANGELOG.md"], async r => {
+            const t = await r.text();
+            return /^## \d+\.\d+/m.test(t) ? t : null;
+        }),
+        sgNewsFetch([SG_NEWS_URL, "whatsnew.json"], async r => {
+            const j = await r.json();
+            return Array.isArray(j.news) ? j.news : null;
+        }),
+    ]);
+    const news = sgNewsList(md, hand);
+    if (news.length) box.innerHTML = sgNewsHtml(news, Date.now());
 }
 
 // --- the home-screen app and offline play (web/sw.js, web/manifest.webmanifest) --------------------------------------------
