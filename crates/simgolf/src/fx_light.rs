@@ -46,7 +46,7 @@ fn neighbour(day: u32, f: f32) -> (u32, f32) {
 }
 
 /// A new game (tick 0) starts in the morning.
-pub(crate) const DAY_START: f32 = 0.12;
+const DAY_START: f32 = 0.12;
 
 /// This frame's sun, sky and weather.
 #[derive(Clone, Copy, Debug)]
@@ -108,11 +108,8 @@ pub struct Atmos {
     pub ice: f32,
     /// The dawn's sprinklers (0 off .. 1 in full spray; fx_dawn.rs).
     pub sprinklers: f32,
-    /// The night sky (fx_stars.rs): how bright the stars are (0 none .. 1), the moon's phase (0 new .. 0.5 full .. 1) and
-    /// how far through the night it is (0 dusk .. 1 dawn).
+    /// The night sky (fx_stars.rs): how bright the stars are (0 none .. 1).
     pub stars: f32,
-    pub moon: f32,
-    pub night_t: f32,
     /// How far the golfers have changed to their glowing yellow night balls (0 white .. 1; fx_stars.rs).
     pub night_balls: f32,
 }
@@ -157,8 +154,6 @@ impl Default for Atmos {
             ice: 0.0,
             sprinklers: 0.0,
             stars: 0.0,
-            moon: 0.0,
-            night_t: 0.0,
             night_balls: 0.0,
         }
     }
@@ -663,7 +658,7 @@ impl App {
             a.sprinklers = crate::fx_dawn::sprinklers_at(phase, &a);
         }
         if s.night_sky && s.time_of_day {
-            // the stars and the moon (fx_stars.rs): after the rain and the winter's snowfall, which hide them
+            // the stars (fx_stars.rs): after the rain and the winter's snowfall, which hide them
             self.fx_night_sky_atmos(&mut a, phase);
         }
         a

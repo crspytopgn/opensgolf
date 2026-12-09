@@ -112,6 +112,8 @@ pub struct FxSettings {
     pub night_sky: bool,
     /// Fireworks and confetti for big moments (fx_fireworks.rs; the port's own).
     pub fireworks: bool,
+    /// Mowing stripes on the fairways, tees and greens (fx_mow.rs; the port's own).
+    pub mowing: bool,
 }
 
 impl Default for FxSettings {
@@ -168,6 +170,7 @@ impl Default for FxSettings {
             bright_night: false,
             night_sky: false,
             fireworks: false,
+            mowing: false,
         }
     }
 }
@@ -231,7 +234,7 @@ macro_rules! flag {
     };
 }
 
-static OPTIONS: [FxOption; 48] = [
+static OPTIONS: [FxOption; 49] = [
     FxOption { key: "effects", label: "STR_FX_EFFECTS", choices: ON_OFF, get: |s| s.enabled as usize, set: |s, v| s.enabled = v != 0 },
     FxOption {
         key: "scaler",
@@ -298,6 +301,7 @@ static OPTIONS: [FxOption; 48] = [
     flag!("bright-night", "STR_FX_BRIGHT_NIGHT", bright_night),
     flag!("night-sky", "STR_FX_NIGHT_SKY", night_sky),
     flag!("fireworks", "STR_FX_FIREWORKS", fireworks),
+    flag!("mowing", "STR_FX_MOWING", mowing),
 ];
 
 /// The options in the order a preferences screen lists them; the first is the master switch.
@@ -421,6 +425,7 @@ pub fn from_enhanced(e: &crate::enhanced::Settings) -> FxSettings {
     s.bright_night = e.fx_bright_night;
     s.night_sky = e.fx_night_sky;
     s.fireworks = e.fx_fireworks;
+    s.mowing = e.fx_mowing;
     s
 }
 
@@ -547,6 +552,7 @@ struct GroundUniforms {
     fx1: [f32; 4],
     fx2: [f32; 4],
     fx3: [f32; 4],
+    fx4: [f32; 4],
 }
 
 #[repr(C)]
@@ -683,6 +689,7 @@ impl FxGpu {
             ("fx1", Float4),
             ("fx2", Float4),
             ("fx3", Float4),
+            ("fx4", Float4),
         ];
         let ground_images = ["tex", "lmap", "clouds", "fxmap", "reflt"];
         let terrain_sh = shader(ctx, glsl::GROUND_VS, &glsl::terrain_fs(), &ground_images, &ground_uniforms);
@@ -902,6 +909,9 @@ pub struct FxWorld {
     /// The detail map (puddle potential, grass; fx_wet.rs) and the key of the ground it was made for.
     detail: Option<TextureId>,
     detail_key: u64,
+    /// The mowing map (fx_mow.rs) and what it was made from.
+    pub(crate) mow: Option<TextureId>,
+    pub(crate) mow_key: u64,
     /// The reflections' target (fx_reflect.rs), its pass and size, and whether it was drawn this frame.
     pub(crate) reflect: Option<(TextureId, RenderPass, (u32, u32))>,
     /// Near-water tiles (fx_reflect.rs): per tile, the water's height when water is within a few tiles.
@@ -1137,7 +1147,8 @@ impl App {
             self.draw_beyond_background(g, false, lit, None);
         }
         let season_on = atm.season.fresh + atm.season.autumn + atm.season.frost + atm.season.dew + atm.snow + atm.parched > 0.0;
-        let terrain_fx = s.lighting || s.occlusion || s.shadows || atm.cloud > 0.0 || atm.mist > 0.0 || atm.wet > 0.0 || season_on;
+        let terrain_fx =
+            s.mowing || s.lighting || s.occlusion || s.shadows || atm.cloud > 0.0 || atm.mist > 0.0 || atm.wet > 0.0 || season_on;
         let rot = view_rotation(self);
         let lm = self.fx.lightmap.unwrap_or_else(|| gpu(g).no_lightmap);
         let clouds = gpu(g).clouds;
@@ -1193,12 +1204,21 @@ impl App {
                 if s.reflections { 1.0 } else { 0.0 },
                 1.0 / (upp * 1.6).max(0.05),
             ],
+            fx4: [0.0; 4],
         };
         let reflt = reflt.unwrap_or_else(|| gpu(g).no_reflection);
         let imgs = |t: TextureId| [t, lm, clouds, detail, reflt];
+        // the mowing stripes (fx_mow.rs): the terrain shader does not read the reflections, so their map takes that slot
+        let mow = if s.mowing { self.fx_mow_map(g) } else { None };
+        let ground_imgs = |t: TextureId| [t, lm, clouds, detail, mow.unwrap_or(reflt)];
+        let mut u = u;
+        if mow.is_some() {
+            u.fx4 = self.fx_mow_uniform(upp);
+        }
         // the water's own options (fx_water.rs): in slots the water shader does not otherwise use (fx_glsl.rs water_fs)
         let mut u = u;
         let mut uw = u;
+        uw.fx4 = [0.0; 4];
         if s.shoreline {
             u.fx3[2] = 2.0;
             uw.fx3[2] = 2.0;
@@ -1212,7 +1232,7 @@ impl App {
         let p = *gpu(g);
         for b in self.batches.iter().chain(&self.wall_batches) {
             if terrain_fx {
-                g.draw_mesh_with(&p.ground_solid, &b.mesh, &imgs(b.tex), UniformsSource::table(&u));
+                g.draw_mesh_with(&p.ground_solid, &b.mesh, &ground_imgs(b.tex), UniformsSource::table(&u));
             } else {
                 g.draw_mesh(Mode::Solid, &b.mesh, b.tex, lit);
             }
@@ -1225,6 +1245,7 @@ impl App {
             // drift on over it, and its water moves as the course's does. Nothing of the course's own maps (shadows,
             // occlusion, wet ground, the seasons, which the land outside is built with already) reaches out there.
             let mut ub = u;
+            ub.fx4 = [0.0; 4];
             ub.lm_rect = [0.0; 4];
             ub.params[1] = 0.0;
             ub.params[2] = 0.0;
@@ -1258,6 +1279,7 @@ impl App {
             self.draw_beyond_haze_tint(g, lit, atm.tinted.then_some(atm.sky_low));
         }
         let mut uo = u;
+        uo.fx4 = [0.0; 4];
         uo.params[3] = overlay.alpha_ref;
         for b in self.high_batches.iter().chain(&self.path_batches).chain(&self.mud_batches) {
             if terrain_fx {

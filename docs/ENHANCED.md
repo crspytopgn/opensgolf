@@ -107,7 +107,8 @@ decoded terrain light (`sg_core::terrain::Lighting`, `light_direction`) and the 
 | Sharpen (`sharpen`) | on | Contrast-adaptive sharpening of the finished picture: the art's own detail (the grass, the trees' leaves, the roofs) comes out crisper on large screens, strongest where the picture is soft and never past its own colours, so no halos. Desktop only, with the other post-processing. |
 | Winter (`winter`) | on | The first days of March on parkland and links courses: full morning frost, snow showers instead of rain, and some mornings a light dusting that melts by mid-morning (see *Winter*). |
 | Tournament gallery (`crowds`) | off | During a tournament or a championship, a gallery of spectators (the game's own golfer sprites) behind a rope round the last green, and smaller ones round the greens in play, leaving the front of each green open to the fairway (see *Tournament atmosphere*). |
-| Night sky (`night-sky`) | off | With the time of day: stars, the moon in its phase and shooting stars in the sky past the course at night, and glowing yellow balls after dark (see *Night sky and fireworks*). |
+| Night sky (`night-sky`) | off | With the time of day: stars and shooting stars in the sky past the course at night, and glowing yellow balls after dark (see *Night sky and fireworks*). |
+| Mowing stripes (`mowing`) | off | Light and dark bands along each hole's line on its fairways and tees, a checkerboard on the greens; the art's own stripes evened out under them (see *Mowing stripes*). |
 | Fireworks (`fireworks`) | off | Fireworks over the green after a hole-in-one (with confetti), over the last green at a tournament's end and over the clubhouse at the year's end (see *Night sky and fireworks*). |
 | Life on the course (`life`) | on | Flocks of birds crossing the sky with their shadows, butterflies over flower beds in summer, leaves falling from the trees in autumn (see *Life on the course*). |
 | Truer water colour (`water-colour`) | on | The theme's own water colour kept as the base and tinted by the distance from the shore: lighter (and, where the art is a deep blue, more turquoise) in the shallows, a deeper blue out in the middle, a little brighter and richer. The sky is mirrored as a brighter wash of the water's own colour, weaker, so the water no longer goes grey, and part of the distance haze is made up for so a lake keeps its blue at the top of the screen (see *Water*). |
@@ -555,18 +556,15 @@ The port's own, each its own tick, all with the time of day (without it there is
 
 The port's own, each its own tick, off by default, drawing only:
 
-- **Night sky** (*Stars, moon, shooting stars and glowing night balls*, Atmosphere; `crates/simgolf/src/fx_stars.rs`), with
+- **Night sky** (*Stars, shooting stars and glowing night balls*, Atmosphere; `crates/simgolf/src/fx_stars.rs`), with
   the time of day: the stars' strength is the evening's night (`fx_night::night_at`) times what the rain and the snowfall
   leave (`Atmos::stars`). About 300 stars on an 800 x 600 sky (more on a bigger window), placed by a render-side hash in
   the top 62 % of the screen and thinning towards the horizon's haze, each twinkling at its own rate, a few warmer or
   bluer. They are drawn in the sky's own pass (fx.rs `fx_sky`), before the course, so they show only where the sky does.
-  The moon rises low on the left at dusk, is highest at midnight and sets on the right by dawn (`Atmos::night_t`); its
-  phase steps 1/29.53 of the cycle each night (the night's number is the light's day counted from midday, so it holds
-  through a night), from a start hashed per course. The disc is drawn row by row with its lit span (waxing: the right
-  side; waning: the left), its dark part faintly earth-lit, a glow growing with the lit part. In about one eight-second
-  stretch in three a shooting star streaks for under a second. The walk camera's sky shader draws the same: stars in
-  cells of the sky (hidden by its clouds) and the moon across the sky from the sun (`sun.w` the stars, `haze.w` the
-  phase). After dark (`Atmos::night_balls`) the balls are drawn a fluorescent yellow with a soft glow (render.rs
+  In about one eight-second
+  stretch in three a shooting star streaks for under a second. The walk camera's sky shader draws the stars too, in
+  cells of the sky hidden by its clouds (`sun.w` their strength), and leaves out the sun's disc while they show. There is
+  no moon. After dark (`Atmos::night_balls`) the balls are drawn a fluorescent yellow with a soft glow (render.rs
   `draw_balls`).
 - **Fireworks** (*Fireworks for big moments*, Effects; `crates/simgolf/src/fx_fireworks.rs`): a hole-in-one (the club's
   `HoleDone` with one stroke) starts 5 rockets over its pin and 150 pieces of confetti; a tournament's end 10 rockets over
@@ -577,6 +575,19 @@ The port's own, each its own tick, off by default, drawing only:
   (its width swinging, its back darker). Placed in the world and projected like the fireflies, so a show stays over its
   green as the camera moves. `SG_FX_FIREWORKS=ace|tournament|win|year` starts a show on load (the camera on it) and
   `SG_FX_FIREWORKS_AT=seconds` starts it that far in, for stills.
+
+### Mowing stripes (0.9.18)
+
+The port's own (*Mowing stripes*, Effects; `crates/simgolf/src/fx_mow.rs`, the terrain shader's `mown`), off by default,
+drawing only. The original's fairway tiles carry three light and dark bands across a tile (its greens four, fainter), on
+the tile grid. With this on, the fairways, tees and greens are evened out (four samples of the tile half a band apart
+along both of its axes, which cancels the art's bands whichever way the tile is turned; its alpha is kept) and mown
+again: bands 22 world units wide (a tile is 100) along the hole's line, from its back tee (or forward tee) to its pin, and
+a checkerboard of 14 on the greens, 10 % lighter and darker, on the grass's green pixels only and a little stronger when
+the view looks along them, as laid grass catches the light. They fade out as a band gets to a pixel or two across. Each
+patch of mown ground (fairway, tee and green tiles joined edge to edge) is mown one way: along the hole most of its
+tiles lie nearest. The mowing map (one texel a tile: the direction, fairway, green) is made again when the ground's kinds
+or the holes change, and takes the reflections' sampler slot, which the terrain shader does not read.
 
 Two of the limitations below were lifted at the same time: a pin's flag that the *Wind* mirrors now casts its art shadow
 mirrored across the pole's shadow (the pole's shadow is found from the shadow pixels nearest the ground point; the flag's

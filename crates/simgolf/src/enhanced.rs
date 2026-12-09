@@ -151,6 +151,9 @@ pub struct Settings {
     /// Fireworks and confetti for the club's big moments: a hole-in-one, a tournament's end, the year's end (fx_fireworks.rs;
     /// the port's own). Off by default.
     pub fx_fireworks: bool,
+    /// Mowing stripes along each hole's line on the fairways and tees, a checkerboard on the greens (fx_mow.rs; the
+    /// port's own). Off by default.
+    pub fx_mowing: bool,
 }
 
 impl Settings {
@@ -222,6 +225,7 @@ impl Settings {
         // the port's own of 0.9.18: offered, not on by default
         fx_night_sky: false,
         fx_fireworks: false,
+        fx_mowing: false,
     };
 }
 
@@ -507,6 +511,7 @@ pub const OPTIONS: &[OptionEntry] = &[
     // the port's own of 0.9.18: the night sky (with the time of day) and fireworks for big moments
     tick!("fx_night_sky", "STR_ENHANCED_FX_NIGHT_SKY", ATMOSPHERE, fx_night_sky),
     tick!("fx_fireworks", "STR_ENHANCED_FX_FIREWORKS", EFFECTS, fx_fireworks),
+    tick!("fx_mowing", "STR_ENHANCED_FX_MOWING", EFFECTS, fx_mowing),
     tick!("pixel_perfect", "STR_ENHANCED_PIXEL_PERFECT", DISPLAY, pixel_perfect, Reload::Art),
 ];
 
@@ -813,6 +818,7 @@ pub fn desc_key(key: &str) -> Option<&'static str> {
         "fx_bright_night" => "STR_ENHANCED_DESC_FX_BRIGHT_NIGHT",
         "fx_night_sky" => "STR_ENHANCED_DESC_FX_NIGHT_SKY",
         "fx_fireworks" => "STR_ENHANCED_DESC_FX_FIREWORKS",
+        "fx_mowing" => "STR_ENHANCED_DESC_FX_MOWING",
         "fx_mist" => "STR_ENHANCED_DESC_FX_MIST",
         "fx_wind" => "STR_ENHANCED_DESC_FX_WIND",
         "fx_seasons" => "STR_ENHANCED_DESC_FX_SEASONS",

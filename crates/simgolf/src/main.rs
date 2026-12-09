@@ -59,6 +59,7 @@ mod fx_glsl;
 mod fx_heat;
 mod fx_life;
 mod fx_light;
+mod fx_mow;
 mod fx_nature;
 mod fx_night;
 mod fx_reflect;
