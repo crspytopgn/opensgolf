@@ -15,8 +15,69 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="OpenSGolf">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="description" content="OpenSGolf: the classic golf course builder, rebuilt. A free, open-source, fan-made golf resort game you can play right in your browser, with your own SimGolf files or free graphics.">
-<title>OpenSGolf: the classic golf course builder, rebuilt, in your browser</title>
+<meta name="description" content="OpenSGolf: the classic golf course builder, rebuilt. A free, open-source, fan-made golf resort game: play in your browser with your own SimGolf files or free graphics, or download it for Windows, Mac, Linux and Android.">
+<title>OpenSGolf: the classic golf course builder, rebuilt and free</title>
+<!-- for search engines and link previews (Discord, Reddit, social sites): the page's one address, and the card a shared
+     link shows (web/social-card.jpg: the start page's picture with the name on it, 1200x630, made from start-bg.jpg) -->
+<link rel="canonical" href="https://crspytopgn.github.io/opensgolf/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="OpenSGolf">
+<meta property="og:url" content="https://crspytopgn.github.io/opensgolf/">
+<meta property="og:title" content="OpenSGolf: the classic golf course builder, rebuilt">
+<meta property="og:description" content="Build the golf resort of your dreams. Free and open source: play in your browser, or download for Windows, Mac, Linux and Android.">
+<meta property="og:image" content="https://crspytopgn.github.io/opensgolf/social-card.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="OpenSGolf: a tropical golf resort seen from above, with fairways, greens, palm trees, a hotel and a pool">
+<meta property="og:locale" content="en_GB">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="OpenSGolf: the classic golf course builder, rebuilt">
+<meta name="twitter:description" content="Build the golf resort of your dreams. Free and open source: play in your browser, or download for Windows, Mac, Linux and Android.">
+<meta name="twitter:image" content="https://crspytopgn.github.io/opensgolf/social-card.jpg">
+<meta name="twitter:image:alt" content="OpenSGolf: a tropical golf resort seen from above, with fairways, greens, palm trees, a hotel and a pool">
+<!-- the picture at the top (.shot), the biggest thing drawn on a wide screen: asked for at once rather than once the styles are read
+     (hidden below 961px, so not fetched there) -->
+<link rel="preload" as="image" href="start-bg.jpg" media="(min-width: 961px)" fetchpriority="high">
+<!-- what the site is, for search engines (schema.org): a free game, its platforms and where to get it. No ratings: the
+     project has none to show. softwareVersion is filled in by web/build.sh -->
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebSite",
+      "@id": "https://crspytopgn.github.io/opensgolf/#website",
+      "url": "https://crspytopgn.github.io/opensgolf/",
+      "name": "OpenSGolf",
+      "inLanguage": "en"
+    },
+    {
+      "@type": ["VideoGame", "SoftwareApplication"],
+      "@id": "https://crspytopgn.github.io/opensgolf/#game",
+      "name": "OpenSGolf",
+      "url": "https://crspytopgn.github.io/opensgolf/",
+      "description": "A free, open-source, fan-made rebuild of the classic 2002 golf course builder. Lay out holes, grow a golf resort, hire staff and play your own pro. Play in the browser or download for Windows, Mac, Linux and Android, with your own copy of the original game's files or free graphics.",
+      "image": "https://crspytopgn.github.io/opensgolf/social-card.jpg",
+      "screenshot": "https://crspytopgn.github.io/opensgolf/start-bg.jpg",
+      "applicationCategory": "GameApplication",
+      "applicationSubCategory": "Simulation",
+      "genre": ["Simulation", "Construction and management simulation", "Sports"],
+      "gamePlatform": ["Web browser", "Windows", "macOS", "Linux", "Android"],
+      "operatingSystem": "Windows, macOS, Linux, Android, any modern web browser",
+      "playMode": ["SinglePlayer", "MultiPlayer"],
+      "softwareVersion": "%SG_VERSION%",
+      "license": "https://www.gnu.org/licenses/old-licenses/gpl-2.0.html",
+      "isAccessibleForFree": true,
+      "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD", "availability": "https://schema.org/InStock" },
+      "downloadUrl": "https://github.com/crspytopgn/opensgolf/releases/latest",
+      "installUrl": "https://github.com/crspytopgn/opensgolf/releases/latest",
+      "releaseNotes": "https://github.com/crspytopgn/opensgolf/blob/main/CHANGELOG.md",
+      "author": { "@type": "Person", "name": "crspytopgn", "url": "https://github.com/crspytopgn" },
+      "sameAs": ["https://github.com/crspytopgn/opensgolf", "https://uktopgun.itch.io/opensgolf", "https://discord.gg/DVsBzGN4dC"]
+    }
+  ]
+}
+</script>
 <script>
   // the colour theme picked with the page's theme button (the port's own): "light" or "dark" set on <html> before anything
   // is drawn, so the page never flashes the other palette; nothing kept follows the device's scheme
@@ -26,7 +87,9 @@
 <!-- the headline font (a free Google Font); without it the headlines fall back to the system's rounded or plain bold -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&display=swap">
+<!-- loaded without holding up the page (media="print" until it arrives): the fallback font shows first, then Baloo -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&display=swap" media="print" onload="this.media='all'">
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&display=swap"></noscript>
 <style>
   /* The page's look: an early-2000s game site (a centred "site" panel on a quiet green backdrop, gel buttons, glossy
      section bars, a CD to load the game from), the port's own, drawn here in CSS and SVG; none of the original's box art, logos or pictures. */

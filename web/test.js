@@ -337,6 +337,32 @@ for (const page of ["index.html", "guide.html", "weekly.html"]) {
     });
 }
 
+for (const [page, address] of [["index.html", ""], ["guide.html", "guide.html"], ["weekly.html", "weekly.html"]]) {
+    test(page + " tells search engines and link previews what it is", () => {
+        const html = fs.readFileSync(path.join(__dirname, page), "utf8");
+        const url = "https://crspytopgn.github.io/opensgolf/" + address;
+        const meta = (attr, name) => {
+            const all = [...html.matchAll(new RegExp('<meta ' + attr + '="' + name + '" content="([^"]*)">', "g"))];
+            assert.strictEqual(all.length, 1, page + ": " + name);
+            return all[0][1];
+        };
+        const title = html.match(/<title>([^<]*)<\/title>/)[1];
+        assert.ok(title.startsWith("OpenSGolf") && title.length <= 70, title);
+        const description = meta("name", "description");
+        assert.ok(description.length >= 70 && description.length <= 230, description);
+        assert.strictEqual([...html.matchAll(/<link rel="canonical" href="([^"]*)">/g)].map(m => m[1]).join(), url);
+        assert.strictEqual(meta("property", "og:url"), url);
+        for (const name of ["og:title", "og:description", "og:image:alt", "twitter:title", "twitter:description"]) assert.ok(meta(name.startsWith("og") ? "property" : "name", name));
+        // the card is published beside the pages (web/build.sh) and is the size the previews want
+        assert.strictEqual(meta("property", "og:image"), "https://crspytopgn.github.io/opensgolf/social-card.jpg");
+        assert.strictEqual(meta("name", "twitter:image"), meta("property", "og:image"));
+        assert.ok(fs.existsSync(path.join(__dirname, "social-card.jpg")));
+        assert.ok(fs.readFileSync(path.join(__dirname, "build.sh"), "utf8").includes("cp web/social-card.jpg web/dist/"));
+        // and every bit of structured data reads as JSON
+        for (const m of html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)) JSON.parse(m[1]);
+    });
+}
+
 test("the sound context sleeps while the game has its sound asleep, and only the game wakes it", () => {
     const act = f.sgSoundAction;
     // asleep (the Pause in the background extra, the window in the background): a running context is suspended, in a

@@ -5,7 +5,25 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#1f6b3f">
 <meta name="description" content="Every feature OpenSGolf adds to SimGolf: what it does, whether it is on by default, and where to switch it on.">
-<title>OpenSGolf feature guide</title>
+<title>OpenSGolf feature guide: every option, extra and key</title>
+<!-- for search engines and link previews (Discord, Reddit, social sites): the page's one address, and the card a shared
+     link shows (web/social-card.jpg: the start page's picture with the name on it, 1200x630, made from start-bg.jpg) -->
+<link rel="canonical" href="https://crspytopgn.github.io/opensgolf/guide.html">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="OpenSGolf">
+<meta property="og:url" content="https://crspytopgn.github.io/opensgolf/guide.html">
+<meta property="og:title" content="OpenSGolf feature guide">
+<meta property="og:description" content="Every feature OpenSGolf adds: what it does, whether it is on by default, and where to switch it on.">
+<meta property="og:image" content="https://crspytopgn.github.io/opensgolf/social-card.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="OpenSGolf: a tropical golf resort seen from above, with fairways, greens, palm trees, a hotel and a pool">
+<meta property="og:locale" content="en_GB">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="OpenSGolf feature guide">
+<meta name="twitter:description" content="Every feature OpenSGolf adds: what it does, whether it is on by default, and where to switch it on.">
+<meta name="twitter:image" content="https://crspytopgn.github.io/opensgolf/social-card.jpg">
+<meta name="twitter:image:alt" content="OpenSGolf: a tropical golf resort seen from above, with fairways, greens, palm trees, a hotel and a pool">
 <!--
   The feature guide (the port's own page, published beside the browser version by web/build.sh).
 
@@ -26,7 +44,9 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%232f8f4e'/%3E%3Crect x='30' y='12' width='3' height='34' fill='%23fff'/%3E%3Cpath d='M33 12l16 6-16 6z' fill='%23e8423b'/%3E%3Ccircle cx='24' cy='46' r='6' fill='%23fff'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&display=swap">
+<!-- loaded without holding up the page (media="print" until it arrives): the fallback font shows first, then Baloo -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&display=swap" media="print" onload="this.media='all'">
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&display=swap"></noscript>
 <style>
   /* the start page's look (web/index.html): a centred site panel on the green backdrop, glossy section bars */
   :root {
