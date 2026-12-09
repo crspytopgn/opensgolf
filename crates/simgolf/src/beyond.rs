@@ -216,11 +216,14 @@ impl EdgeWater {
         let r = self.to_sea[uc as usize];
         let e = [uc - r, uc + r].into_iter().find(|&e| (0..n).contains(&e) && self.run[e as usize] >= SEA_RUN)?;
         let (len, mid) = (self.run[e as usize] as f32, self.mid[e as usize]);
-        let rag = fbm(x as f32 * 0.07 - 31.0, y as f32 * 0.07 + 7.0);
-        let reach = 6.0 + 0.65 * len + 8.0 * (rag - 0.5);
-        let half = len * 0.5 + d * 0.35 * (0.5 + rag);
-        let (a, b) = (d / reach, (u as f32 - mid) / half);
-        (a * a + b * b <= 1.0).then_some(e)
+        // (an uneven bay: its middle drifts to one side as it goes out, big headlands and small coves from two noises)
+        let big = fbm(x as f32 * 0.045 + 11.0, y as f32 * 0.045 - 4.0);
+        let small = fbm(x as f32 * 0.14 - 31.0, y as f32 * 0.14 + 7.0);
+        let drift = (2.0 * fbm(d * 0.05 + side as f32 * 7.3, mid * 0.11 + 3.0) - 1.0) * len * 0.6 * smoothstep(0.0, 8.0, d);
+        let reach = (6.0 + 0.65 * len) * (0.65 + 0.7 * big);
+        let half = len * 0.5 * (0.8 + 0.5 * big) + d * 0.25 * big;
+        let (a, b) = (d / reach, (u as f32 - mid - drift) / half);
+        (a * a + b * b + 0.45 * (small - 0.5) <= 1.0).then_some(e)
     }
 }
 
@@ -1365,9 +1368,9 @@ mod edge_water_tests {
         assert!(e.wet(0, 5, 1.0, 5, -1).is_some());
         let far = (0..30).filter(|&u| e.wet(0, u, 40.0, u, -40).is_some_and(|s| s < 7)).count();
         assert!((1..=4).contains(&far), "a river stays a river's width: {far}");
-        // the sea opens out a little sideways, then rounds off well before the haze
+        // the sea goes on out a way, then rounds off well before the haze
         let sea_at = |d: f32| (0..30).filter(|&u| e.wet(0, u, d, u, -(d as i32)).is_some_and(|s| s >= 20)).count();
-        assert!(sea_at(4.0) > sea_at(1.0), "the sea opens out: {} -> {}", sea_at(1.0), sea_at(4.0));
+        assert!(sea_at(1.0) >= 6 && sea_at(4.0) >= 4, "the sea goes on: {} then {}", sea_at(1.0), sea_at(4.0));
         assert_eq!(sea_at(30.0), 0, "the sea ends");
         // and dry land stays dry close to the edge
         assert!(e.wet(0, 12, 1.0, 12, -1).is_none());
