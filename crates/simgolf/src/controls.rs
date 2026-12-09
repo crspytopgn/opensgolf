@@ -323,6 +323,9 @@ pub const ACTIONS: &[Action] = {
         act!("tilt_down", "STR_CTL_TILT_DOWN", plain(PageDown)),
         act!("tilt_up", "STR_CTL_TILT_UP", plain(End)),
         act!("camera_reset", "STR_CTL_CAMERA_RESET", shifted(Z)),
+        // Compare with the original (compare.rs): the original's look and back, on Shift+F7, which the original leaves unused
+        // (it has F7 alone; every plain F key is the original's or the port's already)
+        act!("compare", "STR_CTL_COMPARE", shifted(F7)),
     ]
 };
 
@@ -543,6 +546,7 @@ const ROW_ACTIONS: &[(&str, &[&str])] = &[
     ("STR_KEYS_K_GRAPHS", &["graphs"]),
     ("STR_KEYS_K_VIEWS", &["view_1", "view_2", "view_3", "view_4"]),
     ("STR_KEYS_K_EDITOR", &["editor"]),
+    ("STR_KEYS_K_COMPARE", &["compare"]),
 ];
 
 /// The text a Keyboard controls row prints for its key: None (the row's own text) unless the player moved one of its keys.

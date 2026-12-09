@@ -21,8 +21,8 @@ cp web/weekly.html web/weekly.js web/dist/
 cp web/sw.js web/manifest.webmanifest web/dist/
 mkdir -p web/dist/icons
 cp web/icons/*.png web/dist/icons/
-# the Latest news box's copy of the game's What's new list (opensgolf.js sgNews)
-cp whatsnew.json web/dist/
+# the Latest news box's copies of CHANGELOG.md and the game's What's new list (opensgolf.js sgNews)
+cp whatsnew.json CHANGELOG.md web/dist/
 # the page's version, and every file it loads named with the version and a hash of the published files in its address, so
 # a browser (Safari keeps scripts for a while) never runs an older gl.js, page script or game with a newer page
 python3 - "$VERSION" <<'PY'

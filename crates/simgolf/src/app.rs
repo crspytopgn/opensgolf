@@ -900,6 +900,14 @@ pub struct App {
     pub course_size: i32,
     pub toast: String,
     pub toast_until: f64,
+    /// Compare with the original (compare.rs): until when "Your look" (or "already the original's look") shows.
+    pub compare_until: f64,
+    pub compare_same: bool,
+    /// The other look's interface art, kept while the compare key is in use (compare.rs).
+    pub compare_art: Option<Box<crate::compare::ArtSet>>,
+    /// The other look's course textures, by file, kept the same way (enhanced.rs reload_textures): for the original's look
+    /// or the player's own.
+    pub compare_tex: Option<(bool, HashMap<PathBuf, Option<TextureId>>)>,
     /// The toast is about the original's saved games found in the Saved Games folder (share.rs): the Load list shows it
     /// even without the port's buttons.
     pub sve_toast: bool,
@@ -1238,6 +1246,10 @@ impl App {
             course_size: sg_core::mapsize::ORIGINAL,
             toast: String::new(),
             toast_until: 0.0,
+            compare_until: 0.0,
+            compare_same: false,
+            compare_art: None,
+            compare_tex: None,
             sve_toast: false,
             notice: None,
             update_check: None,

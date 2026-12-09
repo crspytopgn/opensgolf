@@ -23,6 +23,8 @@
 //!   above the pointer, with the line and the plate), a drag elsewhere looks round, a target dragged to the edge scrolls,
 //!   and the Swing and Centre buttons show and take a click. Only the shot: buildings, the touch buttons' column, the long
 //!   press and the phone's keyboard stay a finger's; the right button, the wheel and the keys are untouched.
+//! * Three fingers down at once: Compare with the original (compare.rs), the keyboard's Shift+F7: the original's look,
+//!   and three fingers again for the player's own.
 //! * When a name is typed (rename, save) the phone's keyboard is raised: through the page in a browser (web/opensgolf.js),
 //!   through miniquad on Android.
 
@@ -539,6 +541,14 @@ impl Stage {
                         self.touch.mode = Mode::Gesture;
                         let (mid, spread, angle) = two(&self.touch.fingers);
                         (self.touch.mid, self.touch.spread, self.touch.angle) = (mid, spread, angle);
+                    }
+                    // a third finger: Compare with the original (compare.rs), the phone's stand-in for its key; the
+                    // two-finger gesture ends there and the rest of the touch does nothing
+                    3 if finger && self.app.screen == Screen::Play && self.app.popup.is_none() => {
+                        self.touch.mode = Mode::Spent;
+                        if self.app.toggle_compare(&mut self.g) {
+                            self.app.compare_art(&mut self.g, crate::load_art);
+                        }
                     }
                     _ => {}
                 }

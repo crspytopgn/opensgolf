@@ -15,7 +15,7 @@ const SG_TAG = "%SG_TAG%";
 const SG_CACHE = "opensgolf-" + SG_TAG;
 // what a first visit keeps at once: the start page and what it needs to show and to start the game
 const SG_SHELL = ["./", "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png",
-    "whatsnew.json", "%SG_SHELL%"];
+    "whatsnew.json", "CHANGELOG.md", "%SG_SHELL%"];
 // how long the start page waits for the network before it is taken from the kept copy (a weak signal)
 const SG_PAGE_WAIT_MS = 4000;
 
@@ -74,7 +74,7 @@ self.addEventListener("fetch", event => {
     const url = new URL(request.url);
     if (url.origin !== self.location.origin) return;
     // the news list changes between versions: the network first, the kept copy offline
-    if (url.pathname.endsWith("/whatsnew.json")) {
+    if (url.pathname.endsWith("/whatsnew.json") || url.pathname.endsWith("/CHANGELOG.md")) {
         event.respondWith(fetch(request).catch(() => caches.match(request, { ignoreSearch: true })));
         return;
     }

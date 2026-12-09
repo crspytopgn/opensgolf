@@ -131,6 +131,8 @@ const ROWS: &[Row] = &[
     // the port's camera helpers (views.rs)
     Key("STR_KEYS_K_VIEWS", "STR_KEYS_VIEWS"),
     Key("STR_KEYS_K_VIEW_KEEP", "STR_KEYS_VIEW_KEEP"),
+    // Compare with the original (compare.rs)
+    Key("STR_KEYS_K_COMPARE", "STR_KEYS_COMPARE"),
     // the course editor (editor.rs)
     Key("STR_KEYS_K_EDITOR", "STR_KEYS_EDITOR"),
     // Report a problem (bugreport.rs)

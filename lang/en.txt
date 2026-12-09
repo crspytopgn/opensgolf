@@ -3281,6 +3281,8 @@ STR_KEYS_K_VIEWS                        :Shift+F1 .. F4
 STR_KEYS_VIEWS                          :Camera bookmarks: back to a kept view (centre, zoom and turn)
 STR_KEYS_K_VIEW_KEEP                    :Ctrl+bookmark key
 STR_KEYS_VIEW_KEEP                      :Keep the view on that bookmark (saved with the game)
+STR_KEYS_K_COMPARE                      :Shift+F7
+STR_KEYS_COMPARE                        :Compare with the original: the original's look and back to yours (nothing saved)
 STR_KEYS_K_EDITOR                       :Shift+E
 STR_KEYS_EDITOR                         :Course editor only: the scenario settings box
 # Quick save and quick load (comfort.rs)
@@ -3667,6 +3669,12 @@ STR_CTL_REPORT_PROBLEM                  :Report a problem (opens the bug report 
 STR_CTL_TILT_DOWN                       :Tilt the camera to look down (More zoom and tilt)
 STR_CTL_TILT_UP                         :Tilt the camera towards the horizon (More zoom and tilt)
 STR_CTL_CAMERA_RESET                    :Camera back to the original view (More zoom and tilt)
+STR_CTL_COMPARE                         :Compare with the original look
+# Compare with the original (compare.rs): the label at the top while the original's look shows, and after
+STR_COMPARE_ORIGINAL                    :Original look ({KEY} for yours)
+STR_COMPARE_YOURS                       :Your look
+STR_COMPARE_TOUCH                       :three-finger tap
+STR_COMPARE_SAME                        :You are already playing with the original look
 STR_BUGREPORT_TITLE                     :Report a problem
 STR_BUGREPORT_EXPLAIN                   :This opens the project's bug report form on GitHub in your browser, filled in with the game's version and your system.\nA copy of this game, its recent warnings (and a screenshot, if ticked) go in the Reports folder in your save folder, which opens too: drag the files into the form.\nNothing is sent automatically: you read the form, say what happened and submit it yourself.
 STR_BUGREPORT_EXPLAIN_WEB               :This opens the project's bug report form on GitHub in a new tab, filled in with the game's version and your browser.\nA copy of this game, its recent warnings (and a screenshot, if ticked) are downloaded: drag the files into the form.\nNothing is sent automatically: you read the form, say what happened and submit it yourself.
