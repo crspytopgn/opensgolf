@@ -13,6 +13,8 @@ MQ=$(printf "%s" "$META" | python3 -c 'import json,sys; m=json.load(sys.stdin); 
 VERSION=$(printf "%s" "$META" | python3 -c 'import json,sys; m=json.load(sys.stdin); print([p["version"] for p in m["packages"] if p["name"]=="opensgolf"][0])')
 cp "$(dirname "$MQ")/js/gl.js" web/dist/
 cp web/index.html web/files.js web/opensgolf.js web/start-bg.jpg web/start-walk.jpg web/dist/
+# the card a shared link shows (the pages' og:image; a .jpg, as the check at the end turns away any .png outside icons)
+cp web/social-card.jpg web/dist/
 # the feature guide (its option and key reference made from the game by crates/simgolf/src/guide.rs's test)
 cp web/guide.html web/dist/
 # the weekly challenge's page and the board script it shares with the start page
@@ -42,7 +44,8 @@ def stamp(name, pairs):
     open(d + name, "w", encoding="utf-8").write(s)
 stamp("files.js", [('"%SG_VERSION%"', '"' + version + '"')])
 stamp("opensgolf.js", [('load("opensgolf.wasm")', 'load("opensgolf.wasm?v=' + tag + '")')])
-stamp("index.html", [('src="%s"' % f, 'src="%s?v=%s"' % (f, tag)) for f in ["gl.js", "files.js", "opensgolf.js", "weekly.js"]] +
+stamp("index.html", [('"%SG_VERSION%"', '"' + version + '"'), ('href="start-bg.jpg"', 'href="start-bg.jpg?v=%s"' % tag)] +
+    [('src="%s"' % f, 'src="%s?v=%s"' % (f, tag)) for f in ["gl.js", "files.js", "opensgolf.js", "weekly.js"]] +
     [('url("%s")' % f, 'url("%s?v=%s")' % (f, tag)) for f in ["start-bg.jpg", "start-walk.jpg"]])
 stamp("weekly.html", [('src="weekly.js"', 'src="weekly.js?v=%s"' % tag)])
 # the service worker keeps this version's files under its own name, and keeps the start page's at once
@@ -50,6 +53,17 @@ stamp("sw.js", [('"%SG_TAG%"', '"' + tag + '"'),
     ('"%SG_SHELL%"', ", ".join('"%s?v=%s"' % (f, tag) for f in ["gl.js", "files.js", "opensgolf.js", "start-bg.jpg", "start-walk.jpg"]))])
 print("web/dist: version " + version + ", files tagged " + tag)
 PY
+# the list of pages for search engines (submitted in Google Search Console and Bing Webmaster Tools; a robots.txt would
+# have to sit at crspytopgn.github.io/robots.txt, outside this site, so there is none). lastmod: the commit this is built from
+LASTMOD=$(git log -1 --format=%cs 2>/dev/null || date -u +%F)
+{
+    echo '<?xml version="1.0" encoding="UTF-8"?>'
+    echo '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
+    for p in "" guide.html weekly.html; do
+        echo "  <url><loc>https://crspytopgn.github.io/opensgolf/$p</loc><lastmod>$LASTMOD</lastmod></url>"
+    done
+    echo '</urlset>'
+} > web/dist/sitemap.xml
 # the player's own art and HD packs (docs/HD.md) must never end up in the published folder
 if find web/dist -path web/dist/icons -prune -o \( -iname '*.png' -o -iname '*.pcx' -o -iname 'manifest.json' -o -iname 'HD' \) -print | grep -q .; then
     echo "web/dist contains game art or an HD pack: remove it before publishing" >&2
