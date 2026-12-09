@@ -116,6 +116,8 @@ pub struct FxSettings {
     pub mowing: bool,
     /// Footprints and buggy tracks (fx_tracks.rs; the port's own).
     pub tracks: bool,
+    /// Storm clouds, fog banks, hail and dust devils (fx_storm.rs; the port's own).
+    pub wild_weather: bool,
 }
 
 impl Default for FxSettings {
@@ -174,6 +176,7 @@ impl Default for FxSettings {
             fireworks: false,
             mowing: false,
             tracks: false,
+            wild_weather: false,
         }
     }
 }
@@ -237,7 +240,7 @@ macro_rules! flag {
     };
 }
 
-static OPTIONS: [FxOption; 50] = [
+static OPTIONS: [FxOption; 51] = [
     FxOption { key: "effects", label: "STR_FX_EFFECTS", choices: ON_OFF, get: |s| s.enabled as usize, set: |s, v| s.enabled = v != 0 },
     FxOption {
         key: "scaler",
@@ -306,6 +309,7 @@ static OPTIONS: [FxOption; 50] = [
     flag!("fireworks", "STR_FX_FIREWORKS", fireworks),
     flag!("mowing", "STR_FX_MOWING", mowing),
     flag!("tracks", "STR_FX_TRACKS", tracks),
+    flag!("wild-weather", "STR_FX_WILD_WEATHER", wild_weather),
 ];
 
 /// The options in the order a preferences screen lists them; the first is the master switch.
@@ -431,6 +435,7 @@ pub fn from_enhanced(e: &crate::enhanced::Settings) -> FxSettings {
     s.fireworks = e.fx_fireworks;
     s.mowing = e.fx_mowing;
     s.tracks = e.fx_tracks;
+    s.wild_weather = e.fx_wild_weather;
     s
 }
 

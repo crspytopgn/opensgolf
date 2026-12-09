@@ -1934,7 +1934,7 @@ The looks added in 0.5 (the port's own; docs/ENHANCED.md has the details), each 
   whole size the picture stays at the one below (x1 on 1920 x 1080), so it suits big and 4K screens best; with Enhanced
   graphics on, its own smoothing options (smooth interface art, the pixel-art scaler) still apply when they are ticked.
 
-Four looks added in 0.9.18 (the port's own; drawing only, off by default):
+Five looks added in 0.9.18 (the port's own; drawing only, off by default):
 
 - *Stars, shooting stars and glowing night balls* (with the time of day; Atmosphere): after dusk stars come out in
   the sky past the course (more of it shows with the camera tilted or zoomed out) and now and then a star shoots across.
@@ -1949,6 +1949,9 @@ Four looks added in 0.9.18 (the port's own; drawing only, off by default):
 - *Footprints and buggy tracks* (Effects): golfers leave footprints across the bunkers, and across the grass while the
   morning dew, frost or snow lies on it, and buggies leave two faint wheel lines on the grass, all fading over a few
   hours of the day.
+- *Storm clouds, fog banks, hail and dust devils* (Weather): the heaviest rain days bring dark storm clouds racing over,
+  some still mornings a bank of fog drifts across the course (with the time of day), now and then a spring or summer
+  shower turns to hail for a few minutes, and on desert courses dust devils wander across on dry afternoons.
 
 With *Wind* on, a pin's flag flying the other way now casts its shadow on the other side of the pole too, and the morning
 *Mist* veils the trees, buildings and golfers standing in it as well as the ground.

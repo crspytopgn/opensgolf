@@ -21,6 +21,9 @@ Enhanced graphics and HD.
 - **Footprints and tracks (optional):** golfers leave footprints across the bunkers, and across the grass while the
   morning dew, frost or snow lies on it, and buggies leave two faint wheel lines on the grass. They fade over a few
   hours of the day. A new line on the Effects page, off by default.
+- **Wilder weather (optional):** dark storm clouds racing over on the heaviest rain days, banks of fog drifting across
+  the course on some still mornings, a few minutes of hail in some spring and summer showers, and dust devils
+  wandering across desert courses on dry afternoons. A new line on the Weather page, off by default.
 - **Flags and mist:** with Wind on, a pin's flag that blows the other way now casts its shadow on the other side of the
   pole too, and the morning Mist now veils trees, buildings and golfers as well as the ground.
 

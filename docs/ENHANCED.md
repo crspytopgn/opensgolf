@@ -110,6 +110,7 @@ decoded terrain light (`sg_core::terrain::Lighting`, `light_direction`) and the 
 | Night sky (`night-sky`) | off | With the time of day: stars and shooting stars in the sky past the course at night, and glowing yellow balls after dark (see *Night sky and fireworks*). |
 | Mowing stripes (`mowing`) | off | Light and dark bands along each hole's line on its fairways and tees, a checkerboard on the greens; the art's own stripes evened out under them (see *Mowing stripes*). |
 | Footprints and tracks (`tracks`) | off | Footprints across the bunkers and across the grass while the morning's dew, frost or snow lies on it, and faint wheel lines behind the buggies (see *Footprints and tracks*). |
+| Wilder weather (`wild-weather`) | off | Storm clouds on the heaviest rain days, fog banks drifting across on some mornings, short bursts of hail in some spring and summer showers, dust devils on desert afternoons (see *Wilder weather*). |
 | Fireworks (`fireworks`) | off | Fireworks over the green after a hole-in-one (with confetti), over the last green at a tournament's end and over the clubhouse at the year's end (see *Night sky and fireworks*). |
 | Life on the course (`life`) | on | Flocks of birds crossing the sky with their shadows, butterflies over flower beds in summer, leaves falling from the trees in autumn (see *Life on the course*). |
 | Truer water colour (`water-colour`) | on | The theme's own water colour kept as the base and tinted by the distance from the shore: lighter (and, where the art is a deep blue, more turquoise) in the shallows, a deeper blue out in the middle, a little brighter and richer. The sky is mirrored as a brighter wash of the water's own colour, weaker, so the water no longer goes grey, and part of the distance haze is made up for so a lake keeps its blue at the top of the screen (see *Water*). |
@@ -604,6 +605,27 @@ lines are very faint, the grass pressed a little darker, a little more in the de
 day and wheel lines over 0.12; prints in the dew go as the dew does. At most 6000 marks are kept, the oldest dropped
 first. For stills: `SG_FX_TRACKS_COVER=<0..1>` sets the grass's morning cover (a fast-forward draws no frames, so it is
 not worked out) and `SG_FX_TRACKS_CART=1` puts every golfer in a buggy.
+
+### Wilder weather (0.9.18)
+
+The port's own (*Storm clouds, fog banks, hail and dust devils*, Weather; `crates/simgolf/src/fx_storm.rs`), off by
+default, drawing only; which days bring what is the render-side hash of the course and the day, as the rain's is.
+
+- **Storm clouds**: on the heaviest rain days (rain 0.55 and up, full at 0.9) the clouds' shadows are thicker (up to 0.72),
+  cover more and drift up to 1.8 times faster, the sky darkens (its top by up to 38 %, a little less blue lost), and the
+  sun and the sprites dim a little more.
+- **Fog banks**: with the time of day, on about one dry morning in six (not on desert courses), banks of fog 2.5 to 6
+  tiles across drift slowly with the wind over the course, wrapping round the map: clusters of 20 soft puffs flattened as
+  the view sees the ground, in the mist's colour, thick before dawn and gone by late morning. Drawn over the sprites.
+- **Hail**: on about one shower in four (rain 0.3 and up) from April to August, outside the desert, a burst of about an
+  eighteenth of the day somewhere in it: small white pellets falling fast and nearly straight, bouncing once where they
+  land.
+- **Dust devils**: desert courses, dry afternoons (on six days in ten, every hot day): one to three (three on a hot day)
+  spinning columns of pale sandy dust, 1.8 to 2.6 tiles tall, widening towards the top and leaning a little, wandering
+  slowly across the course, with dust stirred at their feet.
+
+For stills: `SG_FX_FOG=1` makes every dry morning foggy, `SG_FX_HAIL=<0..1>` sets the hail, `SG_FX_DUST=1` brings the
+dust devils out and puts the first one where the camera looks.
 
 Two of the limitations below were lifted at the same time: a pin's flag that the *Wind* mirrors now casts its art shadow
 mirrored across the pole's shadow (the pole's shadow is found from the shadow pixels nearest the ground point; the flag's
