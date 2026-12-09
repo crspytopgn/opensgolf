@@ -13,6 +13,94 @@ function sgVersion() {
     return SG_VERSION.startsWith("%") ? "dev" : SG_VERSION;
 }
 
+// --- the Latest news box (web/opensgolf.js sgNews) ---------------------------------------------------------------------------
+// The box shows the newest versions from CHANGELOG.md, which every release adds its own section to, so it never needs a
+// hand-written entry to stay current. A "## 0.9.17 (7 December 2026)" section becomes "OpenSGolf 0.9.17" (a minor such as
+// "## 0.9" becomes "OpenSGolf 0.9 released"), its text the bold lead of each of its first few points. An entry in
+// whatsnew.json's "news" whose title names the same version ("OpenSGolf 0.9.5: ...") is shown instead, so a version can
+// still have hand-written words.
+const SG_MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october",
+    "november", "december"];
+function sgNewsIso(date) {
+    const m = /^(\d{1,2}) ([A-Za-z]+) (\d{4})$/.exec(String(date).trim());
+    const k = m ? SG_MONTHS.indexOf(m[2].toLowerCase()) : -1;
+    return k < 0 ? "" : m[3] + "-" + String(k + 1).padStart(2, "0") + "-" + m[1].padStart(2, "0");
+}
+function sgNewsPlain(t) {
+    return t.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/[*_`]/g, "").replace(/\s*\(optional\)/gi, "")
+        .replace(/\s*\(#\d+\)/g, "").replace(/\s+/g, " ").trim();
+}
+// One point's lead: the bold words before a colon ("**Rename golfers:** ..."), or the bold words and the rest of their
+// first clause when the bold words start a sentence ("**End of Year highlights** no longer bring back old events ...").
+function sgNewsLead(point) {
+    const m = /^\*\*(.+?)\*\*(.*)$/.exec(point);
+    if (!m) return "";
+    let lead = m[1].trim();
+    if (/:$/.test(lead)) lead = lead.slice(0, -1);
+    else if (!/[.!?]$/.test(lead)) {
+        let after = m[2];
+        while (/\([^()]*\)/.test(after)) after = after.replace(/\s*\([^()]*\)/g, "");
+        after = after.trim();
+        let rest = after.split(/[.;:]\s|, (?:and|so|as|with|instead|not) /)[0].trim();
+        if (rest.length > 60 && rest.includes(", ")) rest = rest.split(", ")[0];
+        rest = rest.replace(/[.,;:]+$/, "").trim();
+        if (rest && !/^[,:]/.test(after)) lead += " " + rest;
+    }
+    lead = sgNewsPlain(lead).replace(/[.:]$/, "");
+    return /^\d+\.\d+/.test(lead) ? "" : lead;
+}
+function sgChangelogNews(md, most = 4) {
+    const out = [];
+    let cur = null, point = null;
+    const done = () => {
+        if (point !== null && cur && cur.leads.length < most + 1) {
+            const l = sgNewsLead(point);
+            if (l) cur.leads.push(l);
+        }
+        point = null;
+    };
+    for (const line of String(md).split(/\r?\n/)) {
+        const h = /^## (\d+\.\d+(?:\.\d+)?) \(([^)]+)\)\s*$/.exec(line);
+        if (h) {
+            done();
+            cur = { version: h[1], date: h[2].trim(), leads: [] };
+            out.push(cur);
+        } else if (/^#{1,2} /.test(line)) {
+            done();
+            cur = null;
+        } else if (cur && /^- /.test(line)) {
+            done();
+            point = line.slice(2).trim();
+        } else if (point !== null && /^\s+\S/.test(line)) {
+            point += " " + line.trim();
+        } else if (point !== null) {
+            done();
+        }
+    }
+    done();
+    return out.filter(e => e.leads.length).map(e => {
+        const minor = e.version.split(".").length === 2;
+        const shown = e.leads.slice(0, most);
+        let text = shown.join(". ") + ".";
+        if (e.leads.length > most) text += " And more.";
+        return { version: e.version, date: e.date, iso: sgNewsIso(e.date),
+            title: "OpenSGolf " + e.version + (minor ? " released" : ""), text };
+    });
+}
+// The entries the box shows, newest first: CHANGELOG.md's versions, each replaced by whatsnew.json's entry for it where it
+// has one; without CHANGELOG.md, whatsnew.json's entries as they are.
+function sgNewsList(md, hand) {
+    hand = Array.isArray(hand) ? hand.filter(n => n && n.date && n.title && n.text) : [];
+    const byVersion = {};
+    for (const n of hand) {
+        const v = /OpenSGolf (\d+\.\d+(?:\.\d+)?)\b/.exec(n.title);
+        if (v && !byVersion[v[1]]) byVersion[v[1]] = n;
+    }
+    const made = md ? sgChangelogNews(md) : [];
+    if (!made.length) return hand;
+    return made.map(e => byVersion[e.version] || e);
+}
+
 // --- phones and tablets held upright (the port's own; web/opensgolf.js sgFitCanvas) ------------------------------------------
 // SimGolf is a landscape game: its screens are 800 x 600. A phone or tablet (a touch device: a coarse pointer, or an iPad
 // that calls itself a Mac) held upright (taller than wide) is asked to turn sideways, until the player picks "Play anyway"
@@ -2390,5 +2478,6 @@ async function sgUn7z(blob, onEntry, skipped = [], stat = {}) {
 if (typeof module !== "undefined") {
     module.exports = { sgKey, sgSkip, sgRootOf, sgStraySound, sgPlace, sgZipEntries, sgZipRead, sgUnzip, sgInflate, sgInflateInto,
         sgBunzip2, sgUnlzma, sgUnppmd, sgZipName, sgZipPath, sgCrc32, sgFilesSummary, sgVersion, sgSoundCoding,
-        sgSoundCodings, sgPortraitAsk, sgCanvasRect, sgSafeInsets, sgSoundAction, sgUn7z, sg7zEntries, sg7zIs, sgUnlzma2, sgUnbcj };
+        sgSoundCodings, sgPortraitAsk, sgCanvasRect, sgSafeInsets, sgSoundAction, sgUn7z, sg7zEntries, sg7zIs, sgUnlzma2, sgUnbcj,
+        sgChangelogNews, sgNewsList, sgNewsIso };
 }
