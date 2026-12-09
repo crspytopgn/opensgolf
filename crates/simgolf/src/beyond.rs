@@ -412,7 +412,24 @@ impl App {
         let look = crate::fx::theme_look(self.exe_theme());
         let mut haze = mix(desaturate(rough, 0.15), look.sky_low, 0.45);
         // how much of the edge round an edge tile is water (the sea, when most of it is)
-        let edge_water: Vec<bool> = (0..w * h).map(|i| is_water(self.beyond_real(i % w, i / w).0)).collect();
+        // (the map's outermost ring often holds no water of its own, the generator having made it border: the ring and the
+        // row inside it count together)
+        let wet_tile = |x: i32, y: i32| is_water(self.beyond_real(x, y).0);
+        let edge_water: Vec<bool> = (0..w * h)
+            .map(|i| {
+                let (x, y) = (i % w, i / w);
+                let inner = |v: i32, n: i32| {
+                    if v == 0 {
+                        1.min(n - 1)
+                    } else if v == n - 1 {
+                        (n - 2).max(0)
+                    } else {
+                        v
+                    }
+                };
+                wet_tile(x, y) || wet_tile(inner(x, w), y) || wet_tile(x, inner(y, h))
+            })
+            .collect();
         // The water along each edge of the map (top, bottom, left, right, as `side_of` numbers them), for the water that goes
         // on past it: a wide stretch of it (SEA_RUN tiles or more along the edge) is the sea or a big lake and opens out past
         // the edge; a narrower one is a river or creek and flows on outward, winding, at its own width.
@@ -487,6 +504,14 @@ impl App {
                 let (x, y) = (gx - r, gy - r);
                 let (cx, cy) = (x.clamp(0, w - 1), y.clamp(0, h - 1));
                 let (mut ty, mut var) = self.beyond_real(cx, cy);
+                // (the map's outer ring, made border by the generator, carries on the water just inside it)
+                let ring = cx == 0 || cy == 0 || cx == w - 1 || cy == h - 1;
+                if ring && !is_water(ty) {
+                    let inner = self.beyond_real(cx.clamp(1.min(w - 1), (w - 2).max(0)), cy.clamp(1.min(h - 1), (h - 2).max(0)));
+                    if is_water(inner.0) {
+                        (ty, var) = inner;
+                    }
+                }
                 let d = out(x, y);
                 if d > 0.0 {
                     // past the map's edge: water goes on where the edge's water leads (`EdgeWater::wet`); the edge's land
@@ -504,7 +529,13 @@ impl App {
                                 2 => (0, e),
                                 _ => (w - 1, e),
                             };
-                            (ty, var) = self.beyond_real(ex, ey);
+                            // (the ring's own type, or the water just inside it)
+                            let (ix, iy) = (ex.clamp(1.min(w - 1), (w - 2).max(0)), ey.clamp(1.min(h - 1), (h - 2).max(0)));
+                            (ty, var) =
+                                Some(self.beyond_real(ex, ey)).filter(|t| is_water(t.0)).unwrap_or_else(|| self.beyond_real(ix, iy));
+                            if !is_water(ty) {
+                                (ty, var) = (land::T_WATER, 0);
+                            }
                         }
                         None if is_water(ty) => (ty, var) = (land::T_ROUGH, 0),
                         None => {}
@@ -635,7 +666,8 @@ impl App {
                         }
                     }
                 }
-                let shade = 1.0 - smoothstep(1.0, 3.2, gap);
+                // (lighter over water, where it read as a dark halo round the property)
+                let shade = (1.0 - smoothstep(1.0, 3.2, gap)) * if is_water(types[i].0) { 0.35 } else { 1.0 };
                 if shade > 0.0 {
                     cols[i] = cols[i].map(|c| c * (1.0 - 0.3 * shade));
                     a = a.max(0.4 * shade);
@@ -809,8 +841,8 @@ impl App {
             })
             .collect();
         let off_course = |x: i32, y: i32| off[((y + r) * gw + x + r) as usize];
-        // the veil and the haze in blocks of tiles: one tile near the property, 2 x 2 from 16 tiles past the map's edge (4 x 4
-        // blocks left cracks where they met) (the haze has smoothed the colours by then; far fewer triangles to draw)
+        // the veil and the haze in blocks of tiles: one tile, and 4 x 4 only where nothing is left to see
+        // (blocks left cracks where they met single tiles) (the haze has smoothed the colours by then; far fewer triangles to draw)
         let block_from = |bx: i32, by: i32, n: i32, from: f32| {
             bx + n <= gw && by + n <= gh && (0..n * n).all(|k| out(bx + k % n - r, by + k / n - r) >= from)
         };
@@ -858,17 +890,12 @@ impl App {
                     quad_at(bx, by, 4);
                     continue;
                 }
-                for (sx, sy) in [(0, 0), (2, 0), (0, 2), (2, 2)] {
-                    let (cx, cy) = (bx + sx, by + sy);
-                    if block_from(cx, cy, 2, 16.0) {
-                        quad_at(cx, cy, 2);
-                        continue;
-                    }
-                    for (tx, ty) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
-                        let (gx, gy) = (cx + tx, cy + ty);
-                        if gx < gw && gy < gh && off_course(gx - r, gy - r) {
-                            quad_at(gx, gy, 1);
-                        }
+                // (one tile each: blocks of 2 x 2 left a dotted crack where they met the single tiles, the land's height
+                // at the block's middle edge not being halfway between its corners)
+                for k in 0..16 {
+                    let (gx, gy) = (bx + k % 4, by + k / 4);
+                    if gx < gw && gy < gh && off_course(gx - r, gy - r) {
+                        quad_at(gx, gy, 1);
                     }
                 }
             }
