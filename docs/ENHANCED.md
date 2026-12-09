@@ -109,6 +109,7 @@ decoded terrain light (`sg_core::terrain::Lighting`, `light_direction`) and the 
 | Tournament gallery (`crowds`) | off | During a tournament or a championship, a gallery of spectators (the game's own golfer sprites) behind a rope round the last green, and smaller ones round the greens in play, leaving the front of each green open to the fairway (see *Tournament atmosphere*). |
 | Night sky (`night-sky`) | off | With the time of day: stars and shooting stars in the sky past the course at night, and glowing yellow balls after dark (see *Night sky and fireworks*). |
 | Mowing stripes (`mowing`) | off | Light and dark bands along each hole's line on its fairways and tees, a checkerboard on the greens; the art's own stripes evened out under them (see *Mowing stripes*). |
+| Footprints and tracks (`tracks`) | off | Footprints across the bunkers and across the grass while the morning's dew, frost or snow lies on it, and faint wheel lines behind the buggies (see *Footprints and tracks*). |
 | Fireworks (`fireworks`) | off | Fireworks over the green after a hole-in-one (with confetti), over the last green at a tournament's end and over the clubhouse at the year's end (see *Night sky and fireworks*). |
 | Life on the course (`life`) | on | Flocks of birds crossing the sky with their shadows, butterflies over flower beds in summer, leaves falling from the trees in autumn (see *Life on the course*). |
 | Truer water colour (`water-colour`) | on | The theme's own water colour kept as the base and tinted by the distance from the shore: lighter (and, where the art is a deep blue, more turquoise) in the shallows, a deeper blue out in the middle, a little brighter and richer. The sky is mirrored as a brighter wash of the water's own colour, weaker, so the water no longer goes grey, and part of the distance haze is made up for so a lake keeps its blue at the top of the screen (see *Water*). |
@@ -581,13 +582,28 @@ The port's own, each its own tick, off by default, drawing only:
 The port's own (*Mowing stripes*, Effects; `crates/simgolf/src/fx_mow.rs`, the terrain shader's `mown`), off by default,
 drawing only. The original's fairway tiles carry three light and dark bands across a tile (its greens four, fainter), on
 the tile grid. With this on, the fairways, tees and greens are evened out (four samples of the tile half a band apart
-along both of its axes, which cancels the art's bands whichever way the tile is turned; its alpha is kept) and mown
-again: bands 22 world units wide (a tile is 100) along the hole's line, from its back tee (or forward tee) to its pin, and
-a checkerboard of 14 on the greens, 10 % lighter and darker, on the grass's green pixels only and a little stronger when
+along both of its axes, weighted by their alpha, which cancels the art's bands whichever way the tile is turned; its alpha
+is kept) and mown
+again: bands 22 world units wide (a tile is 100) the length of the hole, on the tile grid's axis nearest its line from its back
+tee (or forward tee) to its pin (so at the art's own angle), and
+a checkerboard of 14 on the greens, 13 % lighter and darker, on the grass's green pixels only and a little stronger when
 the view looks along them, as laid grass catches the light. They fade out as a band gets to a pixel or two across. Each
 patch of mown ground (fairway, tee and green tiles joined edge to edge) is mown one way: along the hole most of its
 tiles lie nearest. The mowing map (one texel a tile: the direction, fairway, green) is made again when the ground's kinds
 or the holes change, and takes the reflections' sampler slot, which the terrain shader does not read.
+
+### Footprints and tracks (0.9.18)
+
+The port's own (*Footprints and buggy tracks*, Effects; `crates/simgolf/src/fx_tracks.rs`), off by default, drawing only.
+After each simulation tick the golfers' places are read (as the ball trails' are) and a mark is made every few art pixels
+they move: a footprint each stride (3 art pixels), left and right in turn, in a bunker (sand ground) or on the grass
+(tees, fairways, rough; never the greens, the paths or the water) while the dew, the frost or the snow lies on it; and, for
+a golfer riding a buggy (`flag::CART`), a piece of two thin wheel lines every 2.5 art pixels on the grass. Prints are
+small dark ovals along the way walked (in the dew a darker green, the dew knocked off; in the snow a blue grey); the wheel
+lines are very faint, the grass pressed a little darker, a little more in the dew. Bunker prints fade over 0.18 of a light
+day and wheel lines over 0.12; prints in the dew go as the dew does. At most 6000 marks are kept, the oldest dropped
+first. For stills: `SG_FX_TRACKS_COVER=<0..1>` sets the grass's morning cover (a fast-forward draws no frames, so it is
+not worked out) and `SG_FX_TRACKS_CART=1` puts every golfer in a buggy.
 
 Two of the limitations below were lifted at the same time: a pin's flag that the *Wind* mirrors now casts its art shadow
 mirrored across the pole's shadow (the pole's shadow is found from the shadow pixels nearest the ground point; the flag's

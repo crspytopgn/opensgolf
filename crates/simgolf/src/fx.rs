@@ -114,6 +114,8 @@ pub struct FxSettings {
     pub fireworks: bool,
     /// Mowing stripes on the fairways, tees and greens (fx_mow.rs; the port's own).
     pub mowing: bool,
+    /// Footprints and buggy tracks (fx_tracks.rs; the port's own).
+    pub tracks: bool,
 }
 
 impl Default for FxSettings {
@@ -171,6 +173,7 @@ impl Default for FxSettings {
             night_sky: false,
             fireworks: false,
             mowing: false,
+            tracks: false,
         }
     }
 }
@@ -234,7 +237,7 @@ macro_rules! flag {
     };
 }
 
-static OPTIONS: [FxOption; 49] = [
+static OPTIONS: [FxOption; 50] = [
     FxOption { key: "effects", label: "STR_FX_EFFECTS", choices: ON_OFF, get: |s| s.enabled as usize, set: |s, v| s.enabled = v != 0 },
     FxOption {
         key: "scaler",
@@ -302,6 +305,7 @@ static OPTIONS: [FxOption; 49] = [
     flag!("night-sky", "STR_FX_NIGHT_SKY", night_sky),
     flag!("fireworks", "STR_FX_FIREWORKS", fireworks),
     flag!("mowing", "STR_FX_MOWING", mowing),
+    flag!("tracks", "STR_FX_TRACKS", tracks),
 ];
 
 /// The options in the order a preferences screen lists them; the first is the master switch.
@@ -426,6 +430,7 @@ pub fn from_enhanced(e: &crate::enhanced::Settings) -> FxSettings {
     s.night_sky = e.fx_night_sky;
     s.fireworks = e.fx_fireworks;
     s.mowing = e.fx_mowing;
+    s.tracks = e.fx_tracks;
     s
 }
 
@@ -928,6 +933,8 @@ pub struct FxWorld {
     pub(crate) ponds: crate::fx_water::Ponds,
     /// The fireworks going on (fx_fireworks.rs).
     pub(crate) fireworks: crate::fx_fireworks::FireworksState,
+    /// The footprints and the buggies' wheel lines (fx_tracks.rs).
+    pub(crate) tracks: crate::fx_tracks::TrackState,
 }
 
 impl FxWorld {
@@ -1216,7 +1223,6 @@ impl App {
             u.fx4 = self.fx_mow_uniform(upp);
         }
         // the water's own options (fx_water.rs): in slots the water shader does not otherwise use (fx_glsl.rs water_fs)
-        let mut u = u;
         let mut uw = u;
         uw.fx4 = [0.0; 4];
         if s.shoreline {

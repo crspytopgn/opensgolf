@@ -18,6 +18,9 @@ Enhanced graphics and HD.
 - **Mowing stripes (optional):** the fairways and tees mown in light and dark bands along each hole, from its tee to its
   pin, and the greens in a checkerboard, replacing the art's own stripes on the tile grid. A new line on the Effects page,
   off by default.
+- **Footprints and tracks (optional):** golfers leave footprints across the bunkers, and across the grass while the
+  morning dew, frost or snow lies on it, and buggies leave two faint wheel lines on the grass. They fade over a few
+  hours of the day. A new line on the Effects page, off by default.
 - **Flags and mist:** with Wind on, a pin's flag that blows the other way now casts its shadow on the other side of the
   pole too, and the morning Mist now veils trees, buildings and golfers as well as the ground.
 

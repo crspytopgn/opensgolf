@@ -154,6 +154,9 @@ pub struct Settings {
     /// Mowing stripes along each hole's line on the fairways and tees, a checkerboard on the greens (fx_mow.rs; the
     /// port's own). Off by default.
     pub fx_mowing: bool,
+    /// Footprints across the bunkers and the morning's dewy grass, and faint wheel lines behind the buggies
+    /// (fx_tracks.rs; the port's own). Off by default.
+    pub fx_tracks: bool,
 }
 
 impl Settings {
@@ -226,6 +229,7 @@ impl Settings {
         fx_night_sky: false,
         fx_fireworks: false,
         fx_mowing: false,
+        fx_tracks: false,
     };
 }
 
@@ -512,6 +516,7 @@ pub const OPTIONS: &[OptionEntry] = &[
     tick!("fx_night_sky", "STR_ENHANCED_FX_NIGHT_SKY", ATMOSPHERE, fx_night_sky),
     tick!("fx_fireworks", "STR_ENHANCED_FX_FIREWORKS", EFFECTS, fx_fireworks),
     tick!("fx_mowing", "STR_ENHANCED_FX_MOWING", EFFECTS, fx_mowing),
+    tick!("fx_tracks", "STR_ENHANCED_FX_TRACKS", EFFECTS, fx_tracks),
     tick!("pixel_perfect", "STR_ENHANCED_PIXEL_PERFECT", DISPLAY, pixel_perfect, Reload::Art),
 ];
 
@@ -819,6 +824,7 @@ pub fn desc_key(key: &str) -> Option<&'static str> {
         "fx_night_sky" => "STR_ENHANCED_DESC_FX_NIGHT_SKY",
         "fx_fireworks" => "STR_ENHANCED_DESC_FX_FIREWORKS",
         "fx_mowing" => "STR_ENHANCED_DESC_FX_MOWING",
+        "fx_tracks" => "STR_ENHANCED_DESC_FX_TRACKS",
         "fx_mist" => "STR_ENHANCED_DESC_FX_MIST",
         "fx_wind" => "STR_ENHANCED_DESC_FX_WIND",
         "fx_seasons" => "STR_ENHANCED_DESC_FX_SEASONS",

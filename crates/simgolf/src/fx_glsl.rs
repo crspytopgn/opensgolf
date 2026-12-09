@@ -361,10 +361,15 @@ float bands(float x, float wd, float aa) {
 }
 // the art's own colour with its stripes evened out: the original's fairway tiles carry three light and dark bands across
 // a tile (its greens four, finer), so four samples half a band apart along both of the tile's axes cancel them, whichever
-// way the tile is turned; the alpha (the blend tiles' edges) is the art's own
+// way the tile is turned; the alpha (the blend tiles' edges) is the art's own, and the samples are weighted by it
 vec3 evened(float off) {
-    vec3 a = texture2D(tex, fract(uv + vec2(off, 0.0))).rgb + texture2D(tex, fract(uv + vec2(0.0, off))).rgb;
-    return (a + texture2D(tex, fract(uv + vec2(off, off))).rgb + texture2D(tex, uv).rgb) * 0.25 * color.rgb;
+    vec4 a = texture2D(tex, uv);
+    vec4 b = texture2D(tex, fract(uv + vec2(off, 0.0)));
+    vec4 c2 = texture2D(tex, fract(uv + vec2(0.0, off)));
+    vec4 d = texture2D(tex, fract(uv + vec2(off, off)));
+    // weighted by their alpha: a blend tile's clear part has no colour of its own to take
+    vec3 sum = a.rgb * a.a + b.rgb * b.a + c2.rgb * c2.a + d.rgb * d.a;
+    return sum / max(a.a + b.a + c2.a + d.a, 0.001) * color.rgb;
 }
 // mowing stripes (fx_mow.rs): the fairways and tees in bands along their hole's line, the greens in a checkerboard; on
 // the grass's green pixels only, stronger as the view looks along them, as laid grass catches the light. `reflt` is the

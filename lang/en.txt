@@ -3590,6 +3590,9 @@ STR_FX_FIREWORKS                        :Fireworks
 STR_ENHANCED_FX_MOWING                  : Mowing stripes along each hole
 STR_ENHANCED_DESC_FX_MOWING             :The fairways and tees are mown in light and dark bands running along each hole from its tee to its pin, and the greens in a checkerboard, in place of the art's own stripes on the tile grid. Only the look: play is unchanged.
 STR_FX_MOWING                           :Mowing stripes
+STR_ENHANCED_FX_TRACKS                  : Footprints and buggy tracks
+STR_ENHANCED_DESC_FX_TRACKS             :Golfers leave footprints across the bunkers, and across the grass while the morning dew, frost or snow lies on it, and the buggies leave two faint wheel lines on the grass. They fade over a few hours of the day. Only the look: play is unchanged.
+STR_FX_TRACKS                           :Footprints and tracks
 
 # The showcase fly-over (the port's own, showcase.rs; docs/PLAYING.md)
 STR_CTL_SHOWCASE                        :Showcase: fly over the course hole by hole

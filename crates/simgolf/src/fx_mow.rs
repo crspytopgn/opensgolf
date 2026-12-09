@@ -1,5 +1,5 @@
 //! Enhanced graphics mowing stripes (docs/ENHANCED.md, "Mowing stripes"; the port's own): the fairways and tees mown in
-//! light and dark bands running along each hole's line from its tee to its pin, and the greens cut in a fine
+//! light and dark bands running the length of each hole (along the tile grid's axis nearest its line from tee to pin), and the greens cut in a fine
 //! checkerboard. They lie over the art's own colours (the original's fairway textures have a faint stripe on the tile
 //! grid; these follow the holes instead), a little stronger when the view looks along them, as grass laid by a mower
 //! catches the light. Drawing only.
@@ -14,7 +14,7 @@ use sg_core::golfer::Hole;
 use sg_core::terrain::{Terrain, TILE_SIZE, TT_TRICKY_GREEN};
 
 /// The stripes' strength: how much lighter and darker the bands are than the art (0..1 of its brightness).
-pub const STRENGTH: f32 = 0.1;
+pub const STRENGTH: f32 = 0.13;
 
 /// A hole's line from its back tee (or its forward tee) to its pin, in tile units, or None for an unbuilt hole.
 fn hole_line(h: &Hole) -> Option<((f32, f32), (f32, f32))> {
@@ -39,8 +39,9 @@ fn seg_dist(p: (f32, f32), a: (f32, f32), b: (f32, f32)) -> f32 {
 }
 
 /// The mowing map: one texel a tile (see the module's notes). Each patch of mown ground (fairway, tee and green tiles
-/// joined edge to edge) is mown one way: along the line of the hole most of its tiles lie nearest, so the bands do not
-/// turn from tile to tile where two holes' fairways meet. With no hole built they run along the map's x.
+/// joined edge to edge) is mown one way: along the tile grid's axis nearest the line of the hole most of its tiles lie
+/// nearest (the art's own stripes run on the grid, so the angle stays the original's), and the bands do not turn from
+/// tile to tile where two holes' fairways meet. With no hole built they run along the map's x.
 pub fn build_mow_map(t: &Terrain, holes: &[Hole]) -> Rgba {
     let (w, h) = (t.w.max(1) as usize, t.h.max(1) as usize);
     let mut img = Rgba::new(w as u32, h as u32);
@@ -105,14 +106,12 @@ pub fn build_mow_map(t: &Terrain, holes: &[Hole]) -> Rgba {
             .max_by_key(|&k| (votes[k], usize::MAX - k))
             .map(|k| {
                 let (a, b) = lines[k];
+                // along the tile grid, as the art's own stripes run, on the axis the hole mostly runs along
                 let (dx, dy) = (b.0 - a.0, b.1 - a.1);
-                let l = dx.hypot(dy).max(1e-6);
-                // one way round for every line: a line and its reverse stripe alike
-                let (dx, dy) = (dx / l, dy / l);
-                if dx < 0.0 || (dx == 0.0 && dy < 0.0) {
-                    (-dx, -dy)
+                if dx.abs() >= dy.abs() {
+                    (1.0, 0.0)
                 } else {
-                    (dx, dy)
+                    (0.0, 1.0)
                 }
             })
             .unwrap_or((1.0, 0.0));

@@ -570,6 +570,8 @@ impl App {
         }
         // Enhanced graphics only: shadows cast along the sun, on the ground under every sprite (fx_shadow.rs)
         if crate::fx::active() {
+            // the footprints and the buggies' tracks, under the shadows (fx_tracks.rs)
+            self.fx_tracks_draw(g, u);
             self.fx_cast_shadows(g, u, &items, &shown);
             // the evening's pools of lamp and window light on the ground (fx_night.rs)
             self.fx_light_pools(g, u);

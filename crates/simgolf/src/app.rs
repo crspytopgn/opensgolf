@@ -3211,6 +3211,8 @@ impl App {
             // Enhanced graphics only: the balls' trails and impacts read the simulation after its tick (fx_ball.rs)
             if crate::fx::active() {
                 self.fx_ball_tick();
+                // and the footprints and the buggies' tracks (fx_tracks.rs)
+                self.fx_tracks_tick();
             }
             // the OpenSGolf extras' landing map reads the balls after the tick too (insight.rs)
             if crate::extras::landing_map() {
