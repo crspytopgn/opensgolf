@@ -114,7 +114,7 @@ pub struct FxSettings {
     pub fireworks: bool,
     /// Mowing stripes on the fairways, tees and greens (fx_mow.rs; the port's own).
     pub mowing: bool,
-    /// Footprints and buggy tracks (fx_tracks.rs; the port's own).
+    /// Buggy tracks on the grass (fx_tracks.rs; the port's own).
     pub tracks: bool,
     /// Storm clouds, fog banks, hail and dust devils (fx_storm.rs; the port's own).
     pub wild_weather: bool,
@@ -943,7 +943,7 @@ pub struct FxWorld {
     pub(crate) ponds: crate::fx_water::Ponds,
     /// The fireworks going on (fx_fireworks.rs).
     pub(crate) fireworks: crate::fx_fireworks::FireworksState,
-    /// The footprints and the buggies' wheel lines (fx_tracks.rs).
+    /// The buggies' wheel lines (fx_tracks.rs).
     pub(crate) tracks: crate::fx_tracks::TrackState,
 }
 
@@ -1257,6 +1257,9 @@ impl App {
             g.draw_mesh_with(&p.water, &b.mesh, &imgs(b.tex), UniformsSource::table(&uw));
         }
         if crate::extras::land_beyond() {
+            // its water wears the theme's plain open water: a course water tile's own picture may be a shore piece, its
+            // grass rim then making each tile out there a little pond of its own
+            let open_water = self.open_water_texture(g).or(self.fx.water.first().map(|w| w.tex));
             // the Beyond your land line's land past the property (beyond.rs) in the course's own light: the clouds' shadows
             // drift on over it, and its water moves as the course's does. Nothing of the course's own maps (shadows,
             // occlusion, wet ground, the seasons, which the land outside is built with already) reaches out there.
@@ -1289,7 +1292,7 @@ impl App {
             for m in [&b.mesh, &b.road].into_iter().flatten() {
                 g.draw_mesh_with(&p.ground_overlay, m, &land(white), UniformsSource::table(&ub));
             }
-            if let (Some(m), Some(wt)) = (&b.water, self.fx.water.first().map(|w| w.tex)) {
+            if let (Some(m), Some(wt)) = (&b.water, open_water) {
                 g.draw_mesh_with(&p.water_overlay, m, &[wt, p.sea_lightmap, clouds, detail, reflt], UniformsSource::table(&ubw));
             }
             self.draw_beyond_haze_tint(g, lit, atm.tinted.then_some(atm.sky_low));

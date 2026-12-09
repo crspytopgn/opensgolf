@@ -154,7 +154,7 @@ pub struct Settings {
     /// Mowing stripes along each hole's line on the fairways and tees, a checkerboard on the greens (fx_mow.rs; the
     /// port's own). Off by default.
     pub fx_mowing: bool,
-    /// Footprints across the bunkers and the morning's dewy grass, and faint wheel lines behind the buggies
+    /// Faint wheel lines behind the buggies on the grass
     /// (fx_tracks.rs; the port's own). Off by default.
     pub fx_tracks: bool,
     /// Storm clouds on the heaviest rain days, fog banks on some mornings, hail in some summer showers and dust devils on

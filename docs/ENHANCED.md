@@ -109,7 +109,7 @@ decoded terrain light (`sg_core::terrain::Lighting`, `light_direction`) and the 
 | Tournament gallery (`crowds`) | off | During a tournament or a championship, a gallery of spectators (the game's own golfer sprites) behind a rope round the last green, and smaller ones round the greens in play, leaving the front of each green open to the fairway (see *Tournament atmosphere*). |
 | Night sky (`night-sky`) | off | With the time of day: stars and shooting stars in the sky past the course at night, and glowing yellow balls after dark (see *Night sky and fireworks*). |
 | Mowing stripes (`mowing`) | off | Light and dark bands along each hole, square to the course, on its fairways and tees, a checkerboard on the greens; the art's own stripes evened out under them (see *Mowing stripes*). |
-| Footprints and tracks (`tracks`) | off | Footprints across the bunkers and across the grass while the morning's dew, frost or snow lies on it, and faint wheel lines behind the buggies (see *Footprints and tracks*). |
+| Buggy tracks (`tracks`) | off | Faint wheel lines behind the buggies on the grass (see *Buggy tracks*). |
 | Wilder weather (`wild-weather`) | off | Storm clouds on the heaviest rain days, fog banks drifting across on some mornings, short bursts of hail in some spring and summer showers, dust devils on desert afternoons (see *Wilder weather*). |
 | Life beyond your land (`life-beyond`) | off | With the *Beyond your land* extra's blurred land: cars on the road to the club, a train now and then, and after dark lit windows, street lamps and a town's lights (see *Life beyond your land*). |
 | Fireworks (`fireworks`) | off | Fireworks over the green after a hole-in-one (with confetti), over the last green at a tournament's end and over the clubhouse at the year's end (see *Night sky and fireworks*). |
@@ -594,18 +594,15 @@ patch of mown ground (fairway, tee and green tiles joined edge to edge) is mown 
 tiles lie nearest. The mowing map (one texel a tile: the direction, fairway, green) is made again when the ground's kinds
 or the holes change, and takes the reflections' sampler slot, which the terrain shader does not read.
 
-### Footprints and tracks (0.9.18)
+### Buggy tracks (0.9.18)
 
-The port's own (*Footprints and buggy tracks*, Effects; `crates/simgolf/src/fx_tracks.rs`), off by default, drawing only.
-After each simulation tick the golfers' places are read (as the ball trails' are) and a mark is made every few art pixels
-they move: a footprint each stride (3 art pixels), left and right in turn, in a bunker (sand ground) or on the grass
-(tees, fairways, rough; never the greens, the paths or the water) while the dew, the frost or the snow lies on it; and, for
-a golfer riding a buggy (`flag::CART`), a piece of two thin wheel lines every 2.5 art pixels on the grass. Prints are
-small dark ovals along the way walked (in the dew a darker green, the dew knocked off; in the snow a blue grey); the wheel
-lines are very faint, the grass pressed a little darker, a little more in the dew. Bunker prints fade over 0.18 of a light
-day and wheel lines over 0.12; prints in the dew go as the dew does. At most 6000 marks are kept, the oldest dropped
-first. For stills: `SG_FX_TRACKS_COVER=<0..1>` sets the grass's morning cover (a fast-forward draws no frames, so it is
-not worked out) and `SG_FX_TRACKS_CART=1` puts every golfer in a buggy.
+The port's own (*Buggy tracks on the grass*, Effects; `crates/simgolf/src/fx_tracks.rs`), off by default, drawing only.
+After each simulation tick the golfers' places are read (as the ball trails' are) and, for a golfer riding a buggy
+(`flag::CART`), a piece of two thin wheel lines is made every 2.5 art pixels on the grass (tees, fairways, rough; never
+the greens, the paths or the water). The lines are very faint, the grass pressed a little darker, a little more in the
+dew, the frost or the snow, and fade over 0.12 of a light day. At most 6000 pieces are kept, the oldest dropped first.
+For stills: `SG_FX_TRACKS_COVER=<0..1>` sets the grass's morning cover (a fast-forward draws no frames, so it is not
+worked out) and `SG_FX_TRACKS_CART=1` puts every golfer in a buggy.
 
 ### Wilder weather (0.9.18)
 

@@ -1946,9 +1946,8 @@ Five looks added in 0.9.18 (the port's own; drawing only, off by default):
 - *Mowing stripes along each hole* (Effects): the fairways and tees are mown in light and dark bands running along each
   hole, square to the course, and the greens in a checkerboard, in place of the art's own stripes on the tile grid. A fairway
   shared by two holes is mown along the one most of it belongs to.
-- *Footprints and buggy tracks* (Effects): golfers leave footprints across the bunkers, and across the grass while the
-  morning dew, frost or snow lies on it, and buggies leave two faint wheel lines on the grass, all fading over a few
-  hours of the day.
+- *Buggy tracks on the grass* (Effects): buggies leave two faint wheel lines on the grass, fading over a few hours of
+  the day.
 - *Storm clouds, fog banks, hail and dust devils* (Weather): the heaviest rain days bring dark storm clouds racing over,
   some still mornings a bank of fog drifts across the course (with the time of day), now and then a spring or summer
   shower turns to hail for a few minutes, and on desert courses dust devils wander across on dry afternoons.

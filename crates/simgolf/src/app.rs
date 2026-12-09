@@ -1633,6 +1633,13 @@ impl App {
         id
     }
 
+    /// The theme's plain open water (variation 1 of the first set, no shore frame), for water drawn away from the course's
+    /// own tiles (the Beyond your land extra's water).
+    pub(crate) fn open_water_texture(&mut self, g: &mut Gfx) -> Option<TextureId> {
+        let water = self.catalog.pick(sg_core::terrain::TT_WATER_SHALLOW as i32, 0, 0).cloned()?;
+        self.texture_for(g, &water)
+    }
+
     /// The Shore corners extra's picture of a water tile (`sg_core::terrain::shore_picture`) for a set and `shore_mask`,
     /// made from the set's open water (variation 1) and shore frames (variation 2, the water's own and the Desert's grass
     /// shore) and kept with the other pictures. Without the frame the open water is drawn.

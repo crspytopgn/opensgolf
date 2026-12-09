@@ -3590,9 +3590,9 @@ STR_FX_FIREWORKS                        :Fireworks
 STR_ENHANCED_FX_MOWING                  : Mowing stripes along each hole
 STR_ENHANCED_DESC_FX_MOWING             :The fairways and tees are mown in light and dark bands running along each hole (square to the course, the way nearest the hole's line from tee to pin), and the greens in a checkerboard, in place of the art's own stripes on the tile grid. Only the look: play is unchanged.
 STR_FX_MOWING                           :Mowing stripes
-STR_ENHANCED_FX_TRACKS                  : Footprints and buggy tracks
-STR_ENHANCED_DESC_FX_TRACKS             :Golfers leave footprints across the bunkers, and across the grass while the morning dew, frost or snow lies on it, and the buggies leave two faint wheel lines on the grass. They fade over a few hours of the day. Only the look: play is unchanged.
-STR_FX_TRACKS                           :Footprints and tracks
+STR_ENHANCED_FX_TRACKS                  : Buggy tracks on the grass
+STR_ENHANCED_DESC_FX_TRACKS             :Buggies leave two faint wheel lines on the grass, a little darker in the morning dew, frost or snow. They fade over a few hours of the day. Only the look: play is unchanged.
+STR_FX_TRACKS                           :Buggy tracks
 STR_ENHANCED_FX_WILD_WEATHER            : Storm clouds, fog banks, hail and dust devils
 STR_ENHANCED_DESC_FX_WILD_WEATHER       :The heaviest rain days bring dark storm clouds racing over, some still mornings a bank of fog drifts across the course (with Time of day), now and then a spring or summer shower turns to hail for a few minutes, and on desert courses dust devils wander across on dry afternoons. Only the look: play is unchanged.
 STR_FX_WILD_WEATHER                     :Wilder weather
