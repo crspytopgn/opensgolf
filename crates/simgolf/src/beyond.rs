@@ -849,6 +849,11 @@ impl App {
             }
         }
         self.beyond.water = Some(g.mesh(&water));
+        // no trees standing in that water: the blur spreads it a little past the water's own tiles, over the trees there
+        self.beyond.trees.retain(|&(x, y, _, _)| {
+            let (gx, gy) = (x + r, y + r);
+            (wc(gx, gy) + wc(gx + 1, gy) + wc(gx, gy + 1) + wc(gx + 1, gy + 1)) * 0.25 < 0.2
+        });
         self.beyond.mesh = Some(g.mesh(&veil));
         self.beyond.far = Some(g.mesh(&far));
         self.beyond.sky = Some(g.mesh(&sky));

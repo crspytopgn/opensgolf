@@ -78,26 +78,17 @@ impl App {
         let (rx, ry, rz, ux, uy, uz) = (m[0], m[4], m[8], m[1], m[5], m[9]);
         let vscale = crate::ui::view_scale(self.draw_w, self.draw_h);
         let px = self.upp * vscale;
-        // a box on the ground at (x, z) along `dir`: `len` long, `wid` wide, `tall` high; sides darker than its top. Faded
-        // `f` into the haze.
-        let boxed = |v: &mut Vec<Vert>, x: f32, z: f32, dir: [f32; 2], len: f32, wid: f32, base: f32, tall: f32, col: [f32; 3], f: f32| {
-            let mix = |c: [f32; 3], k: f32| {
-                let c = [c[0] * k * shade[0], c[1] * k * shade[1], c[2] * k * shade[2]];
-                [c[0] * (1.0 - f) + haze[0] * f, c[1] * (1.0 - f) + haze[1] * f, c[2] * (1.0 - f) + haze[2] * f, 1.0 - f * f]
-            };
+        // a soft blurred shape standing at (x, y, z) along `dir`: `len` long, and `wid` tall up the screen, to its soft
+        // edge (a blur facing the view), so a car or a train reads by its colour and size, not its detail. Faded `f` into
+        // the haze.
+        let soft = |v: &mut Vec<Vert>, x: f32, z: f32, dir: [f32; 2], len: f32, wid: f32, y: f32, col: [f32; 3], k: f32, f: f32| {
+            let c = [col[0] * shade[0], col[1] * shade[1], col[2] * shade[2]];
+            let c = [c[0] * (1.0 - f) + haze[0] * f, c[1] * (1.0 - f) + haze[1] * f, c[2] * (1.0 - f) + haze[2] * f, k * (1.0 - f * f)];
             let (ax, az) = (dir[0] * len * 0.5, dir[1] * len * 0.5);
-            let (sx, sz) = (-dir[1] * wid * 0.5, dir[0] * wid * 0.5);
-            let c = [(x - ax - sx, z - az - sz), (x + ax - sx, z + az - sz), (x + ax + sx, z + az + sz), (x - ax + sx, z - az + sz)];
-            let (y0, y1) = (base, base + tall);
-            let side = mix(col, 0.62);
-            for i in 0..4 {
-                let (p, q) = (c[i], c[(i + 1) % 4]);
-                let vv = |p: (f32, f32), y: f32| Vert::new(p.0, y, p.1, 0.5, 0.5).col(side);
-                v.extend_from_slice(&[vv(p, y0), vv(q, y0), vv(q, y1), vv(p, y0), vv(q, y1), vv(p, y1)]);
-            }
-            let top = mix(col, 1.0);
-            let vt = |p: (f32, f32)| Vert::new(p.0, y1, p.1, 0.5, 0.5).col(top);
-            v.extend_from_slice(&[vt(c[0]), vt(c[1]), vt(c[2]), vt(c[0]), vt(c[2]), vt(c[3])]);
+            let (wx, wy, wz) = (ux * wid * 0.5, uy * wid * 0.5, uz * wid * 0.5);
+            let p = |a: f32, b: f32, tu: f32, tv: f32| Vert::new(x + ax * a + wx * b, y + wy * b, z + az * a + wz * b, tu, tv).col(c);
+            let (q0, q1, q2, q3) = (p(-1.0, -1.0, 0.0, 0.0), p(1.0, -1.0, 1.0, 0.0), p(1.0, 1.0, 1.0, 1.0), p(-1.0, 1.0, 0.0, 1.0));
+            v.extend_from_slice(&[q0, q1, q2, q0, q2, q3]);
         };
         // a light: a soft glow facing the screen, `r` pixels across
         let light = |v: &mut Vec<Vert>, x: f32, y: f32, z: f32, r: f32, c: [f32; 4]| {
@@ -134,21 +125,9 @@ impl App {
                 }
                 let gy = self.beyond_height(x, z) + 6.0;
                 let col = PAINT[(r(2) * PAINT.len() as f32) as usize % PAINT.len()];
-                boxed(&mut solid, x, z, dir, 0.27 * TILE_SIZE, 0.12 * TILE_SIZE, gy, 0.05 * TILE_SIZE, col, f);
-                // the cabin, a little lighter and set back
-                let (cx, cz) = (x - dir[0] * 0.015 * TILE_SIZE, z - dir[1] * 0.015 * TILE_SIZE);
-                boxed(
-                    &mut solid,
-                    cx,
-                    cz,
-                    dir,
-                    0.14 * TILE_SIZE,
-                    0.10 * TILE_SIZE,
-                    gy + 0.05 * TILE_SIZE,
-                    0.04 * TILE_SIZE,
-                    [0.55, 0.62, 0.70],
-                    f,
-                );
+                // the car, blurred: its paint, and a paler roof and windows on top
+                soft(&mut solid, x, z, dir, 0.62 * TILE_SIZE, 0.34 * TILE_SIZE, gy + 0.1 * TILE_SIZE, col, 1.0, f);
+                soft(&mut solid, x, z, dir, 0.3 * TILE_SIZE, 0.16 * TILE_SIZE, gy + 0.16 * TILE_SIZE, [0.62, 0.68, 0.74], 0.4, f);
                 if night > 0.0 {
                     let k = night * (1.0 - f);
                     let (fx, fz) = (x + dir[0] * 0.13 * TILE_SIZE, z + dir[1] * 0.13 * TILE_SIZE);
@@ -225,29 +204,38 @@ impl App {
             let back = run as i64 % 2 == 1;
             let car = 0.62 * TILE_SIZE;
             if head - CARRIAGES as f32 * car < ll {
-                for c in 0..=CARRIAGES {
-                    let s = head - c as f32 * car;
+                // the train, blurred into one smooth band: soft pieces a fifth of a tile apart from its tail to its head
+                // (each a carriage and more long, so they melt together), the engine's red at the front
+                let total = (CARRIAGES as f32 + 1.0) * car;
+                let step = 0.2 * TILE_SIZE;
+                let pieces = (total / step).ceil() as i32;
+                for q in 0..=pieces {
+                    let s = head - total + q as f32 * step;
                     let d = if back { ll - s } else { s };
                     let Some((p, dir)) = along(&rail, d) else { continue };
                     let f = p[2].clamp(0.0, 1.0);
                     if f > 0.97 {
                         continue;
                     }
-                    let gy = self.beyond_height(p[0], p[1]) + 7.0;
-                    let col = if c == 0 { [0.70, 0.16, 0.12] } else { [0.30, 0.42, 0.55] };
-                    boxed(&mut solid, p[0], p[1], dir, car * 0.92, 0.2 * TILE_SIZE, gy, 0.16 * TILE_SIZE, col, f);
-                    if night > 0.0 {
+                    let gy = self.beyond_height(p[0], p[1]) + 7.0 + 0.06 * TILE_SIZE;
+                    let engine = s > head - car;
+                    let col = if engine { [0.72, 0.16, 0.12] } else { [0.30, 0.42, 0.55] };
+                    let len = if engine { car * 1.1 } else { car * 1.3 };
+                    soft(&mut solid, p[0], p[1], dir, len, 0.7 * TILE_SIZE, gy + 0.12 * TILE_SIZE, col, 0.6, f);
+                }
+                // after dark its headlight and a row of lit windows
+                if night > 0.0 {
+                    for c in 0..=CARRIAGES {
+                        let s = head - c as f32 * car - car * 0.5;
+                        let d = if back { ll - s } else { s };
+                        let Some((p, dir)) = along(&rail, d) else { continue };
+                        let f = p[2].clamp(0.0, 1.0);
                         let k = night * (1.0 - f);
+                        let gy = self.beyond_height(p[0], p[1]) + 7.0;
                         if c == 0 {
                             let sgn = if back { -1.0 } else { 1.0 };
-                            light(
-                                &mut glow,
-                                p[0] + dir[0] * car * 0.48 * sgn,
-                                gy + 6.0,
-                                p[1] + dir[1] * car * 0.48 * sgn,
-                                4.0,
-                                [1.0, 0.95, 0.75, 0.8 * k],
-                            );
+                            let (hx, hz) = (p[0] + dir[0] * car * 0.5 * sgn, p[1] + dir[1] * car * 0.5 * sgn);
+                            light(&mut glow, hx, gy + 6.0, hz, 4.0, [1.0, 0.95, 0.75, 0.8 * k]);
                         } else {
                             light(&mut glow, p[0], gy + 0.12 * TILE_SIZE, p[1], 4.0, [1.0, 0.85, 0.55, 0.45 * k]);
                         }
@@ -255,10 +243,9 @@ impl App {
                 }
             }
         }
-        let white = g.white;
-        g.tris(Mode::Flat, Some(white), u, &solid);
+        let dot = crate::fx::gpu(g).dot;
+        g.tris(Mode::Flat, Some(dot), u, &solid);
         if !glow.is_empty() {
-            let dot = crate::fx::gpu(g).dot;
             g.tris(Mode::Flat, Some(dot), u, &glow);
         }
         g.flush();

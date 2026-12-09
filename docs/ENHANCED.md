@@ -631,12 +631,14 @@ The port's own (*Cars, a train and town lights beyond your land*, Effects; `crat
 by default, drawing only, and only with the *Beyond your land* extra's blurred land (`beyond.rs`), whose road, homes and
 haze it uses. Where the cars are and when the trains run come from the effects' clock and a hash of the course.
 
-- **Cars**: seven small boxes (0.27 by 0.12 of a tile, with a cabin) in a few paint colours, driving each way on their
+- **Cars**: seven soft blurred shapes facing the view (the dot texture, 0.62 of a tile long and 0.34 tall, with a paler
+  roof), so a car reads by its colour and size and not its detail, in a few paint colours, driving each way on their
   own side of the road at 1.3 to 1.9 tiles a second, wrapping round from its far end, faded into the haze with the road;
   shaded by the hour's sprite light; head and tail lights after dark.
 - **Railway**: `build_beyond` lays a straight line four tiles out along the side of the map that is not the road's and
-  has the least water; two thin rails along it. Every 75 seconds a train of a red engine and seven blue carriages
-  passes at 4.5 tiles a second, one way and then the other, with a headlight and lit windows after dark.
+  has the least water; two thin rails along it. Every 75 seconds a train passes, blurred into one smooth band (soft pieces
+  a fifth of a tile apart, each longer than a carriage so they melt together: a red engine and seven carriages' worth of
+  blue), at 4.5 tiles a second, one way and then the other, with a headlight and lit windows after dark.
 - **Night** (with the time of day, from the evening's own night): street lamps every two tiles along the road, about
   70 twinkling warm (and a few cool) lights of a town round the point where the road fades halfway into the haze, and
   the homes' windows: two or three warm squares on each house's front wall and a soft spill of light round it, drawn

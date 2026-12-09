@@ -26,7 +26,7 @@ Enhanced graphics and HD.
   the club, now and then a train runs past on a railway beyond your land, and after dark the homes' windows, the street
   lamps and a town further out light up. A new line on the Effects page, off by default.
 - **Beyond your land water:** with Enhanced graphics, the water past your land showed as rows of little one-tile ponds
-  with the original art. It is now one stretch of open water.
+  with the original art. It is now one stretch of open water, and the blurred trees no longer stand in it.
 - **Flags and mist:** with Wind on, a pin's flag that blows the other way now casts its shadow on the other side of the
   pole too, and the morning Mist now veils trees, buildings and golfers as well as the ground.
 
