@@ -161,17 +161,18 @@ const TREE_REACH: f32 = 6.0;
 /// on as rivers.
 const SEA_RUN: i32 = 6;
 
-/// The water along one edge of the map: how long the stretch of water each edge tile is in is (0 for dry land), and how far
-/// along the edge the nearest tile of a sea-sized stretch is.
+/// The water along one edge of the map: how long the stretch of water each edge tile is in is (0 for dry land) and where
+/// that stretch's middle is, and how far along the edge the nearest tile of a sea-sized stretch is.
 struct EdgeWater {
     run: Vec<i32>,
+    mid: Vec<f32>,
     to_sea: Vec<i32>,
 }
 
 impl EdgeWater {
     fn new(wet: &[bool]) -> EdgeWater {
         let n = wet.len();
-        let mut run = vec![0; n];
+        let (mut run, mut mid) = (vec![0; n], vec![0.0; n]);
         let mut i = 0;
         while i < n {
             if !wet[i] {
@@ -180,6 +181,7 @@ impl EdgeWater {
             }
             let j = (i..n).find(|&j| !wet[j]).unwrap_or(n);
             run[i..j].fill((j - i) as i32);
+            mid[i..j].fill((i + j - 1) as f32 * 0.5);
             i = j;
         }
         // the distance to the nearest sea tile along the edge (two sweeps)
@@ -191,12 +193,14 @@ impl EdgeWater {
         for i in (0..n.saturating_sub(1)).rev() {
             to_sea[i] = to_sea[i].min(to_sea[i + 1] + 1);
         }
-        EdgeWater { run, to_sea }
+        EdgeWater { run, mid, to_sea }
     }
 
     /// Whether the tile `d` tiles past edge `side` at `u` along it (map tile `x`, `y`) is water, and if so the edge tile
     /// along the edge it comes from. Rivers wind as they go (the edge read sideways by a slow wander that grows with the
-    /// distance, so a river keeps its width); the sea spreads sideways the further out it is, with a ragged shore.
+    /// distance, so a river keeps its width) and go on into the haze. The sea is a wide bay with a ragged shore: it opens
+    /// out sideways a little and reaches out about two thirds of its width along the edge (6 tiles more, give or take),
+    /// rounding off there.
     fn wet(&self, side: usize, u: i32, d: f32, x: i32, y: i32) -> Option<i32> {
         let n = self.run.len() as i32;
         if n == 0 {
@@ -204,19 +208,19 @@ impl EdgeWater {
         }
         let wander = 7.0 * (2.0 * fbm(d * 0.06 + side as f32 * 13.1, u as f32 * 0.02 + 5.0) - 1.0) * smoothstep(0.0, 12.0, d);
         let at = (u as f32 - wander).round() as i32;
-        if (0..n).contains(&at) && self.run[at as usize] > 0 {
+        if (0..n).contains(&at) && (1..SEA_RUN).contains(&self.run[at as usize]) {
             return Some(at);
         }
-        // the sea opening out: up to about half the distance out to either side (round the map's corner too), its shore
-        // wandering
-        let spread = d * 0.5 * (0.55 + 0.9 * fbm(x as f32 * 0.07 - 31.0, y as f32 * 0.07 + 7.0));
+        // the sea stretch nearest along the edge
         let uc = u.clamp(0, n - 1);
         let r = self.to_sea[uc as usize];
-        if ((r + (u - uc).abs()) as f32) <= spread {
-            // the sea tile it opens from
-            return [uc - r, uc + r].into_iter().find(|&e| (0..n).contains(&e) && self.run[e as usize] >= SEA_RUN);
-        }
-        None
+        let e = [uc - r, uc + r].into_iter().find(|&e| (0..n).contains(&e) && self.run[e as usize] >= SEA_RUN)?;
+        let (len, mid) = (self.run[e as usize] as f32, self.mid[e as usize]);
+        let rag = fbm(x as f32 * 0.07 - 31.0, y as f32 * 0.07 + 7.0);
+        let reach = 6.0 + 0.65 * len + 8.0 * (rag - 0.5);
+        let half = len * 0.5 + d * 0.35 * (0.5 + rag);
+        let (a, b) = (d / reach, (u as f32 - mid) / half);
+        (a * a + b * b <= 1.0).then_some(e)
     }
 }
 
@@ -1361,10 +1365,10 @@ mod edge_water_tests {
         assert!(e.wet(0, 5, 1.0, 5, -1).is_some());
         let far = (0..30).filter(|&u| e.wet(0, u, 40.0, u, -40).is_some_and(|s| s < 7)).count();
         assert!((1..=4).contains(&far), "a river stays a river's width: {far}");
-        // the sea spreads sideways the further out it is
-        let near = (0..20).filter(|&u| e.wet(0, u, 2.0, u, -2).is_some_and(|s| s >= 20)).count();
-        let out = (0..20).filter(|&u| e.wet(0, u, 30.0, u, -30).is_some_and(|s| s >= 20)).count();
-        assert!(out > near + 3, "the sea opens out: {near} -> {out}");
+        // the sea opens out a little sideways, then rounds off well before the haze
+        let sea_at = |d: f32| (0..30).filter(|&u| e.wet(0, u, d, u, -(d as i32)).is_some_and(|s| s >= 20)).count();
+        assert!(sea_at(4.0) > sea_at(1.0), "the sea opens out: {} -> {}", sea_at(1.0), sea_at(4.0));
+        assert_eq!(sea_at(30.0), 0, "the sea ends");
         // and dry land stays dry close to the edge
         assert!(e.wet(0, 12, 1.0, 12, -1).is_none());
     }
