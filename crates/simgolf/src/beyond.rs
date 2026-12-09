@@ -216,6 +216,10 @@ impl EdgeWater {
         let r = self.to_sea[uc as usize];
         let e = [uc - r, uc + r].into_iter().find(|&e| (0..n).contains(&e) && self.run[e as usize] >= SEA_RUN)?;
         let (len, mid) = (self.run[e as usize] as f32, self.mid[e as usize]);
+        // water along most of the edge (an island's or a coast's): the open ocean, out to the horizon and round the corners
+        if len >= 0.7 * n as f32 {
+            return Some(e);
+        }
         // (an uneven bay: its middle drifts to one side as it goes out, big headlands and small coves from two noises)
         let big = fbm(x as f32 * 0.045 + 11.0, y as f32 * 0.045 - 4.0);
         let small = fbm(x as f32 * 0.14 - 31.0, y as f32 * 0.14 + 7.0);
