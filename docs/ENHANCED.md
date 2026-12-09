@@ -633,7 +633,7 @@ haze it uses. Where the cars are and when the trains run come from the effects' 
 
 - **Cars**: seven soft blurred shapes facing the view (the dot texture, 0.62 of a tile long and 0.34 tall, with a paler
   roof), so a car reads by its colour and size and not its detail, in a few paint colours, driving each way on their
-  own side of the road at 0.64 to 0.96 of a tile a second (50 to 80 km/h at a tile's 23 m), wrapping round from its far end, faded into the haze with the road;
+  own side of the road at 0.64 to 0.96 of a tile a second (50 to 80 km/h at a tile's 23 m), only on the road past your land (they come out of and go into the land's edge, fading in over half a tile, and never drive over the course), faded into the haze with the road;
   shaded by the hour's sprite light; head and tail lights after dark.
 - **Railway**: `build_beyond` lays a straight line four tiles out along the side of the map that is not the road's and
   has the least water; the track a soft dark band along it, blurred as the land is. Every 150 seconds a train passes, blurred into one smooth band (soft pieces

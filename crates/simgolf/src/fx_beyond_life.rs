@@ -107,13 +107,26 @@ impl App {
         };
         // the traffic: cars spread along the road each way, on their own side, wrapping round from its far end
         let rl = length(&road);
-        if rl > 2.0 * TILE_SIZE {
+        // the cars keep to the road past your land: it starts at the club, so they come out of (and go into) the land's
+        // edge, fading there, and never drive on over the course
+        let on_land = |p: &[f32; 3]| {
+            let (tx, ty) = self.terrain.tile_of(p[0], p[1]);
+            self.terrain.inside(tx, ty) && self.terrain.type_at(tx, ty) != sg_core::land::T_OUT as i32
+        };
+        let d0 = road.iter().position(|p| !on_land(p)).map_or(rl, |i| length(&road[..=i]));
+        if rl - d0 > 2.0 * TILE_SIZE {
+            let span = rl - d0;
             for i in 0..CARS {
                 let r = |j: u32| unit(hash(&[seed, 0x6361_7273, i, j]));
                 let out = i % 2 == 0;
                 let speed = CAR_SPEED * (0.8 + 0.4 * r(1)) * TILE_SIZE;
-                let s = (r(0) * rl + speed * t).rem_euclid(rl + 4.0 * TILE_SIZE) - 2.0 * TILE_SIZE;
-                let d = if out { s } else { rl - s };
+                let s = (r(0) * span + speed * t).rem_euclid(span + 2.0 * TILE_SIZE) - 0.5 * TILE_SIZE;
+                let d = if out { d0 + s } else { rl - s };
+                if d < d0 {
+                    continue;
+                }
+                // fading in over the first half tile past the land's edge
+                let edge = ((d - d0) / (0.5 * TILE_SIZE)).clamp(0.0, 1.0);
                 let Some((p, dir)) = along(&road, d) else { continue };
                 let dir = if out { dir } else { [-dir[0], -dir[1]] };
                 // keep to the right
@@ -126,10 +139,10 @@ impl App {
                 let gy = self.beyond_height(x, z) + 6.0;
                 let col = PAINT[(r(2) * PAINT.len() as f32) as usize % PAINT.len()];
                 // the car, blurred: its paint, and a paler roof and windows on top
-                soft(&mut solid, x, z, dir, 0.62 * TILE_SIZE, 0.34 * TILE_SIZE, gy + 0.1 * TILE_SIZE, col, 1.0, f);
-                soft(&mut solid, x, z, dir, 0.3 * TILE_SIZE, 0.16 * TILE_SIZE, gy + 0.16 * TILE_SIZE, [0.62, 0.68, 0.74], 0.4, f);
+                soft(&mut solid, x, z, dir, 0.62 * TILE_SIZE, 0.34 * TILE_SIZE, gy + 0.1 * TILE_SIZE, col, edge, f);
+                soft(&mut solid, x, z, dir, 0.3 * TILE_SIZE, 0.16 * TILE_SIZE, gy + 0.16 * TILE_SIZE, [0.62, 0.68, 0.74], 0.4 * edge, f);
                 if night > 0.0 {
-                    let k = night * (1.0 - f);
+                    let k = night * (1.0 - f) * edge;
                     let (fx, fz) = (x + dir[0] * 0.13 * TILE_SIZE, z + dir[1] * 0.13 * TILE_SIZE);
                     let (bx, bz) = (x - dir[0] * 0.12 * TILE_SIZE, z - dir[1] * 0.12 * TILE_SIZE);
                     light(&mut glow, fx, gy + 3.0, fz, 3.2, [1.0, 0.95, 0.75, 0.75 * k]);
@@ -138,7 +151,7 @@ impl App {
             }
             // street lamps along the road after dark, every two tiles
             if night > 0.0 {
-                let mut d = TILE_SIZE;
+                let mut d = d0 + 0.5 * TILE_SIZE;
                 while let Some((p, dir)) = along(&road, d) {
                     let f = p[2].clamp(0.0, 1.0);
                     let side = 0.22 * TILE_SIZE;
