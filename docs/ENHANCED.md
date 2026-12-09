@@ -107,6 +107,8 @@ decoded terrain light (`sg_core::terrain::Lighting`, `light_direction`) and the 
 | Sharpen (`sharpen`) | on | Contrast-adaptive sharpening of the finished picture: the art's own detail (the grass, the trees' leaves, the roofs) comes out crisper on large screens, strongest where the picture is soft and never past its own colours, so no halos. Desktop only, with the other post-processing. |
 | Winter (`winter`) | on | The first days of March on parkland and links courses: full morning frost, snow showers instead of rain, and some mornings a light dusting that melts by mid-morning (see *Winter*). |
 | Tournament gallery (`crowds`) | off | During a tournament or a championship, a gallery of spectators (the game's own golfer sprites) behind a rope round the last green, and smaller ones round the greens in play, leaving the front of each green open to the fairway (see *Tournament atmosphere*). |
+| Night sky (`night-sky`) | off | With the time of day: stars, the moon in its phase and shooting stars in the sky past the course at night, and glowing yellow balls after dark (see *Night sky and fireworks*). |
+| Fireworks (`fireworks`) | off | Fireworks over the green after a hole-in-one (with confetti), over the last green at a tournament's end and over the clubhouse at the year's end (see *Night sky and fireworks*). |
 | Life on the course (`life`) | on | Flocks of birds crossing the sky with their shadows, butterflies over flower beds in summer, leaves falling from the trees in autumn (see *Life on the course*). |
 | Truer water colour (`water-colour`) | on | The theme's own water colour kept as the base and tinted by the distance from the shore: lighter (and, where the art is a deep blue, more turquoise) in the shallows, a deeper blue out in the middle, a little brighter and richer. The sky is mirrored as a brighter wash of the water's own colour, weaker, so the water no longer goes grey, and part of the distance haze is made up for so a lake keeps its blue at the top of the screen (see *Water*). |
 | Painterly waves (`waves`) | on | Soft crescents of light lying across the wind, a little darker behind, swelling, drifting downwind and fading, about 28 art pixels across at any zoom: their strength follows the day's wind and the weather (glassy at dawn and dusk with the time of day, choppy in a storm). |
@@ -549,6 +551,40 @@ The port's own, each its own tick, all with the time of day (without it there is
   `(w / 800).min(h / 600)` in the renderer and the effects goes through `ui::view_scale`, so with the option off the numbers
   are the same as before.
 
+### Night sky and fireworks (0.9.18)
+
+The port's own, each its own tick, off by default, drawing only:
+
+- **Night sky** (*Stars, moon, shooting stars and glowing night balls*, Atmosphere; `crates/simgolf/src/fx_stars.rs`), with
+  the time of day: the stars' strength is the evening's night (`fx_night::night_at`) times what the rain and the snowfall
+  leave (`Atmos::stars`). About 300 stars on an 800 x 600 sky (more on a bigger window), placed by a render-side hash in
+  the top 62 % of the screen and thinning towards the horizon's haze, each twinkling at its own rate, a few warmer or
+  bluer. They are drawn in the sky's own pass (fx.rs `fx_sky`), before the course, so they show only where the sky does.
+  The moon rises low on the left at dusk, is highest at midnight and sets on the right by dawn (`Atmos::night_t`); its
+  phase steps 1/29.53 of the cycle each night (the night's number is the light's day counted from midday, so it holds
+  through a night), from a start hashed per course. The disc is drawn row by row with its lit span (waxing: the right
+  side; waning: the left), its dark part faintly earth-lit, a glow growing with the lit part. In about one eight-second
+  stretch in three a shooting star streaks for under a second. The walk camera's sky shader draws the same: stars in
+  cells of the sky (hidden by its clouds) and the moon across the sky from the sun (`sun.w` the stars, `haze.w` the
+  phase). After dark (`Atmos::night_balls`) the balls are drawn a fluorescent yellow with a soft glow (render.rs
+  `draw_balls`).
+- **Fireworks** (*Fireworks for big moments*, Effects; `crates/simgolf/src/fx_fireworks.rs`): a hole-in-one (the club's
+  `HoleDone` with one stroke) starts 5 rockets over its pin and 150 pieces of confetti; a tournament's end 10 rockets over
+  the last open hole's pin, 24 when the player's pro won; the year's end 16 over the clubhouse. A rocket climbs for 1.15 s
+  with a short trail to 3-5 tiles up, then bursts into 36-60 sparks thrown out, slowed by the air, falling and fading
+  over 2.1 s, each with two fading dots behind it; a third of the sparks take a second colour on some rockets. The
+  confetti is thrown up a tile and a half and flutters down onto the green over six seconds, each piece turning over
+  (its width swinging, its back darker). Placed in the world and projected like the fireflies, so a show stays over its
+  green as the camera moves. `SG_FX_FIREWORKS=ace|tournament|win|year` starts a show on load (the camera on it) and
+  `SG_FX_FIREWORKS_AT=seconds` starts it that far in, for stills.
+
+Two of the limitations below were lifted at the same time: a pin's flag that the *Wind* mirrors now casts its art shadow
+mirrored across the pole's shadow (the pole's shadow is found from the shadow pixels nearest the ground point; the flag's
+shadow at its end goes to the other side of it; fx_nature.rs `mirror_flag_shadow`), and its cast shadow (fx_shadow.rs)
+flips with it; and the *Mist* veils the sprites standing in it: each is drawn again as its white silhouette in the mist's
+colour (fx_nature.rs `fx_silhouette`), as thick as the ground's mist at its foot (`fx_mist_at`) and a little under half as
+thick at the top of a tall sprite.
+
 ### Performance
 
 The cost is per pixel and small: the terrain shader adds one light-map fetch and the light per pixel; water about a dozen
@@ -637,13 +673,12 @@ lookups per water pixel are small), 2 ms of CPU either way (the life and spray a
 - The windows are found by colour in the art, so a few dark patches that are not windows glow and a few windows (light
   grey panes) stay dark; HD packs are not searched (the windows glow only in the classic art), nor recoloured for the
   seasons.
-- The wind bends the bodies, not the art's shadow frames or the cast shadows; a flag's shadow does not turn with it.
+- The wind bends the bodies, not the art's shadow frames or the cast shadows (a pin flag's shadow does flip with the flag).
 
 - The light map follows the heights and water, not the sand bunkers' dished centres (the mesh's own normals still light them).
 - The cast shadows are a sprite's outline laid flat from its ground point: a building's depth is not modelled (the part of
   it behind the ground point casts as if it stood on it), and on a slope the shadow lies in the plane of its ground point.
-- Mist and haze veil the ground; the sprites standing in mist are not veiled (they are tinted for light, rain and clouds
-  only).
+- Haze veils the ground only; the sprites standing in it are tinted for light, rain and clouds only. Mist veils both.
 - Under the time of day the water and sprites keep their midday art: the light tints them, it does not relight them.
 - With very gentle hills the decoded light (25° up) casts little shadow; the occlusion is what shows the relief.
 - Tilt-shift blurs by screen height only (the camera is orthographic: there is no real depth to focus on).

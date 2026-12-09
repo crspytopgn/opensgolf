@@ -108,6 +108,10 @@ pub struct FxSettings {
     pub frost: bool,
     /// A brighter, bluer night, with the time of day (fx_light.rs `bright_night`; the port's own).
     pub bright_night: bool,
+    /// Stars, the moon and shooting stars at night, with the time of day (fx_sky.rs; the port's own).
+    pub night_sky: bool,
+    /// Fireworks and confetti for big moments (fx_fireworks.rs; the port's own).
+    pub fireworks: bool,
 }
 
 impl Default for FxSettings {
@@ -162,6 +166,8 @@ impl Default for FxSettings {
             sprinklers: true,
             frost: true,
             bright_night: false,
+            night_sky: false,
+            fireworks: false,
         }
     }
 }
@@ -225,7 +231,7 @@ macro_rules! flag {
     };
 }
 
-static OPTIONS: [FxOption; 46] = [
+static OPTIONS: [FxOption; 48] = [
     FxOption { key: "effects", label: "STR_FX_EFFECTS", choices: ON_OFF, get: |s| s.enabled as usize, set: |s, v| s.enabled = v != 0 },
     FxOption {
         key: "scaler",
@@ -290,6 +296,8 @@ static OPTIONS: [FxOption; 46] = [
     flag!("sprinklers", "STR_FX_SPRINKLERS", sprinklers),
     flag!("frost", "STR_FX_FROST", frost),
     flag!("bright-night", "STR_FX_BRIGHT_NIGHT", bright_night),
+    flag!("night-sky", "STR_FX_NIGHT_SKY", night_sky),
+    flag!("fireworks", "STR_FX_FIREWORKS", fireworks),
 ];
 
 /// The options in the order a preferences screen lists them; the first is the master switch.
@@ -411,6 +419,8 @@ pub fn from_enhanced(e: &crate::enhanced::Settings) -> FxSettings {
     s.sprinklers = e.fx_sprinklers;
     s.frost = e.fx_frost;
     s.bright_night = e.fx_bright_night;
+    s.night_sky = e.fx_night_sky;
+    s.fireworks = e.fx_fireworks;
     s
 }
 
@@ -906,6 +916,8 @@ pub struct FxWorld {
     pub(crate) night: crate::fx_night::NightState,
     /// The bodies of water and each tile's distance from the land (fx_water.rs).
     pub(crate) ponds: crate::fx_water::Ponds,
+    /// The fireworks going on (fx_fireworks.rs).
+    pub(crate) fireworks: crate::fx_fireworks::FireworksState,
 }
 
 impl FxWorld {
@@ -1118,6 +1130,8 @@ impl App {
             self.draw_beyond_background(g, true, lit, tint);
         } else if s.sky {
             self.fx_sky(g, &atm);
+            // the night sky's stars and moon (fx_stars.rs), where the course does not cover the sky
+            self.fx_night_sky_draw(g, &atm);
         } else {
             // the Beyond your land line's sky (beyond.rs) when Enhanced graphics' own is off
             self.draw_beyond_background(g, false, lit, None);
@@ -1691,7 +1705,7 @@ fn chamfer(class: &[u8], w: usize, h: usize, target: u8) -> Vec<f32> {
 }
 
 /// A shadow frame with its density blurred (a small Gaussian), so its edge fades softly into the ground.
-fn soften_shadow(img: &Rgba) -> Rgba {
+pub(crate) fn soften_shadow(img: &Rgba) -> Rgba {
     let (w, h) = (img.w as usize, img.h as usize);
     const K: [f32; 5] = [0.0625, 0.25, 0.375, 0.25, 0.0625];
     let a: Vec<f32> = img.px.chunks_exact(4).map(|p| p[3] as f32).collect();

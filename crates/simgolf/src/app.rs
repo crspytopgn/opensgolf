@@ -3071,6 +3071,8 @@ impl App {
         }
         if new_year && !self.club.championship() {
             println!("[{:6.1}s] end of year {}", self.sim_time, 2000 + (self.club.date() >> 13));
+            // Enhanced graphics' fireworks over the clubhouse (fx_fireworks.rs)
+            self.fx_fireworks_clubhouse(crate::fx_fireworks::Moment::YearEnd);
             self.open_year_end();
             self.top10_year_end();
             #[cfg(feature = "multiplayer")]
@@ -3118,6 +3120,10 @@ impl App {
                 golf::Event::HoleDone { g, .. } if self.club.g.get(g).is_some_and(|gg| gg.course_b) => {}
                 golf::Event::HoleDone { g, hole, strokes, mood, fee } => {
                     self.script_hole_done(g, hole, strokes);
+                    if strokes == 1 {
+                        // Enhanced graphics' fireworks (fx_fireworks.rs): a hole-in-one
+                        self.fx_fireworks_ace(hole);
+                    }
                     // the club records (records.rs)
                     self.records_hole_done(g, hole, strokes);
                     if crate::extras::graphs() {

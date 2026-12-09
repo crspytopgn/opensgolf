@@ -118,6 +118,66 @@ pub struct NatureState {
     season_tex: HashMap<(usize, usize), (TextureId, [u8; 4], TextureId)>,
     /// (sprite, frame index) -> the flag's art points right of its pole.
     flag_right: HashMap<(usize, usize), bool>,
+    /// (shadow sprite, frame index, softened) -> (the classic texture it was made from, the shadow mirrored across its
+    /// pole's shadow): a flag flying the other way casts its flag's shadow on the other side.
+    flag_shadows: HashMap<(usize, usize, bool), (TextureId, TextureId)>,
+    /// (sprite, frame index) -> (the classic texture it was made from, its silhouette in white): the morning mist laid
+    /// over what stands in it.
+    silhouettes: HashMap<(usize, usize), (TextureId, TextureId)>,
+}
+
+/// A flag's shadow mirrored across its pole's shadow, for a flag flying the other way: the pole's shadow (the line from
+/// the ground point `ax`, `ay` that the pixels nearest it follow) stays where it is and the flag's shadow at its end goes
+/// to the line's other side.
+pub fn mirror_flag_shadow(img: &Rgba, ax: f32, ay: f32) -> Rgba {
+    let (w, h) = (img.w as usize, img.h as usize);
+    // the ground point's pixel, at its centre
+    let (ax, ay) = (ax + 0.5, ay + 0.5);
+    let mut far = 0f32;
+    let pts: Vec<(f32, f32)> = (0..w * h)
+        .filter(|&k| img.px[k * 4 + 3] > 0)
+        .map(|k| ((k % w) as f32 + 0.5 - ax, (k / w) as f32 + 0.5 - ay))
+        .inspect(|&(dx, dy)| far = far.max(dx.hypot(dy)))
+        .collect();
+    // the pole's shadow: the direction of the pixels in the nearer part of the shadow (the flag's is at the far end)
+    let (mut sx, mut sy) = (0f32, 0f32);
+    for &(dx, dy) in &pts {
+        let d = dx.hypot(dy);
+        if d > 1.0 && d < 0.5 * far {
+            sx += dx / d;
+            sy += dy / d;
+        }
+    }
+    let l = sx.hypot(sy);
+    if l < 1e-3 {
+        return img.clone();
+    }
+    let (ux, uy) = (sx / l, sy / l);
+    let mut out = Rgba::new(img.w, img.h);
+    for y in 0..h {
+        for x in 0..w {
+            let (vx, vy) = (x as f32 + 0.5 - ax, y as f32 + 0.5 - ay);
+            let d = vx * ux + vy * uy;
+            let (rx, ry) = (2.0 * d * ux - vx + ax, 2.0 * d * uy - vy + ay);
+            let (sx, sy) = (rx.floor() as i32, ry.floor() as i32);
+            if sx >= 0 && sy >= 0 && (sx as usize) < w && (sy as usize) < h {
+                let (s, o) = ((sy as usize * w + sx as usize) * 4, (y * w + x) * 4);
+                out.px[o..o + 4].copy_from_slice(&img.px[s..s + 4]);
+            }
+        }
+    }
+    out
+}
+
+/// A frame's silhouette: white where it is drawn, with its alpha (the mist's veil is drawn with it in the mist's colour).
+pub fn silhouette(img: &Rgba) -> Rgba {
+    let mut out = img.clone();
+    for p in out.px.chunks_exact_mut(4) {
+        p[0] = 255;
+        p[1] = 255;
+        p[2] = 255;
+    }
+    out
 }
 
 /// The day's wind: towards where it blows (unit, world x and z), its strength (0 calm to 1 a strong breeze) and how much of
@@ -561,6 +621,74 @@ impl App {
         (tex2, bend, glow)
     }
 
+    /// Whether the flag of sprite `body` (a pin's flag) flies mirrored this frame (the wind blowing it the other way).
+    pub(crate) fn fx_flag_flipped(&mut self, body: usize, frame_index: usize, x: f32, z: f32) -> bool {
+        crate::fx::settings().wind && self.fx_kind(body) == Kind::Flag && self.fx_sway(body, frame_index, x, z).is_some_and(|b| b.flip)
+    }
+
+    /// The art's shadow of a flag flying the other way: the shadow frame (softened when `soft`) mirrored across its pole's
+    /// shadow (cached), or None when the flag flies as drawn.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn fx_flag_shadow(
+        &mut self,
+        g: &mut Gfx,
+        si: usize,
+        frame_index: usize,
+        body: usize,
+        body_frame: usize,
+        x: f32,
+        z: f32,
+        soft: bool,
+        classic: TextureId,
+    ) -> Option<TextureId> {
+        if crate::hd::active() || self.pack_hires(si) || !self.fx_flag_flipped(body, body_frame, x, z) {
+            return None;
+        }
+        let key = (si, frame_index, soft);
+        if let Some(&(src, t)) = self.fx.nature.flag_shadows.get(&key) {
+            if src == classic {
+                return Some(t);
+            }
+            g.ctx.delete_texture(t);
+        }
+        let sp = &self.sprites[si].s;
+        let frame = sp.frame(frame_index);
+        let img = mirror_flag_shadow(&frame, sp.anchor_x as f32, sp.anchor_y as f32);
+        let t = g.texture(&if soft { crate::fx::soften_shadow(&img) } else { img }, false);
+        self.fx.nature.flag_shadows.insert(key, (classic, t));
+        Some(t)
+    }
+
+    /// How thickly the mist veils what stands at (x, z) (0 none .. 0.55), as the ground's shader lays it there: thicker
+    /// in low ground (fx_glsl.rs `misty`, without its drift and the hollows' share).
+    pub(crate) fn fx_mist_at(&self, x: f32, z: f32) -> f32 {
+        let a = &self.fx.atmos;
+        if a.mist <= 0.0 {
+            return 0.0;
+        }
+        let (level, depth) = self.fx.mist_level;
+        let low = ((level - self.terrain.height_at(x, z)) / depth.max(1.0) + 0.5).clamp(0.0, 1.0);
+        (a.mist * (0.08 + 0.3 * low + 0.12).clamp(0.0, 1.0) * 0.8).min(0.55)
+    }
+
+    /// A frame's white silhouette (cached), the mist's veil over it.
+    pub(crate) fn fx_silhouette(&mut self, g: &mut Gfx, si: usize, frame_index: usize, classic: TextureId) -> TextureId {
+        if let Some(&(src, t)) = self.fx.nature.silhouettes.get(&(si, frame_index)) {
+            if src == classic {
+                return t;
+            }
+            g.ctx.delete_texture(t);
+        }
+        if self.fx.nature.silhouettes.len() > 3000 {
+            for (_, (_, t)) in self.fx.nature.silhouettes.drain() {
+                g.ctx.delete_texture(t);
+            }
+        }
+        let t = g.texture(&silhouette(&self.sprites[si].s.frame(frame_index)), false);
+        self.fx.nature.silhouettes.insert((si, frame_index), (classic, t));
+        t
+    }
+
     /// The seasonal colours of a tree frame (cached), or None for the classic art.
     pub(crate) fn fx_season_texture(&mut self, g: &mut Gfx, si: usize, frame_index: usize, classic: TextureId) -> Option<TextureId> {
         if crate::hd::active() || self.pack_hires(si) {
@@ -598,6 +726,39 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_flag_shadow_mirrors_across_its_pole() {
+        // a 26 x 35 shadow: the pole's from the ground point (2, 33) up to the right, the flag's a blob above its far end
+        let mut img = Rgba::new(26, 35);
+        let mut put = |x: usize, y: usize| img.px[(y * 26 + x) * 4 + 3] = 200;
+        for i in 0..18 {
+            put(2 + i, 33 - i);
+        }
+        for (x, y) in [(18, 12), (19, 12), (20, 12), (19, 11), (20, 11), (21, 11)] {
+            put(x, y);
+        }
+        let out = mirror_flag_shadow(&img, 2.0, 33.0);
+        let a = |im: &Rgba, x: usize, y: usize| im.px[(y * 26 + x) * 4 + 3];
+        // the pole's shadow stays
+        assert!((0..12).all(|i| a(&out, 2 + i, 33 - i) > 0));
+        // the blob above the line goes below it
+        let above = |im: &Rgba| {
+            (0..35).flat_map(|y| (0..26).map(move |x| (x, y))).filter(|&(x, y)| a(im, x, y) > 0 && (x as i32 + y as i32) < 34).count()
+        };
+        let below = |im: &Rgba| {
+            (0..35).flat_map(|y| (0..26).map(move |x| (x, y))).filter(|&(x, y)| a(im, x, y) > 0 && (x as i32 + y as i32) > 36).count()
+        };
+        assert!(above(&img) >= 5 && below(&img) == 0);
+        assert!(below(&out) >= 4 && above(&out) <= 1, "{} {}", above(&out), below(&out));
+    }
+
+    #[test]
+    fn a_silhouette_is_white_with_the_art_alpha() {
+        let mut img = Rgba::new(2, 1);
+        img.px.copy_from_slice(&[10, 20, 30, 255, 40, 50, 60, 0]);
+        assert_eq!(silhouette(&img).px, vec![255, 255, 255, 255, 255, 255, 255, 0]);
+    }
 
     #[test]
     fn kinds_from_names() {

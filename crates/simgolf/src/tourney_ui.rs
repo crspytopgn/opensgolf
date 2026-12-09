@@ -151,6 +151,8 @@ impl App {
                 // OpenSGolf extras (year_ui.rs): tournaments won this year
                 self.year_count_win();
             }
+            // Enhanced graphics' fireworks over the last green (fx_fireworks.rs)
+            self.fx_fireworks_tournament(res.gary_rank == Some(1));
             match res.gary_rank {
                 Some(r) => {
                     println!("[{:6.1}s] tournament over: {} finishes {r}, prize ${},000", self.sim_time, self.pro_name(), res.gary_prize)

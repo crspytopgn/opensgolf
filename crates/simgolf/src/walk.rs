@@ -299,6 +299,9 @@ pub struct Weather {
     pub flash: f32,
     /// The wind along the ground, scaled by its strength (world x and z).
     pub wind: [f32; 2],
+    /// The night sky (fx_stars.rs): the stars' brightness (0 none) and the moon's phase.
+    pub stars: f32,
+    pub moon: f32,
 }
 
 impl Default for Weather {
@@ -316,6 +319,8 @@ impl Default for Weather {
             mist: 0.0,
             flash: 0.0,
             wind: [0.0; 2],
+            stars: 0.0,
+            moon: 0.0,
         }
     }
 }
@@ -333,6 +338,8 @@ impl Weather {
             mist: a.mist,
             flash: a.flash,
             wind: [a.wind.dir[0] * a.wind.k, a.wind.dir[1] * a.wind.k],
+            stars: a.stars,
+            moon: a.moon,
             ..Weather::default()
         };
         if a.tinted {
@@ -1181,8 +1188,9 @@ impl App {
                     cam_r: v4(r.map(|v| v * tx), 0.0),
                     cam_u: v4(up.map(|v| v * ty), 0.0),
                     eye: v4(eye, time),
-                    sun: v4(sun, 0.0),
-                    haze: v4(lk.haze, 0.0),
+                    // the night sky's stars and the moon's phase (fx_stars.rs; 0: none)
+                    sun: v4(sun, wx.stars),
+                    haze: v4(lk.haze, wx.moon),
                     zenith: v4(lk.zenith, lk.cover),
                     cloud: v4(lk.cloud, 0.00012),
                 },

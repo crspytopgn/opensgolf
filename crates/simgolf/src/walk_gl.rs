@@ -440,6 +440,43 @@ void main() {
     }
     // the sun's disc over the clouds' thin edges
     c = mix(c, vec3(1.0, 0.98, 0.92), smoothstep(1.0 - cloud.w * 1.6, 1.0 - cloud.w, sd));
+    // the night sky (fx_stars.rs; sun.w the stars' brightness, haze.w the moon's phase): stars in cells of the sky, and
+    // the moon across the sky from the sun, lit on its side towards the sun's phase, all under the clouds
+    if (sun.w > 0.0 && h > 0.0) {
+        float clear = 1.0;
+        {
+            vec2 p = d.xz / (h + 0.08) * 0.22 + vec2(eye.w * 0.0035, eye.w * 0.0012);
+            float n = texture2D(noise, p).r * 0.62 + texture2D(noise, p * 2.9 + vec2(0.37, 0.11)).g * 0.38;
+            clear = 1.0 - smoothstep(1.0 - zenith.w, 1.0 - zenith.w + 0.22, n) * smoothstep(0.0, 0.22, h);
+        }
+        vec2 sp = vec2(atan(d.z, d.x) * 120.0, h * 190.0);
+        vec2 cell = floor(sp);
+        float r1 = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
+        float r2 = fract(sin(dot(cell, vec2(39.3468, 11.135))) * 24634.6345);
+        float r3 = fract(sin(dot(cell, vec2(73.156, 52.235))) * 9631.1823);
+        vec2 at = cell + vec2(0.25 + 0.5 * r2, 0.25 + 0.5 * r3);
+        float star = step(0.978, r1) * smoothstep(0.38, 0.0, length(sp - at)) * (0.3 + 0.7 * pow((r1 - 0.978) / 0.022, 2.0));
+        star *= 0.75 + 0.25 * sin(eye.w * (1.3 + 2.5 * r2) + r3 * 6.283);
+        c += vec3(0.92, 0.95, 1.0) * star * sun.w * smoothstep(0.02, 0.2, h) * clear;
+        vec3 md = normalize(vec3(-sun.x, max(0.35, -sun.y * 0.6 + 0.35), -sun.z));
+        float mc = dot(d, md);
+        float mr = 0.034;
+        if (mc > cos(mr * 6.0)) {
+            vec3 mx = normalize(cross(md, vec3(0.0, 1.0, 0.0)));
+            vec3 my = cross(mx, md);
+            vec2 q = vec2(dot(d, mx), dot(d, my)) / mr;
+            float rr = length(q);
+            float disc = smoothstep(1.0, 0.9, rr);
+            float ph = haze.w;
+            float hw = sqrt(max(1.0 - q.y * q.y, 0.0));
+            float k = cos(6.283 * ph);
+            float lit = ph <= 0.5 ? smoothstep(k * hw - 0.06, k * hw + 0.06, q.x) : smoothstep(k * hw - 0.06, k * hw + 0.06, -q.x);
+            float amount = 0.5 - 0.5 * k;
+            vec3 moon = mix(vec3(0.20, 0.24, 0.36), vec3(0.97, 0.96, 0.88), lit);
+            c += vec3(0.6, 0.7, 0.9) * 0.18 * amount * exp(-rr * 0.9) * sun.w * clear;
+            c = mix(c, moon, disc * sun.w * clear * (0.55 + 0.45 * lit));
+        }
+    }
     gl_FragColor = vec4(c, 1.0);
 }
 "#,

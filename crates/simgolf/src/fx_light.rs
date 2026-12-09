@@ -46,7 +46,7 @@ fn neighbour(day: u32, f: f32) -> (u32, f32) {
 }
 
 /// A new game (tick 0) starts in the morning.
-const DAY_START: f32 = 0.12;
+pub(crate) const DAY_START: f32 = 0.12;
 
 /// This frame's sun, sky and weather.
 #[derive(Clone, Copy, Debug)]
@@ -108,6 +108,13 @@ pub struct Atmos {
     pub ice: f32,
     /// The dawn's sprinklers (0 off .. 1 in full spray; fx_dawn.rs).
     pub sprinklers: f32,
+    /// The night sky (fx_stars.rs): how bright the stars are (0 none .. 1), the moon's phase (0 new .. 0.5 full .. 1) and
+    /// how far through the night it is (0 dusk .. 1 dawn).
+    pub stars: f32,
+    pub moon: f32,
+    pub night_t: f32,
+    /// How far the golfers have changed to their glowing yellow night balls (0 white .. 1; fx_stars.rs).
+    pub night_balls: f32,
 }
 
 impl Default for Atmos {
@@ -149,6 +156,10 @@ impl Default for Atmos {
             parched: 0.0,
             ice: 0.0,
             sprinklers: 0.0,
+            stars: 0.0,
+            moon: 0.0,
+            night_t: 0.0,
+            night_balls: 0.0,
         }
     }
 }
@@ -651,6 +662,10 @@ impl App {
             // the dawn's sprinklers (fx_dawn.rs): after the winter, whose cold keeps them off
             a.sprinklers = crate::fx_dawn::sprinklers_at(phase, &a);
         }
+        if s.night_sky && s.time_of_day {
+            // the stars and the moon (fx_stars.rs): after the rain and the winter's snowfall, which hide them
+            self.fx_night_sky_atmos(&mut a, phase);
+        }
         a
     }
 
@@ -683,7 +698,8 @@ impl App {
     /// Over the course once the sprites are drawn: the haze in the distance and the rain.
     pub(crate) fn fx_overlay(&mut self, g: &mut Gfx) {
         let a = self.fx.atmos;
-        if a.haze <= 0.0 && a.rain <= 0.0 && a.rainbow <= 0.0 && a.fireflies <= 0.0 && a.flash <= 0.0 && a.snowfall <= 0.0 {
+        let fireworks = self.fx_fireworks_on();
+        if a.haze <= 0.0 && a.rain <= 0.0 && a.rainbow <= 0.0 && a.fireflies <= 0.0 && a.flash <= 0.0 && a.snowfall <= 0.0 && !fireworks {
             return;
         }
         let u = Uniforms::flat(&Mat4::identity(), &Mat4::identity());
@@ -720,6 +736,10 @@ impl App {
         if a.flash > 0.0 {
             // lightning (fx_wet.rs)
             self.fx_flash_draw(g, &u, a.flash);
+        }
+        if fireworks {
+            // the club's big moments (fx_fireworks.rs)
+            self.fx_fireworks_draw(g);
         }
         g.flush();
     }

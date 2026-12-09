@@ -1934,6 +1934,20 @@ The looks added in 0.5 (the port's own; docs/ENHANCED.md has the details), each 
   whole size the picture stays at the one below (x1 on 1920 x 1080), so it suits big and 4K screens best; with Enhanced
   graphics on, its own smoothing options (smooth interface art, the pixel-art scaler) still apply when they are ticked.
 
+Two looks added in 0.9.18 (the port's own; drawing only, off by default):
+
+- *Stars, moon, shooting stars and glowing night balls* (with the time of day; Atmosphere): after dusk stars come out in
+  the sky past the course (more of it shows with the camera tilted or zoomed out), the moon crosses the sky through the
+  night in its phase, a step of its four-week cycle each night, and now and then a star shoots across. Clouds of rain or
+  snow hide them. After dark the golfers play glowing fluorescent yellow balls. In the walk camera (F12) the stars and the
+  moon are in its sky too.
+- *Fireworks for big moments* (Effects): a hole-in-one sends a few rockets up over that green and showers it with
+  confetti, the end of a tournament lights up the sky over the last green (a longer show in more colours when your pro
+  wins it), and the end of the club's year sets off a display over the clubhouse.
+
+With *Wind* on, a pin's flag flying the other way now casts its shadow on the other side of the pole too, and the morning
+*Mist* veils the trees, buildings and golfers standing in it as well as the ground.
+
 ## Text size
 
 System Functions > Preferences has a **Text size:** line (the port's own helper; not in the original): each click steps

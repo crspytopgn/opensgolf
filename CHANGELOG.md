@@ -8,6 +8,17 @@ Almost everything OpenSGolf adds to the original game is **off until you switch 
 unless you choose otherwise. Most of it is in Preferences: *Extras* holds the extras and presets (also on the title menu), *Graphics* holds
 Enhanced graphics and HD.
 
+## 0.9.18 (not released yet)
+
+- **Night sky (optional):** with Enhanced graphics' Time of day, stars come out in the sky past the course after dusk,
+  the moon crosses it in its phase and now and then a star shoots across. After dark the golfers play glowing yellow
+  balls. A new line on the Atmosphere page of the Enhanced graphics settings, off by default.
+- **Fireworks for big moments (optional):** rockets and confetti after a hole-in-one, fireworks over the last green
+  when a tournament ends (a bigger show when your pro wins) and over the clubhouse at the end of the year. A new line
+  on the Effects page, off by default.
+- **Flags and mist:** with Wind on, a pin's flag that blows the other way now casts its shadow on the other side of the
+  pole too, and the morning Mist now veils trees, buildings and golfers as well as the ground.
+
 ## 0.9.17 (7 December 2026)
 
 - **Extras on the title menu:** a new *Extras...* button under Start New Game opens the extras box straight from the

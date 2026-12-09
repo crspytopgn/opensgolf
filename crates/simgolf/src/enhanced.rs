@@ -145,6 +145,12 @@ pub struct Settings {
     /// A brighter, bluer night with the time of day, so the course stays easy to read after dark (fx_light.rs; the
     /// port's own). Off by default.
     pub fx_bright_night: bool,
+    /// Stars, the moon in its phases and now and then a shooting star in the night sky, with the time of day (fx_sky.rs;
+    /// the port's own). Off by default.
+    pub fx_night_sky: bool,
+    /// Fireworks and confetti for the club's big moments: a hole-in-one, a tournament's end, the year's end (fx_fireworks.rs;
+    /// the port's own). Off by default.
+    pub fx_fireworks: bool,
 }
 
 impl Settings {
@@ -213,6 +219,9 @@ impl Settings {
         pixel_perfect: false,
         // a different night than the effects have had: offered, not on by default
         fx_bright_night: false,
+        // the port's own of 0.9.18: offered, not on by default
+        fx_night_sky: false,
+        fx_fireworks: false,
     };
 }
 
@@ -495,6 +504,9 @@ pub const OPTIONS: &[OptionEntry] = &[
     tick!("fx_frost", "STR_ENHANCED_FX_FROST", WEATHER, fx_frost),
     // the port's own of 0.8.4: a brighter, bluer night (with the time of day)
     tick!("fx_bright_night", "STR_ENHANCED_FX_BRIGHT_NIGHT", ATMOSPHERE, fx_bright_night),
+    // the port's own of 0.9.18: the night sky (with the time of day) and fireworks for big moments
+    tick!("fx_night_sky", "STR_ENHANCED_FX_NIGHT_SKY", ATMOSPHERE, fx_night_sky),
+    tick!("fx_fireworks", "STR_ENHANCED_FX_FIREWORKS", EFFECTS, fx_fireworks),
     tick!("pixel_perfect", "STR_ENHANCED_PIXEL_PERFECT", DISPLAY, pixel_perfect, Reload::Art),
 ];
 
@@ -799,6 +811,8 @@ pub fn desc_key(key: &str) -> Option<&'static str> {
         "fx_winter" => "STR_ENHANCED_DESC_FX_WINTER",
         "fx_frost" => "STR_ENHANCED_DESC_FX_FROST",
         "fx_bright_night" => "STR_ENHANCED_DESC_FX_BRIGHT_NIGHT",
+        "fx_night_sky" => "STR_ENHANCED_DESC_FX_NIGHT_SKY",
+        "fx_fireworks" => "STR_ENHANCED_DESC_FX_FIREWORKS",
         "fx_mist" => "STR_ENHANCED_DESC_FX_MIST",
         "fx_wind" => "STR_ENHANCED_DESC_FX_WIND",
         "fx_seasons" => "STR_ENHANCED_DESC_FX_SEASONS",
