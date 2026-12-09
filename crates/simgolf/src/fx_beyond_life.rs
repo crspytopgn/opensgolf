@@ -17,11 +17,11 @@ fn hash(w: &[u32]) -> u32 {
 
 /// Cars on the road (both ways together) and their speed, in tiles a second.
 const CARS: u32 = 7;
-const CAR_SPEED: f32 = 1.6;
+const CAR_SPEED: f32 = 0.8;
 /// A train's carriages, how fast it goes (tiles a second) and how often one comes (seconds).
 const CARRIAGES: u32 = 7;
-const TRAIN_SPEED: f32 = 4.5;
-const TRAIN_EVERY: f32 = 75.0;
+const TRAIN_SPEED: f32 = 1.6;
+const TRAIN_EVERY: f32 = 150.0;
 
 /// The point `d` world units along a polyline (x, z, faded), and its direction; None past either end.
 pub fn along(line: &[[f32; 3]], d: f32) -> Option<([f32; 3], [f32; 2])> {
@@ -175,23 +175,29 @@ impl App {
                 let (dx, dz) = (b[0] - a[0], b[1] - a[1]);
                 let l = dx.hypot(dz).max(1e-3);
                 let (nx, nz) = (-dz / l, dx / l);
-                for side in [-0.07 * TILE_SIZE, 0.07 * TILE_SIZE] {
-                    let half = 0.02 * TILE_SIZE;
-                    let v = |p: [f32; 3], s: f32| {
-                        let (x, z) = (p[0] + nx * (side + s), p[1] + nz * (side + s));
-                        let f = p[2].clamp(0.0, 1.0);
-                        Vert::new(x, self.beyond_height(x, z) + 7.0, z, 0.5, 0.5).col([
-                            0.22 * shade[0],
-                            0.20 * shade[1],
-                            0.18 * shade[2],
-                            0.85 * (1.0 - f),
-                        ])
-                    };
-                    track.extend_from_slice(&[v(a, -half), v(b, -half), v(b, half), v(a, -half), v(b, half), v(a, half)]);
-                }
+                // one soft dark band, blurred across (the dot texture's middle row) as the land round it is
+                let half = 0.18 * TILE_SIZE;
+                let v = |p: [f32; 3], s: f32, tu: f32| {
+                    let (x, z) = (p[0] + nx * s, p[1] + nz * s);
+                    let f = p[2].clamp(0.0, 1.0);
+                    Vert::new(x, self.beyond_height(x, z) + 7.0, z, tu, 0.5).col([
+                        0.24 * shade[0],
+                        0.21 * shade[1],
+                        0.18 * shade[2],
+                        0.45 * (1.0 - f),
+                    ])
+                };
+                track.extend_from_slice(&[
+                    v(a, -half, 0.0),
+                    v(b, -half, 0.0),
+                    v(b, half, 1.0),
+                    v(a, -half, 0.0),
+                    v(b, half, 1.0),
+                    v(a, half, 1.0),
+                ]);
             }
-            let white = g.white;
-            g.tris(Mode::Flat, Some(white), u, &track);
+            let dot = crate::fx::gpu(g).dot;
+            g.tris(Mode::Flat, Some(dot), u, &track);
             // a train every TRAIN_EVERY seconds or so, one way then the other
             let run = (t / TRAIN_EVERY).floor();
             let mut into = t - run * TRAIN_EVERY;

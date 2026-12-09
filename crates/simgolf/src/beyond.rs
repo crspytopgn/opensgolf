@@ -753,7 +753,11 @@ impl App {
                 }
                 for (sx, sy) in [(0, 0), (2, 0), (0, 2), (2, 2)] {
                     let (cx, cy) = (bx + sx, by + sy);
-                    if block_from(cx, cy, 2, 16.0) {
+                    // a 2 x 2 block only where its neighbours are 2 x 2 blocks too: one beside single tiles is drawn as
+                    // its four tiles, whose corners meet theirs (a block's long edge beside two tiles' short ones left a
+                    // hairline crack where their heights met)
+                    let two = |x: i32, y: i32| x < 0 || y < 0 || x >= gw || y >= gh || block_from(x, y, 2, 16.0);
+                    if block_from(cx, cy, 2, 16.0) && two(cx - 2, cy) && two(cx + 2, cy) && two(cx, cy - 2) && two(cx, cy + 2) {
                         quad_at(cx, cy, 2);
                         continue;
                     }
@@ -769,9 +773,12 @@ impl App {
         for gy in 0..gh {
             for gx in 0..gw {
                 let (x, y) = (gx - r, gy - r);
-                if !off_course(x, y) || out(x, y) > NEAR {
+                // (and one ring further, solid, under the far land's edge: where the veil and the far land meet, a
+                // hairline between them showed the sky through)
+                if !off_course(x, y) || out(x, y) > NEAR + 1.0 {
                     continue;
                 }
+                let ring = out(x, y) > NEAR;
                 // the rough's picture under every tile the veil does not hide (woods, water and the rest come from the veil,
                 // which blends them softly); none where the haze already covers the land
                 let corners = [
@@ -780,14 +787,14 @@ impl App {
                     vert(gx, gy + 1, 0.0, 0.0, true),
                     vert(gx + 1, gy + 1, 0.0, 0.0, true),
                 ];
-                if corners.iter().all(|q| q.color[3] >= 0.985) {
+                if !ring && corners.iter().all(|q| q.color[3] >= 0.985) {
                     continue;
                 }
                 let [a, b, c, d] = corners;
                 let set = set_at(&self.terrain, x, y);
                 let tex = *picture.entry(set).or_insert_with(|| self.beyond_texture(g, land::T_ROUGH, 0, set));
                 let opaque = |q: Vert| Vert { color: [q.color[0], q.color[1], q.color[2], 1.0], ..q };
-                let (tex, quad) = match tex {
+                let (tex, quad) = match tex.filter(|_| !ring) {
                     Some(t) => (
                         t,
                         [
