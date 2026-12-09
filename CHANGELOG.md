@@ -8,8 +8,15 @@ Almost everything OpenSGolf adds to the original game is **off until you switch 
 unless you choose otherwise. Most of it is in Preferences: *Extras* holds the extras and presets (also on the title menu), *Graphics* holds
 Enhanced graphics and HD.
 
-## 0.9.18 (not released yet)
+## 0.9.18 (9 December 2026)
 
+- **Compare with the original (Shift+F7):** one key flips between the original game's look and yours, and the same key
+  flips back, so you can see what Enhanced graphics and the look extras change. Gameplay extras and display settings
+  stay as they are and nothing is saved. On phones and tablets, three fingers down at once does the same. Movable in
+  Change keys.
+- **Beyond your land: sea and rivers:** with the Beyond your land extra, a sea or big lake at the map's edge now opens
+  out past it with a ragged shore and wraps round the corners, rivers and creeks keep flowing outward at their own
+  width, and the land past the edge comes down gently to the water instead of ending in cliffs.
 - **Night sky (optional):** with Enhanced graphics' Time of day, stars come out in the sky past the course after dusk
   and now and then a star shoots across. After dark the golfers play glowing yellow balls. A new line on the Atmosphere page of the Enhanced graphics settings, off by default.
 - **Fireworks for big moments (optional):** rockets and confetti after a hole-in-one, fireworks over the last green
