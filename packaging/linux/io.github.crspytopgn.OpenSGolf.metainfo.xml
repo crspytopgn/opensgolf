@@ -107,6 +107,11 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="0.9.18" date="2026-12-09">
+      <description>
+        <p>Shift+F7 flips between the original look and yours; with Beyond your land the sea opens out and rivers flow on past the edge; optional night sky, fireworks for big moments, mowing stripes, buggy tracks, wilder weather and life beyond your land; open water past your land with the original art; flag shadows in the wind and mist over trees and buildings.</p>
+      </description>
+    </release>
     <release version="0.9.17" date="2026-12-07">
       <description>
         <p>Extras button on the title menu (the Preferences line is now called Extras); bigger people in first person; the land offer stops once all land is bought; optional Nothing stops fast play; End of Year highlights no longer repeat old events in very long games; putting green and driving range previews no longer turn.</p>
