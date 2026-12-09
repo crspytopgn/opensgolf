@@ -17,6 +17,9 @@ cp web/index.html web/files.js web/opensgolf.js web/start-bg.jpg web/start-walk.
 cp web/social-card.jpg web/dist/
 # Google Search Console's ownership check for the site (the file Google gave, unchanged; must stay published)
 cp web/googlef1aea026b696209a.html web/dist/
+# the IndexNow key (Bing, Yandex and others): pages.yml tells them about the pages after each deploy, and they fetch
+# this file to check the ping is ours (the key is public by design; must stay published)
+cp web/e7c82bb51082044ffc7250315e04eb26.txt web/dist/
 # the feature guide (its option and key reference made from the game by crates/simgolf/src/guide.rs's test)
 cp web/guide.html web/dist/
 # the weekly challenge's page and the board script it shares with the start page
