@@ -1260,6 +1260,7 @@ impl App {
         self.draw_simfoto(g, &s);
         s.anchor(Anchor::Top);
         self.draw_paused(g, &s);
+        self.draw_compare(g, &s);
         s.anchor(Anchor::Bottom);
         self.draw_following(g, &s);
         self.draw_pause_reason(g, &s);

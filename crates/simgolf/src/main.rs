@@ -34,6 +34,7 @@ mod champ_ui;
 mod cheats_ui;
 mod clubhouse_move;
 mod comfort;
+mod compare;
 mod content;
 mod content_profiles;
 mod controls;
@@ -503,6 +504,9 @@ fn load_art(app: &mut App, g: &mut Gfx) -> bool {
     // the old art's textures (deleted at the frame's end, gfx.rs Deferred) go now, before the new ones are made, so a
     // switch (HD, a theme, Enhanced) never holds both in memory
     g.ctx.commit_frame();
+    // the other look's art kept for Compare with the original is no longer that look's (compare.rs)
+    app.compare_art = None;
+    app.compare_tex = None;
     let mut img = |rel: &str, magenta: bool, key: Option<u32>| ui::load_pcx(g, &app.game_path(&format!("Interface/{rel}")), magenta, key);
     let base = img("TitleBASE.pcx", false, None);
     let un = img("TitleUnSel.pcx", true, None);
@@ -3855,6 +3859,10 @@ impl EventHandler for Stage {
         app.support_frame(self.png_out.is_none());
         app.screen_audio();
         self.pointer_preview();
+        // Compare with the original (compare.rs): the player's look back before a box or another screen opens
+        if self.app.compare_frame(&mut self.g) {
+            self.app.compare_art(&mut self.g, load_art);
+        }
         let app = &mut self.app;
         // the Shore corners extra was ticked or cleared: the ground is drawn again
         if app.terrain.shore_corners != crate::extras::shore_corners() {
@@ -4596,6 +4604,17 @@ impl EventHandler for Stage {
         // Android's back button (miniquad hands it over as Back): Esc, which closes a screen, goes back to the menu and
         // on the menu quits, as the back button does in Android apps
         let k = if k == KeyCode::Back { KeyCode::Escape } else { k };
+        // Compare with the original (compare.rs): Shift+F7 unless moved, on the course, before the walk camera's keys
+        if self.app.screen == Screen::Play && self.app.popup.is_none() && !self.editing {
+            let b = controls::Binding { key: k, shift: mods.shift, ctrl: mods.ctrl };
+            let keys = controls::settings();
+            if keys.keys_of(controls::action("compare")).any(|c| c == b) {
+                if self.app.toggle_compare(&mut self.g) {
+                    self.app.compare_art(&mut self.g, load_art);
+                }
+                return;
+            }
+        }
         // the walk camera's keys (walk.rs; nothing without its switch)
         if walk::enabled() {
             self.shift = mods.shift || k == KeyCode::LeftShift || k == KeyCode::RightShift;
