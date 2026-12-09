@@ -1645,6 +1645,13 @@ impl App {
         id
     }
 
+    /// The theme's plain open water (variation 1 of the first set, no shore frame), for water drawn away from the course's
+    /// own tiles (the Beyond your land extra's water).
+    pub(crate) fn open_water_texture(&mut self, g: &mut Gfx) -> Option<TextureId> {
+        let water = self.catalog.pick(sg_core::terrain::TT_WATER_SHALLOW as i32, 0, 0).cloned()?;
+        self.texture_for(g, &water)
+    }
+
     /// The Shore corners extra's picture of a water tile (`sg_core::terrain::shore_picture`) for a set and `shore_mask`,
     /// made from the set's open water (variation 1) and shore frames (variation 2, the water's own and the Desert's grass
     /// shore) and kept with the other pictures. Without the frame the open water is drawn.
@@ -3083,6 +3090,8 @@ impl App {
         }
         if new_year && !self.club.championship() {
             println!("[{:6.1}s] end of year {}", self.sim_time, 2000 + (self.club.date() >> 13));
+            // Enhanced graphics' fireworks over the clubhouse (fx_fireworks.rs)
+            self.fx_fireworks_clubhouse(crate::fx_fireworks::Moment::YearEnd);
             self.open_year_end();
             self.top10_year_end();
             #[cfg(feature = "multiplayer")]
@@ -3130,6 +3139,10 @@ impl App {
                 golf::Event::HoleDone { g, .. } if self.club.g.get(g).is_some_and(|gg| gg.course_b) => {}
                 golf::Event::HoleDone { g, hole, strokes, mood, fee } => {
                     self.script_hole_done(g, hole, strokes);
+                    if strokes == 1 {
+                        // Enhanced graphics' fireworks (fx_fireworks.rs): a hole-in-one
+                        self.fx_fireworks_ace(hole);
+                    }
                     // the club records (records.rs)
                     self.records_hole_done(g, hole, strokes);
                     if crate::extras::graphs() {
@@ -3217,6 +3230,8 @@ impl App {
             // Enhanced graphics only: the balls' trails and impacts read the simulation after its tick (fx_ball.rs)
             if crate::fx::active() {
                 self.fx_ball_tick();
+                // and the footprints and the buggies' tracks (fx_tracks.rs)
+                self.fx_tracks_tick();
             }
             // the OpenSGolf extras' landing map reads the balls after the tick too (insight.rs)
             if crate::extras::landing_map() {

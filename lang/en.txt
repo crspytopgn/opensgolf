@@ -3583,6 +3583,24 @@ STR_FX_FROST                            :Morning frost
 STR_ENHANCED_FX_BRIGHT_NIGHT            : Brighter, bluer nights
 STR_ENHANCED_DESC_FX_BRIGHT_NIGHT       :With Time of day: nights are a brighter, clearer moonlit blue, so the course stays easy to see and build on after dark.
 STR_FX_BRIGHT_NIGHT                     :Bright nights
+STR_ENHANCED_FX_NIGHT_SKY               : Stars, shooting stars and glowing night balls
+STR_ENHANCED_DESC_FX_NIGHT_SKY          :With Time of day: stars come out in the sky past the course after dusk and now and then a star shoots across (clouds and rain hide them). After dark the golfers play glowing yellow balls.
+STR_FX_NIGHT_SKY                        :Night sky
+STR_ENHANCED_FX_FIREWORKS               : Fireworks for big moments
+STR_ENHANCED_DESC_FX_FIREWORKS          :Fireworks burst over the green after a hole-in-one, over the last green when a tournament ends (more when your pro wins) and over the clubhouse at the year's end, with confetti for a hole-in-one. Only the look: play is unchanged.
+STR_FX_FIREWORKS                        :Fireworks
+STR_ENHANCED_FX_MOWING                  : Mowing stripes along each hole
+STR_ENHANCED_DESC_FX_MOWING             :The fairways and tees are mown in light and dark bands running along each hole (square to the course, the way nearest the hole's line from tee to pin), and the greens in a checkerboard, in place of the art's own stripes on the tile grid. Only the look: play is unchanged.
+STR_FX_MOWING                           :Mowing stripes
+STR_ENHANCED_FX_TRACKS                  : Buggy tracks on the grass
+STR_ENHANCED_DESC_FX_TRACKS             :Buggies leave two faint wheel lines on the grass, a little darker in the morning dew, frost or snow. They fade over a few hours of the day. Only the look: play is unchanged.
+STR_FX_TRACKS                           :Buggy tracks
+STR_ENHANCED_FX_WILD_WEATHER            : Storm clouds, fog banks, hail and dust devils
+STR_ENHANCED_DESC_FX_WILD_WEATHER       :The heaviest rain days bring dark storm clouds racing over, some still mornings a bank of fog drifts across the course (with Time of day), now and then a spring or summer shower turns to hail for a few minutes, and on desert courses dust devils wander across on dry afternoons. Only the look: play is unchanged.
+STR_FX_WILD_WEATHER                     :Wilder weather
+STR_ENHANCED_FX_LIFE_BEYOND             : Cars, a train and town lights beyond your land
+STR_ENHANCED_DESC_FX_LIFE_BEYOND        :With the Beyond your land extra's blurred land: cars come and go on the road to the club, now and then a train runs past on a railway beyond your land, and after dark the homes, the street lamps and a town further out light up. Only the look: play is unchanged.
+STR_FX_LIFE_BEYOND                      :Life beyond your land
 
 # The showcase fly-over (the port's own, showcase.rs; docs/PLAYING.md)
 STR_CTL_SHOWCASE                        :Showcase: fly over the course hole by hole

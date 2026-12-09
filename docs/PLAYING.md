@@ -1946,6 +1946,30 @@ The looks added in 0.5 (the port's own; docs/ENHANCED.md has the details), each 
   whole size the picture stays at the one below (x1 on 1920 x 1080), so it suits big and 4K screens best; with Enhanced
   graphics on, its own smoothing options (smooth interface art, the pixel-art scaler) still apply when they are ticked.
 
+Five looks added in 0.9.18 (the port's own; drawing only, off by default):
+
+- *Stars, shooting stars and glowing night balls* (with the time of day; Atmosphere): after dusk stars come out in
+  the sky past the course (more of it shows with the camera tilted or zoomed out) and now and then a star shoots across.
+  Clouds of rain or snow hide them. After dark the golfers play glowing fluorescent yellow balls. In the walk camera (F12)
+  the stars are in its sky too.
+- *Fireworks for big moments* (Effects): a hole-in-one sends a few rockets up over that green and showers it with
+  confetti, the end of a tournament lights up the sky over the last green (a longer show in more colours when your pro
+  wins it), and the end of the club's year sets off a display over the clubhouse.
+- *Mowing stripes along each hole* (Effects): the fairways and tees are mown in light and dark bands running along each
+  hole, square to the course, and the greens in a checkerboard, in place of the art's own stripes on the tile grid. A fairway
+  shared by two holes is mown along the one most of it belongs to.
+- *Buggy tracks on the grass* (Effects): buggies leave two faint wheel lines on the grass, fading over a few hours of
+  the day.
+- *Storm clouds, fog banks, hail and dust devils* (Weather): the heaviest rain days bring dark storm clouds racing over,
+  some still mornings a bank of fog drifts across the course (with the time of day), now and then a spring or summer
+  shower turns to hail for a few minutes, and on desert courses dust devils wander across on dry afternoons.
+- *Life beyond your land* (Effects, with the *Beyond your land* extra's blurred land): cars come and go on the road to
+  the club, now and then a train runs past on a railway four tiles out, and after dark the homes' windows, the street
+  lamps along the road and a town further out light up.
+
+With *Wind* on, a pin's flag flying the other way now casts its shadow on the other side of the pole too, and the morning
+*Mist* veils the trees, buildings and golfers standing in it as well as the ground.
+
 ## Text size
 
 System Functions > Preferences has a **Text size:** line (the port's own helper; not in the original): each click steps

@@ -108,6 +108,16 @@ pub struct Atmos {
     pub ice: f32,
     /// The dawn's sprinklers (0 off .. 1 in full spray; fx_dawn.rs).
     pub sprinklers: f32,
+    /// The night sky (fx_stars.rs): how bright the stars are (0 none .. 1).
+    pub stars: f32,
+    /// The wilder weather (fx_storm.rs): the storm clouds, a fog bank's thickness, the hail (0 none .. 1) and how many dust
+    /// devils are about.
+    pub storm: f32,
+    pub fog_bank: f32,
+    pub hail: f32,
+    pub dust_devils: f32,
+    /// How far the golfers have changed to their glowing yellow night balls (0 white .. 1; fx_stars.rs).
+    pub night_balls: f32,
 }
 
 impl Default for Atmos {
@@ -149,6 +159,12 @@ impl Default for Atmos {
             parched: 0.0,
             ice: 0.0,
             sprinklers: 0.0,
+            stars: 0.0,
+            storm: 0.0,
+            fog_bank: 0.0,
+            hail: 0.0,
+            dust_devils: 0.0,
+            night_balls: 0.0,
         }
     }
 }
@@ -647,9 +663,17 @@ impl App {
         if s.winter {
             self.fx_winter(&mut a, wday, s.time_of_day.then_some(phase));
         }
+        if s.wild_weather {
+            // storm clouds, fog banks, hail and dust devils (fx_storm.rs)
+            self.fx_wild_weather(&mut a, wday, wf, s.time_of_day.then_some(phase), rain);
+        }
         if s.sprinklers && s.time_of_day {
             // the dawn's sprinklers (fx_dawn.rs): after the winter, whose cold keeps them off
             a.sprinklers = crate::fx_dawn::sprinklers_at(phase, &a);
+        }
+        if s.night_sky && s.time_of_day {
+            // the stars (fx_stars.rs): after the rain and the winter's snowfall, which hide them
+            self.fx_night_sky_atmos(&mut a, phase);
         }
         a
     }
@@ -682,8 +706,20 @@ impl App {
 
     /// Over the course once the sprites are drawn: the haze in the distance and the rain.
     pub(crate) fn fx_overlay(&mut self, g: &mut Gfx) {
+        // the homes past the land light their windows after dark (fx_beyond_life.rs), over the houses' pictures
+        self.fx_life_windows(g);
         let a = self.fx.atmos;
-        if a.haze <= 0.0 && a.rain <= 0.0 && a.rainbow <= 0.0 && a.fireflies <= 0.0 && a.flash <= 0.0 && a.snowfall <= 0.0 {
+        let fireworks = self.fx_fireworks_on();
+        let wild = a.fog_bank > 0.0 || a.hail > 0.0 || a.dust_devils > 0.0;
+        if a.haze <= 0.0
+            && a.rain <= 0.0
+            && a.rainbow <= 0.0
+            && a.fireflies <= 0.0
+            && a.flash <= 0.0
+            && a.snowfall <= 0.0
+            && !fireworks
+            && !wild
+        {
             return;
         }
         let u = Uniforms::flat(&Mat4::identity(), &Mat4::identity());
@@ -701,6 +737,10 @@ impl App {
                 let v = |x: f32, y: f32, al: f32| Vert::new(x, y * 2.0 - 1.0, 0.0, 0.0, 0.0).col([c[0], c[1], c[2], al]);
                 g.quad(Mode::Flat, None, &u, [v(-1.0, y1, a1), v(1.0, y1, a1), v(1.0, y0, a0), v(-1.0, y0, a0)]);
             }
+        }
+        if wild {
+            // fog banks, dust devils and hail (fx_storm.rs)
+            self.fx_wild_draw(g);
         }
         if a.rainbow > 0.0 {
             // after the rain, with the sun out (fx_wet.rs)
@@ -720,6 +760,10 @@ impl App {
         if a.flash > 0.0 {
             // lightning (fx_wet.rs)
             self.fx_flash_draw(g, &u, a.flash);
+        }
+        if fireworks {
+            // the club's big moments (fx_fireworks.rs)
+            self.fx_fireworks_draw(g);
         }
         g.flush();
     }

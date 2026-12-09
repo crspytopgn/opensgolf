@@ -211,6 +211,7 @@ uniform sampler2D reflt;
 uniform vec4 fx1;
 uniform vec4 fx2;
 uniform vec4 fx3;
+uniform vec4 fx4;
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 p) {
@@ -352,10 +353,54 @@ vec3 wetted(vec3 c, float pot, vec4 lm) {
     pc += light_spec * pow(max(dot(n, hv), 0.0), 60.0) * 0.8 * cloud_sun();
     return mix(c, pc, pud);
 }
+// a soft square wave across bands `wd` wide (-1 .. 1), eased to nothing as a band gets near a pixel or two across
+float bands(float x, float wd, float aa) {
+    float s = sin(x * 3.14159 / wd);
+    float k = clamp(aa * 3.0 / wd, 0.02, 1.0);
+    return clamp(s / k, -1.0, 1.0) * (1.0 - smoothstep(0.12, 0.35, aa / wd));
+}
+// the art's own colour with its stripes evened out: the original's fairway tiles carry three light and dark bands across
+// a tile (its greens four, finer), so four samples half a band apart along both of the tile's axes cancel them, whichever
+// way the tile is turned; the alpha (the blend tiles' edges) is the art's own, and the samples are weighted by it
+vec3 evened(float off) {
+    vec4 a = texture2D(tex, uv);
+    vec4 b = texture2D(tex, fract(uv + vec2(off, 0.0)));
+    vec4 c2 = texture2D(tex, fract(uv + vec2(0.0, off)));
+    vec4 d = texture2D(tex, fract(uv + vec2(off, off)));
+    // weighted by their alpha: a blend tile's clear part has no colour of its own to take
+    vec3 sum = a.rgb * a.a + b.rgb * b.a + c2.rgb * c2.a + d.rgb * d.a;
+    return sum / max(a.a + b.a + c2.a + d.a, 0.001) * color.rgb;
+}
+// mowing stripes (fx_mow.rs): the fairways and tees in bands along their hole's line, the greens in a checkerboard; on
+// the grass's green pixels only, stronger as the view looks along them, as laid grass catches the light. `reflt` is the
+// mowing map here (the terrain does not read the reflections): rg the direction, b fairway, a green. fx4 = (strength,
+// 1 / the map's width and depth, world units a pixel).
+vec3 mown(vec3 c) {
+    vec2 q = w_pos.xz * fx4.yz + 0.5;
+    vec4 m = texture2D(reflt, q);
+    if (m.b + m.a < 0.02) return c;
+    // the direction of the tile's own hole, from its texel's centre (one texel a tile of 100 world units): blended between
+    // two holes' tiles the bands would swirl
+    vec2 n = 1.0 / (fx4.yz * 100.0);
+    vec2 dir = texture2D(reflt, (floor(q * n) + 0.5) / n).rg;
+    c = mix(c, evened(1.0 / 6.0), m.b);
+    c = mix(c, evened(0.125), m.a);
+    vec2 d = dir * 2.0 - 1.0;
+    d = d / max(length(d), 0.001);
+    vec2 p = vec2(dot(w_pos.xz, d), dot(w_pos.xz, vec2(-d.y, d.x)));
+    float fw = bands(p.y, 22.0, fx4.w);
+    float gr = bands(p.x, 14.0, fx4.w) * bands(p.y, 14.0, fx4.w);
+    float v = fw * m.b + gr * m.a * 0.8;
+    vec2 e = eye_w.xz / max(length(eye_w.xz), 0.001);
+    v *= 0.55 + 0.45 * abs(dot(e, d));
+    float gm = clamp((c.g - max(c.r, c.b)) * 10.0, 0.0, 1.0) * smoothstep(0.6, 0.85, up_n);
+    return c * (1.0 + fx4.x * v * gm);
+}
 void main() {
     vec4 lm = texture2D(lmap, lm_uv);
     vec4 c = texture2D(tex, uv) * color;
     if (c.a <= params.w) discard;
+    if (fx4.x > 0.0) c.rgb = mown(c.rgb);
     vec4 dm = vec4(0.0);
     if (fx1.x + fx2.x + fx2.y + fx2.z + fx2.w > 0.0) {
         dm = texture2D(fxmap, lm_uv);

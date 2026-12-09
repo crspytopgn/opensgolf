@@ -107,6 +107,12 @@ decoded terrain light (`sg_core::terrain::Lighting`, `light_direction`) and the 
 | Sharpen (`sharpen`) | on | Contrast-adaptive sharpening of the finished picture: the art's own detail (the grass, the trees' leaves, the roofs) comes out crisper on large screens, strongest where the picture is soft and never past its own colours, so no halos. Desktop only, with the other post-processing. |
 | Winter (`winter`) | on | The first days of March on parkland and links courses: full morning frost, snow showers instead of rain, and some mornings a light dusting that melts by mid-morning (see *Winter*). |
 | Tournament gallery (`crowds`) | off | During a tournament or a championship, a gallery of spectators (the game's own golfer sprites) behind a rope round the last green, and smaller ones round the greens in play, leaving the front of each green open to the fairway (see *Tournament atmosphere*). |
+| Night sky (`night-sky`) | off | With the time of day: stars and shooting stars in the sky past the course at night, and glowing yellow balls after dark (see *Night sky and fireworks*). |
+| Mowing stripes (`mowing`) | off | Light and dark bands along each hole, square to the course, on its fairways and tees, a checkerboard on the greens; the art's own stripes evened out under them (see *Mowing stripes*). |
+| Buggy tracks (`tracks`) | off | Faint wheel lines behind the buggies on the grass (see *Buggy tracks*). |
+| Wilder weather (`wild-weather`) | off | Storm clouds on the heaviest rain days, fog banks drifting across on some mornings, short bursts of hail in some spring and summer showers, dust devils on desert afternoons (see *Wilder weather*). |
+| Life beyond your land (`life-beyond`) | off | With the *Beyond your land* extra's blurred land: cars on the road to the club, a train now and then, and after dark lit windows, street lamps and a town's lights (see *Life beyond your land*). |
+| Fireworks (`fireworks`) | off | Fireworks over the green after a hole-in-one (with confetti), over the last green at a tournament's end and over the clubhouse at the year's end (see *Night sky and fireworks*). |
 | Life on the course (`life`) | on | Flocks of birds crossing the sky with their shadows, butterflies over flower beds in summer, leaves falling from the trees in autumn (see *Life on the course*). |
 | Truer water colour (`water-colour`) | on | The theme's own water colour kept as the base and tinted by the distance from the shore: lighter (and, where the art is a deep blue, more turquoise) in the shallows, a deeper blue out in the middle, a little brighter and richer. The sky is mirrored as a brighter wash of the water's own colour, weaker, so the water no longer goes grey, and part of the distance haze is made up for so a lake keeps its blue at the top of the screen (see *Water*). |
 | Painterly waves (`waves`) | on | Soft crescents of light lying across the wind, a little darker behind, swelling, drifting downwind and fading, about 28 art pixels across at any zoom: their strength follows the day's wind and the weather (glassy at dawn and dusk with the time of day, choppy in a storm). |
@@ -549,6 +555,104 @@ The port's own, each its own tick, all with the time of day (without it there is
   `(w / 800).min(h / 600)` in the renderer and the effects goes through `ui::view_scale`, so with the option off the numbers
   are the same as before.
 
+### Night sky and fireworks (0.9.18)
+
+The port's own, each its own tick, off by default, drawing only:
+
+- **Night sky** (*Stars, shooting stars and glowing night balls*, Atmosphere; `crates/simgolf/src/fx_stars.rs`), with
+  the time of day: the stars' strength is the evening's night (`fx_night::night_at`) times what the rain and the snowfall
+  leave (`Atmos::stars`). About 300 stars on an 800 x 600 sky (more on a bigger window), placed by a render-side hash in
+  the top 62 % of the screen and thinning towards the horizon's haze, each twinkling at its own rate, a few warmer or
+  bluer. They are drawn in the sky's own pass (fx.rs `fx_sky`), before the course, so they show only where the sky does.
+  In about one eight-second
+  stretch in three a shooting star streaks for under a second. The walk camera's sky shader draws the stars too, in
+  cells of the sky hidden by its clouds (`sun.w` their strength), and leaves out the sun's disc while they show. There is
+  no moon. After dark (`Atmos::night_balls`) the balls are drawn a fluorescent yellow with a soft glow (render.rs
+  `draw_balls`).
+- **Fireworks** (*Fireworks for big moments*, Effects; `crates/simgolf/src/fx_fireworks.rs`): a hole-in-one (the club's
+  `HoleDone` with one stroke) starts 5 rockets over its pin and 150 pieces of confetti; a tournament's end 10 rockets over
+  the last open hole's pin, 24 when the player's pro won; the year's end 16 over the clubhouse. A rocket climbs for 1.15 s
+  with a short trail to 3-5 tiles up, then bursts into 36-60 sparks thrown out, slowed by the air, falling and fading
+  over 2.1 s, each with two fading dots behind it; a third of the sparks take a second colour on some rockets. The
+  confetti is thrown up a tile and a half and flutters down onto the green over six seconds, each piece turning over
+  (its width swinging, its back darker). Placed in the world and projected like the fireflies, so a show stays over its
+  green as the camera moves. `SG_FX_FIREWORKS=ace|tournament|win|year` starts a show on load (the camera on it) and
+  `SG_FX_FIREWORKS_AT=seconds` starts it that far in, for stills.
+
+### Mowing stripes (0.9.18)
+
+The port's own (*Mowing stripes*, Effects; `crates/simgolf/src/fx_mow.rs`, the terrain shader's `mown`), off by default,
+drawing only. The original's fairway tiles carry three light and dark bands across a tile (its greens four, fainter), on
+the tile grid. With this on, the fairways, tees and greens are evened out (four samples of the tile half a band apart
+along both of its axes, weighted by their alpha, which cancels the art's bands whichever way the tile is turned; its alpha
+is kept) and mown
+again: bands 22 world units wide (a tile is 100) the length of the hole, on the tile grid's axis nearest its line from its back
+tee (or forward tee) to its pin (so at the art's own angle), and
+a checkerboard of 14 on the greens, 13 % lighter and darker, on the grass's green pixels only and a little stronger when
+the view looks along them, as laid grass catches the light. They fade out as a band gets to a pixel or two across. Each
+patch of mown ground (fairway, tee and green tiles joined edge to edge) is mown one way: along the hole most of its
+tiles lie nearest. The mowing map (one texel a tile: the direction, fairway, green) is made again when the ground's kinds
+or the holes change, and takes the reflections' sampler slot, which the terrain shader does not read.
+
+### Buggy tracks (0.9.18)
+
+The port's own (*Buggy tracks on the grass*, Effects; `crates/simgolf/src/fx_tracks.rs`), off by default, drawing only.
+After each simulation tick the golfers' places are read (as the ball trails' are) and, for a golfer riding a buggy
+(`flag::CART`), a piece of two thin wheel lines is made every 2.5 art pixels on the grass (tees, fairways, rough; never
+the greens, the paths or the water). The lines are very faint, the grass pressed a little darker, a little more in the
+dew, the frost or the snow, and fade over 0.12 of a light day. At most 6000 pieces are kept, the oldest dropped first.
+For stills: `SG_FX_TRACKS_COVER=<0..1>` sets the grass's morning cover (a fast-forward draws no frames, so it is not
+worked out) and `SG_FX_TRACKS_CART=1` puts every golfer in a buggy.
+
+### Wilder weather (0.9.18)
+
+The port's own (*Storm clouds, fog banks, hail and dust devils*, Weather; `crates/simgolf/src/fx_storm.rs`), off by
+default, drawing only; which days bring what is the render-side hash of the course and the day, as the rain's is.
+
+- **Storm clouds**: on the heaviest rain days (rain 0.55 and up, full at 0.9) the clouds' shadows are thicker (up to 0.72),
+  cover more and drift up to 1.8 times faster, the sky darkens (its top by up to 38 %, a little less blue lost), and the
+  sun and the sprites dim a little more.
+- **Fog banks**: with the time of day, on about one dry morning in six (not on desert courses), banks of fog 2.5 to 6
+  tiles across drift slowly with the wind over the course, wrapping round the map: clusters of 20 soft puffs flattened as
+  the view sees the ground, in the mist's colour, thick before dawn and gone by late morning. Drawn over the sprites.
+- **Hail**: on about one shower in four (rain 0.3 and up) from April to August, outside the desert, a burst of about an
+  eighteenth of the day somewhere in it: small white pellets falling fast and nearly straight, bouncing once where they
+  land.
+- **Dust devils**: desert courses, dry afternoons (on six days in ten, every hot day): one to three (three on a hot day)
+  spinning columns of pale sandy dust, 1.8 to 2.6 tiles tall, widening towards the top and leaning a little, wandering
+  slowly across the course, with dust stirred at their feet.
+
+For stills: `SG_FX_FOG=1` makes every dry morning foggy, `SG_FX_HAIL=<0..1>` sets the hail, `SG_FX_DUST=1` brings the
+dust devils out and puts the first one where the camera looks.
+
+### Life beyond your land (0.9.18)
+
+The port's own (*Cars, a train and town lights beyond your land*, Effects; `crates/simgolf/src/fx_beyond_life.rs`), off
+by default, drawing only, and only with the *Beyond your land* extra's blurred land (`beyond.rs`), whose road, homes and
+haze it uses. Where the cars are and when the trains run come from the effects' clock and a hash of the course.
+
+- **Cars**: seven soft blurred shapes facing the view (the dot texture, 0.62 of a tile long and 0.34 tall, with a paler
+  roof), so a car reads by its colour and size and not its detail, in a few paint colours, driving each way on their
+  own side of the road at 0.64 to 0.96 of a tile a second (50 to 80 km/h at a tile's 23 m), only on the road past your land (they come out of and go into the land's edge, fading in over half a tile, and never drive over the course), faded into the haze with the road;
+  shaded by the hour's sprite light; head and tail lights after dark.
+- **Railway**: `build_beyond` lays a straight line four tiles out along the side of the map that is not the road's and
+  has the least water; the track a soft dark band along it, blurred as the land is. Every 150 seconds a train passes, blurred into one smooth band (soft pieces
+  a fifth of a tile apart, each longer than a carriage so they melt together: a red engine and seven carriages' worth of
+  blue), at 1.6 tiles a second (about 130 km/h), one way and then the other, with a headlight and lit windows after dark.
+- **Night** (with the time of day, from the evening's own night): street lamps every two tiles along the road, about
+  70 twinkling warm (and a few cool) lights of a town round the point where the road fades halfway into the haze, and
+  the homes' windows: two or three warm squares on each house's front wall and a soft spill of light round it, drawn
+  over the houses' pictures (fx_overlay).
+
+For stills: `SG_FX_TRAIN_AT=<seconds>` puts the train that many seconds into its run.
+
+Two of the limitations below were lifted at the same time: a pin's flag that the *Wind* mirrors now casts its art shadow
+mirrored across the pole's shadow (the pole's shadow is found from the shadow pixels nearest the ground point; the flag's
+shadow at its end goes to the other side of it; fx_nature.rs `mirror_flag_shadow`), and its cast shadow (fx_shadow.rs)
+flips with it; and the *Mist* veils the sprites standing in it: each is drawn again as its white silhouette in the mist's
+colour (fx_nature.rs `fx_silhouette`), as thick as the ground's mist at its foot (`fx_mist_at`) and a little under half as
+thick at the top of a tall sprite.
+
 ### Performance
 
 The cost is per pixel and small: the terrain shader adds one light-map fetch and the light per pixel; water about a dozen
@@ -637,13 +741,12 @@ lookups per water pixel are small), 2 ms of CPU either way (the life and spray a
 - The windows are found by colour in the art, so a few dark patches that are not windows glow and a few windows (light
   grey panes) stay dark; HD packs are not searched (the windows glow only in the classic art), nor recoloured for the
   seasons.
-- The wind bends the bodies, not the art's shadow frames or the cast shadows; a flag's shadow does not turn with it.
+- The wind bends the bodies, not the art's shadow frames or the cast shadows (a pin flag's shadow does flip with the flag).
 
 - The light map follows the heights and water, not the sand bunkers' dished centres (the mesh's own normals still light them).
 - The cast shadows are a sprite's outline laid flat from its ground point: a building's depth is not modelled (the part of
   it behind the ground point casts as if it stood on it), and on a slope the shadow lies in the plane of its ground point.
-- Mist and haze veil the ground; the sprites standing in mist are not veiled (they are tinted for light, rain and clouds
-  only).
+- Haze veils the ground only; the sprites standing in it are tinted for light, rain and clouds only. Mist veils both.
 - Under the time of day the water and sprites keep their midday art: the light tints them, it does not relight them.
 - With very gentle hills the decoded light (25° up) casts little shadow; the occlusion is what shows the relief.
 - Tilt-shift blurs by screen height only (the camera is orthographic: there is no real depth to focus on).

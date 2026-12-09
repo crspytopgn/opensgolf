@@ -346,8 +346,21 @@ impl App {
             };
             // (Enhanced graphics draws whole textures: the atlas is Classic's, atlas.rs)
             let tex = st.id;
-            // Enhanced graphics only: the art's own shadow frame, softened (fx.rs)
-            let tex = if shadow && crate::fx::active() { app.fx_shadow(g, si, view, p.frame, tex).unwrap_or(tex) } else { tex };
+            // Enhanced graphics only: the art's own shadow frame, softened (fx.rs), and a flag's mirrored when the wind blows
+            // the flag the other way (fx_nature.rs)
+            let flag_shadow = match p.body.filter(|_| shadow && crate::fx::active()) {
+                Some(b) => {
+                    let (fi, bfi) = (app.sprites[si].s.frame_index(view, p.frame), app.sprites[b].s.frame_index(view, p.frame));
+                    let soft = crate::fx::settings().soft_sprite_shadows;
+                    app.fx_flag_shadow(g, si, fi, b, bfi, p.x, p.z, soft, tex)
+                }
+                None => None,
+            };
+            let tex = match flag_shadow {
+                Some(t) => t,
+                None if shadow && crate::fx::active() => app.fx_shadow(g, si, view, p.frame, tex).unwrap_or(tex),
+                None => tex,
+            };
             // Enhanced graphics only: the time of day, rain and clouds tint the pre-lit sprite (fx_light.rs); the seasons
             // recolour trees, the wind bends them, lit windows glow at dusk (fx_nature.rs, fx_night.rs)
             let tint = if crate::fx::active() { app.fx_sprite_tint(p.x, p.z, shadow) } else { None };
@@ -434,17 +447,35 @@ impl App {
                     warp.y(cy, edge_at(cx), ground_only)
                 }
             };
+            // Enhanced graphics only: the morning mist veiling what stands in it (fx_nature.rs), drawn as the sprite's
+            // silhouette in the mist's colour over it, thinning up the sprite
+            let veil = if crate::fx::active() && !shadow && !soft && !ground_only {
+                let d = app.fx_mist_at(p.x, p.z);
+                (d > 0.01).then(|| {
+                    let fi = app.sprites[si].s.frame_index(view, p.frame);
+                    let c = app.fx.atmos.mist_col;
+                    (app.fx_silhouette(g, si, fi, plain), [c[0], c[1], c[2], d])
+                })
+            } else {
+                None
+            };
+            // what this pass draws: the picture and its colour, or the mist's silhouette (true)
+            let pass = std::cell::Cell::new((uv, tint, false));
             let c = |cx: f32, cy: f32, tu: f32, tv: f32| {
+                let (uv, tint, misty) = pass.get();
+                let up = cy;
                 let cy = reshape(cx, cy);
                 let cx = cx * flip;
                 let (tu, tv) = uv.at(tu, tv);
                 let v = Vert::new(p.x + rx * cx + ux * cy, y + ry * cx + uy * cy, p.z + rz * cx + uz * cy, tu, tv);
                 match tint {
+                    // the mist lies low: full at the ground, a little less than half as thick at the top of a tall sprite
+                    Some(t) if misty => v.col([t[0], t[1], t[2], t[3] * (1.0 - 0.55 * (up / (64.0 * s)).clamp(0.0, 1.0))]),
                     Some(t) => v.col(t),
                     None => v,
                 }
             };
-            match bend {
+            let draw = |g: &mut Gfx, tex: miniquad::TextureId| match bend {
                 Some(bend) => {
                     for q in crate::fx_nature::strips(l, r, t, b, bend) {
                         g.quad(Mode::Flat, Some(tex), u, q.map(|(x, y, tu, tv)| c(x, y, tu, tv)));
@@ -488,6 +519,11 @@ impl App {
                     }
                 }
                 None => g.quad(Mode::Flat, Some(tex), u, [c(l, t, 0.0, 0.0), c(r, t, 1.0, 0.0), c(r, b, 1.0, 1.0), c(l, b, 0.0, 1.0)]),
+            };
+            draw(g, tex);
+            if let Some((sil, col)) = veil {
+                pass.set((STex::whole(sil), Some(col), true));
+                draw(g, sil);
             }
             if let Some((gt, alpha)) = glow {
                 let e = crate::fx_night::GLOW_PAD as f32 * s;
@@ -534,6 +570,8 @@ impl App {
         }
         // Enhanced graphics only: shadows cast along the sun, on the ground under every sprite (fx_shadow.rs)
         if crate::fx::active() {
+            // the footprints and the buggies' tracks, under the shadows (fx_tracks.rs)
+            self.fx_tracks_draw(g, u);
             self.fx_cast_shadows(g, u, &items, &shown);
             // the evening's pools of lamp and window light on the ground (fx_night.rs)
             self.fx_light_pools(g, u);
@@ -642,8 +680,22 @@ impl App {
         if crate::fx::active() {
             self.fx_ball_trails(g, u);
         }
-        let white = [1.0; 4];
+        // Enhanced graphics' night sky (fx_stars.rs): after dark the balls are a glowing fluorescent yellow
+        let night = if crate::fx::active() { self.fx.atmos.night_balls } else { 0.0 };
+        let white = [1.0 - 0.12 * night, 1.0, 1.0 - 0.85 * night, 1.0];
         let black = [0.0, 0.0, 0.0, 1.0];
+        let dot = if night > 0.0 { Some(crate::fx::gpu(g).dot) } else { None };
+        // the glow round a night ball, `r` pixels across
+        let halo = |g: &mut Gfx, p: [f32; 3], r: f32| {
+            let Some(dot) = dot else { return };
+            let col = [0.85, 1.0, 0.25, 0.45 * night];
+            let c = |cx: f32, cy: f32, tu: f32, tv: f32| {
+                let (cx, cy) = (cx * px, cy * px);
+                Vert::new(p[0] + rx * cx + ux * cy, p[1] + ry * cx + uy * cy, p[2] + rz * cx + uz * cy, tu, tv).col(col)
+            };
+            let (a, b, cc, d) = (c(-r, r, 0.0, 0.0), c(r, r, 1.0, 0.0), c(r, -r, 1.0, 1.0), c(-r, -r, 0.0, 1.0));
+            g.tris(Mode::Flat, Some(dot), u, &[a, b, cc, a, cc, d]);
+        };
         let yellow = crate::ui::line_rgba(0x7f9c, 7); // a Terrain::drawLine at alpha 7 tenths (0x415809)
                                                       // a w x h pixel box, its top left (dx, dy) pixels from a world point (screen y down)
         let quad = |g: &mut Gfx, p: [f32; 3], dx: f32, dy: f32, w: f32, h: f32, col: [f32; 4]| {
@@ -677,6 +729,7 @@ impl App {
             let resting = (gl.flags & flag::BALL_MOVING == 0 || gl.speed <= 0x400) && gl.bz == 0;
             let hazard = self.course.hazard[self.course.tile_type(gl.bx, gl.by).min(22) as usize];
             if resting && hazard > 0 {
+                halo(g, [ground[0] + rx * px, ground[1] + ry * px, ground[2] + rz * px], 2.5 * side);
                 quad(g, ground, 0.0, 0.0, 2.0, 1.0, white);
                 self.ball_trail[i] = Some(ground);
                 continue;
@@ -689,6 +742,7 @@ impl App {
                 None => sg_core::flight::ball_lift(gl.bz, self.exe_zoom()) * px,
             };
             let ball = [bx + ux * lift, gy + uy * lift, bz + uz * lift];
+            halo(g, ball, 2.5 * side);
             quad(g, ball, -half, -half, side, side, white);
             if gl.flags & flag::SWEET != 0 {
                 if let Some(prev) = self.ball_trail[i] {

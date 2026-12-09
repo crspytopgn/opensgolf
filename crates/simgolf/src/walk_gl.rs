@@ -426,7 +426,8 @@ void main() {
     vec3 d = normalize(dir);
     float h = d.y;
     vec3 c = mix(haze.rgb, zenith.rgb, pow(clamp(h, 0.0, 1.0), 0.5));
-    float sd = max(dot(d, sun.xyz), 0.0);
+    // (no sun's disc in the night sky: sun.w the stars)
+    float sd = max(dot(d, sun.xyz), 0.0) * (1.0 - clamp(sun.w * 2.0, 0.0, 1.0));
     c += vec3(1.0, 0.88, 0.70) * (pow(sd, 10.0) * 0.10 + pow(sd, 400.0) * 0.30 + pow(sd, 3000.0) * 0.6);
     if (h > 0.0) {
         vec2 p = d.xz / (h + 0.08) * 0.22 + vec2(eye.w * 0.0035, eye.w * 0.0012);
@@ -440,6 +441,24 @@ void main() {
     }
     // the sun's disc over the clouds' thin edges
     c = mix(c, vec3(1.0, 0.98, 0.92), smoothstep(1.0 - cloud.w * 1.6, 1.0 - cloud.w, sd));
+    // the night sky (fx_stars.rs; sun.w the stars' brightness): stars in cells of the sky, under the clouds
+    if (sun.w > 0.0 && h > 0.0) {
+        float clear = 1.0;
+        {
+            vec2 p = d.xz / (h + 0.08) * 0.22 + vec2(eye.w * 0.0035, eye.w * 0.0012);
+            float n = texture2D(noise, p).r * 0.62 + texture2D(noise, p * 2.9 + vec2(0.37, 0.11)).g * 0.38;
+            clear = 1.0 - smoothstep(1.0 - zenith.w, 1.0 - zenith.w + 0.22, n) * smoothstep(0.0, 0.22, h);
+        }
+        vec2 sp = vec2(atan(d.z, d.x) * 120.0, h * 190.0);
+        vec2 cell = floor(sp);
+        float r1 = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
+        float r2 = fract(sin(dot(cell, vec2(39.3468, 11.135))) * 24634.6345);
+        float r3 = fract(sin(dot(cell, vec2(73.156, 52.235))) * 9631.1823);
+        vec2 at = cell + vec2(0.25 + 0.5 * r2, 0.25 + 0.5 * r3);
+        float star = step(0.978, r1) * smoothstep(0.38, 0.0, length(sp - at)) * (0.3 + 0.7 * pow((r1 - 0.978) / 0.022, 2.0));
+        star *= 0.75 + 0.25 * sin(eye.w * (1.3 + 2.5 * r2) + r3 * 6.283);
+        c += vec3(0.92, 0.95, 1.0) * star * sun.w * smoothstep(0.02, 0.2, h) * clear;
+    }
     gl_FragColor = vec4(c, 1.0);
 }
 "#,

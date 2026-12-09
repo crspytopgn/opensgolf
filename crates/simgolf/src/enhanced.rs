@@ -145,6 +145,24 @@ pub struct Settings {
     /// A brighter, bluer night with the time of day, so the course stays easy to read after dark (fx_light.rs; the
     /// port's own). Off by default.
     pub fx_bright_night: bool,
+    /// Stars, the moon in its phases and now and then a shooting star in the night sky, with the time of day (fx_sky.rs;
+    /// the port's own). Off by default.
+    pub fx_night_sky: bool,
+    /// Fireworks and confetti for the club's big moments: a hole-in-one, a tournament's end, the year's end (fx_fireworks.rs;
+    /// the port's own). Off by default.
+    pub fx_fireworks: bool,
+    /// Mowing stripes along each hole's line on the fairways and tees, a checkerboard on the greens (fx_mow.rs; the
+    /// port's own). Off by default.
+    pub fx_mowing: bool,
+    /// Faint wheel lines behind the buggies on the grass
+    /// (fx_tracks.rs; the port's own). Off by default.
+    pub fx_tracks: bool,
+    /// Storm clouds on the heaviest rain days, fog banks on some mornings, hail in some summer showers and dust devils on
+    /// desert afternoons (fx_storm.rs; the port's own). Off by default.
+    pub fx_wild_weather: bool,
+    /// With Beyond your land's blurred land: cars on the road, a train past the land and the lights of homes and a town
+    /// after dark (fx_beyond_life.rs; the port's own). Off by default.
+    pub fx_life_beyond: bool,
 }
 
 impl Settings {
@@ -213,6 +231,13 @@ impl Settings {
         pixel_perfect: false,
         // a different night than the effects have had: offered, not on by default
         fx_bright_night: false,
+        // the port's own of 0.9.18: offered, not on by default
+        fx_night_sky: false,
+        fx_fireworks: false,
+        fx_mowing: false,
+        fx_tracks: false,
+        fx_wild_weather: false,
+        fx_life_beyond: false,
     };
 }
 
@@ -495,6 +520,13 @@ pub const OPTIONS: &[OptionEntry] = &[
     tick!("fx_frost", "STR_ENHANCED_FX_FROST", WEATHER, fx_frost),
     // the port's own of 0.8.4: a brighter, bluer night (with the time of day)
     tick!("fx_bright_night", "STR_ENHANCED_FX_BRIGHT_NIGHT", ATMOSPHERE, fx_bright_night),
+    // the port's own of 0.9.18: the night sky (with the time of day) and fireworks for big moments
+    tick!("fx_night_sky", "STR_ENHANCED_FX_NIGHT_SKY", ATMOSPHERE, fx_night_sky),
+    tick!("fx_fireworks", "STR_ENHANCED_FX_FIREWORKS", EFFECTS, fx_fireworks),
+    tick!("fx_mowing", "STR_ENHANCED_FX_MOWING", EFFECTS, fx_mowing),
+    tick!("fx_tracks", "STR_ENHANCED_FX_TRACKS", EFFECTS, fx_tracks),
+    tick!("fx_wild_weather", "STR_ENHANCED_FX_WILD_WEATHER", WEATHER, fx_wild_weather),
+    tick!("fx_life_beyond", "STR_ENHANCED_FX_LIFE_BEYOND", EFFECTS, fx_life_beyond),
     tick!("pixel_perfect", "STR_ENHANCED_PIXEL_PERFECT", DISPLAY, pixel_perfect, Reload::Art),
 ];
 
@@ -799,6 +831,12 @@ pub fn desc_key(key: &str) -> Option<&'static str> {
         "fx_winter" => "STR_ENHANCED_DESC_FX_WINTER",
         "fx_frost" => "STR_ENHANCED_DESC_FX_FROST",
         "fx_bright_night" => "STR_ENHANCED_DESC_FX_BRIGHT_NIGHT",
+        "fx_night_sky" => "STR_ENHANCED_DESC_FX_NIGHT_SKY",
+        "fx_fireworks" => "STR_ENHANCED_DESC_FX_FIREWORKS",
+        "fx_mowing" => "STR_ENHANCED_DESC_FX_MOWING",
+        "fx_tracks" => "STR_ENHANCED_DESC_FX_TRACKS",
+        "fx_wild_weather" => "STR_ENHANCED_DESC_FX_WILD_WEATHER",
+        "fx_life_beyond" => "STR_ENHANCED_DESC_FX_LIFE_BEYOND",
         "fx_mist" => "STR_ENHANCED_DESC_FX_MIST",
         "fx_wind" => "STR_ENHANCED_DESC_FX_WIND",
         "fx_seasons" => "STR_ENHANCED_DESC_FX_SEASONS",

@@ -38,7 +38,12 @@ pub struct Beyond {
     /// The road to the club past the property (drawn over the veil, fading into the haze).
     pub(crate) road: Option<Mesh>,
     /// Homes along it: world point, how far each has faded, facing.
-    homes: Vec<(f32, f32, f32, i32)>,
+    pub(crate) homes: Vec<(f32, f32, f32, i32)>,
+    /// The road's middle line (world x, z and how far it has faded at each point, every half tile), for the traffic on it
+    /// (Enhanced graphics' life beyond your land, fx_beyond_life.rs).
+    pub(crate) road_line: Vec<[f32; 3]>,
+    /// A railway running past the land, 4 tiles out, on the side with the least water (world x, z, faded, every tile), for its trains.
+    pub(crate) rail_line: Vec<[f32; 3]>,
     /// The land past the property in its own ground pictures, softened (`blurred`), one batch per picture.
     pub ground: Vec<crate::app::Batch>,
     /// The line round the owned land: segments in world units.
@@ -914,9 +919,12 @@ impl App {
         for gy in 0..gh {
             for gx in 0..gw {
                 let (x, y) = (gx - r, gy - r);
-                if !off_course(x, y) || out(x, y) > NEAR {
+                // (and one ring further, solid, under the far land's edge: where the veil and the far land meet, a
+                // hairline between them showed the sky through)
+                if !off_course(x, y) || out(x, y) > NEAR + 1.0 {
                     continue;
                 }
+                let ring = out(x, y) > NEAR;
                 // the rough's picture under every tile the veil does not hide (woods, water and the rest come from the veil,
                 // which blends them softly); none where the haze already covers the land
                 let corners = [
@@ -925,14 +933,14 @@ impl App {
                     vert(gx, gy + 1, 0.0, 0.0, true),
                     vert(gx + 1, gy + 1, 0.0, 0.0, true),
                 ];
-                if corners.iter().all(|q| q.color[3] >= 0.985) {
+                if !ring && corners.iter().all(|q| q.color[3] >= 0.985) {
                     continue;
                 }
                 let [a, b, c, d] = corners;
                 let set = set_at(&self.terrain, x, y);
                 let tex = *picture.entry(set).or_insert_with(|| self.beyond_texture(g, land::T_ROUGH, 0, set));
                 let opaque = |q: Vert| Vert { color: [q.color[0], q.color[1], q.color[2], 1.0], ..q };
-                let (tex, quad) = match tex {
+                let (tex, quad) = match tex.filter(|_| !ring) {
                     Some(t) => (
                         t,
                         [
@@ -994,6 +1002,11 @@ impl App {
             }
         }
         self.beyond.water = Some(g.mesh(&water));
+        // no trees standing in that water: the blur spreads it a little past the water's own tiles, over the trees there
+        self.beyond.trees.retain(|&(x, y, _, _)| {
+            let (gx, gy) = (x + r, y + r);
+            (wc(gx, gy) + wc(gx + 1, gy) + wc(gx, gy + 1) + wc(gx + 1, gy + 1)) * 0.25 < 0.2
+        });
         self.beyond.mesh = Some(g.mesh(&veil));
         self.beyond.far = Some(g.mesh(&far));
         self.beyond.sky = Some(g.mesh(&sky));
@@ -1027,7 +1040,11 @@ impl App {
         // a road from past the map's edge to the club, on the side nearest the clubhouse that has the least water, with a
         // few homes along it
         self.beyond.homes.clear();
+        self.beyond.road_line.clear();
+        self.beyond.rail_line.clear();
         let mut road = Vec::new();
+        let fade_at = |x: i32, y: i32| fade[((y + r).clamp(0, gh - 1) * gw + (x + r).clamp(0, gw - 1)) as usize];
+        let mut road_dir = (0, 0);
         let (hx, hy) = (self.terrain.clubhouse_x + 1, self.terrain.clubhouse_y + 1);
         if self.terrain.inside(hx, hy) {
             let ty_at = |x: i32, y: i32| types[((y + r).clamp(0, gh - 1) * gw + (x + r).clamp(0, gw - 1)) as usize].0;
@@ -1058,9 +1075,13 @@ impl App {
                     (hx as f32 + 0.5 + dir.0 as f32 * k + px * side, hy as f32 + 0.5 + dir.1 as f32 * k + py * side)
                 };
                 let world = |p: (f32, f32)| (ox + p.0 * TILE_SIZE, oz + p.1 * TILE_SIZE);
+                road_dir = dir;
                 let mut k = k0 as f32 - 0.5;
                 let end = (k0 + r - 10) as f32;
                 while k < end {
+                    let c = at(k);
+                    let wc = world(c);
+                    self.beyond.road_line.push([wc.0, wc.1, fade_at(c.0.floor() as i32, c.1.floor() as i32)]);
                     let (a, b) = (at(k), at(k + 0.5));
                     let tile = |p: (f32, f32)| (p.0.floor() as i32, p.1.floor() as i32);
                     let (ta, tb) = (tile(a), tile(b));
@@ -1122,6 +1143,36 @@ impl App {
                         homes.iter().any(|h| ((h.0 - ox) / TILE_SIZE - cx).abs() < 1.6 && ((h.1 - oz) / TILE_SIZE - cy).abs() < 1.6);
                     !near_road && !near_home
                 });
+            }
+        }
+        // a railway past the land: straight along one side of the map 4 tiles out, on the side (not the road's) with the
+        // least water there
+        {
+            let ty_at = |x: i32, y: i32| types[((y + r).clamp(0, gh - 1) * gw + (x + r).clamp(0, gw - 1)) as usize].0;
+            let lines = [((-1, 0), -5), ((1, 0), w + 4), ((0, -1), -5), ((0, 1), h + 4)];
+            let span = |d: (i32, i32)| if d.0 != 0 { (-r + 8, h + r - 8) } else { (-r + 8, w + r - 8) };
+            let point = |d: (i32, i32), at: i32, k: i32| if d.0 != 0 { (at, k) } else { (k, at) };
+            let best = lines
+                .iter()
+                .filter(|l| l.0 != road_dir)
+                .map(|&(d, at)| {
+                    let (a, b) = span(d);
+                    let wet = (a..b).filter(|&k| {
+                        let p = point(d, at, k);
+                        is_water(ty_at(p.0, p.1))
+                    });
+                    (wet.count(), d, at)
+                })
+                .min_by_key(|l| l.0);
+            if let Some((wet, d, at)) = best {
+                let (a, b) = span(d);
+                if wet * 4 < (b - a) as usize {
+                    for k in a..=b {
+                        let p = point(d, at, k);
+                        let (x, z) = (ox + (p.0 as f32 + 0.5) * TILE_SIZE, oz + (p.1 as f32 + 0.5) * TILE_SIZE);
+                        self.beyond.rail_line.push([x, z, fade_at(p.0, p.1)]);
+                    }
+                }
             }
         }
         self.beyond.road = Some(g.mesh(&road));
