@@ -157,6 +157,69 @@ fn patch(theme: u8, n: f32, m: f32, kinds: &[(u8, f32)]) -> u8 {
 const TREE_REACH: f32 = 6.0;
 
 /// Tiles past the map's edge drawn with the ground's picture under the veil; further out, the veil's colours alone.
+/// Water stretches this long along the map's edge, or longer, open out past it as the sea (or a big lake); shorter ones flow
+/// on as rivers.
+const SEA_RUN: i32 = 6;
+
+/// The water along one edge of the map: how long the stretch of water each edge tile is in is (0 for dry land), and how far
+/// along the edge the nearest tile of a sea-sized stretch is.
+struct EdgeWater {
+    run: Vec<i32>,
+    to_sea: Vec<i32>,
+}
+
+impl EdgeWater {
+    fn new(wet: &[bool]) -> EdgeWater {
+        let n = wet.len();
+        let mut run = vec![0; n];
+        let mut i = 0;
+        while i < n {
+            if !wet[i] {
+                i += 1;
+                continue;
+            }
+            let j = (i..n).find(|&j| !wet[j]).unwrap_or(n);
+            run[i..j].fill((j - i) as i32);
+            i = j;
+        }
+        // the distance to the nearest sea tile along the edge (two sweeps)
+        let far = i32::MAX / 2;
+        let mut to_sea: Vec<i32> = run.iter().map(|&l| if l >= SEA_RUN { 0 } else { far }).collect();
+        for i in 1..n {
+            to_sea[i] = to_sea[i].min(to_sea[i - 1] + 1);
+        }
+        for i in (0..n.saturating_sub(1)).rev() {
+            to_sea[i] = to_sea[i].min(to_sea[i + 1] + 1);
+        }
+        EdgeWater { run, to_sea }
+    }
+
+    /// Whether the tile `d` tiles past edge `side` at `u` along it (map tile `x`, `y`) is water, and if so the edge tile
+    /// along the edge it comes from. Rivers wind as they go (the edge read sideways by a slow wander that grows with the
+    /// distance, so a river keeps its width); the sea spreads sideways the further out it is, with a ragged shore.
+    fn wet(&self, side: usize, u: i32, d: f32, x: i32, y: i32) -> Option<i32> {
+        let n = self.run.len() as i32;
+        if n == 0 {
+            return None;
+        }
+        let wander = 7.0 * (2.0 * fbm(d * 0.06 + side as f32 * 13.1, u as f32 * 0.02 + 5.0) - 1.0) * smoothstep(0.0, 12.0, d);
+        let at = (u as f32 - wander).round() as i32;
+        if (0..n).contains(&at) && self.run[at as usize] > 0 {
+            return Some(at);
+        }
+        // the sea opening out: up to about half the distance out to either side (round the map's corner too), its shore
+        // wandering
+        let spread = d * 0.5 * (0.55 + 0.9 * fbm(x as f32 * 0.07 - 31.0, y as f32 * 0.07 + 7.0));
+        let uc = u.clamp(0, n - 1);
+        let r = self.to_sea[uc as usize];
+        if ((r + (u - uc).abs()) as f32) <= spread {
+            // the sea tile it opens from
+            return [uc - r, uc + r].into_iter().find(|&e| (0..n).contains(&e) && self.run[e as usize] >= SEA_RUN);
+        }
+        None
+    }
+}
+
 const NEAR: f32 = 10.0;
 
 impl App {
@@ -350,23 +413,18 @@ impl App {
         let mut haze = mix(desaturate(rough, 0.15), look.sky_low, 0.45);
         // how much of the edge round an edge tile is water (the sea, when most of it is)
         let edge_water: Vec<bool> = (0..w * h).map(|i| is_water(self.beyond_real(i % w, i / w).0)).collect();
-        let sea_at = |cx: i32, cy: i32| {
-            let (mut n, mut wet) = (0, 0);
-            for k in -8..=8 {
-                // along the edge the tile is on (a corner counts both edges)
-                for (ex, ey, on_edge) in [(cx + k, cy, cy == 0 || cy == h - 1), (cx, cy + k, cx == 0 || cx == w - 1)] {
-                    if on_edge && (0..w).contains(&ex) && (0..h).contains(&ey) {
-                        n += 1;
-                        wet += edge_water[(ey * w + ex) as usize] as i32;
-                    }
-                }
-            }
-            if n > 0 {
-                wet as f32 / n as f32
-            } else {
-                0.0
+        // The water along each edge of the map (top, bottom, left, right, as `side_of` numbers them), for the water that goes
+        // on past it: a wide stretch of it (SEA_RUN tiles or more along the edge) is the sea or a big lake and opens out past
+        // the edge; a narrower one is a river or creek and flows on outward, winding, at its own width.
+        let edge_line = |k: usize| -> Vec<bool> {
+            match k {
+                0 => (0..w).map(|x| edge_water[x as usize]).collect(),
+                1 => (0..w).map(|x| edge_water[((h - 1) * w + x) as usize]).collect(),
+                2 => (0..h).map(|y| edge_water[(y * w) as usize]).collect(),
+                _ => (0..h).map(|y| edge_water[(y * w + w - 1) as usize]).collect(),
             }
         };
+        let edges: [EdgeWater; 4] = [0, 1, 2, 3].map(|k| EdgeWater::new(&edge_line(k)));
         // the map's own kinds of tree, for the woods past its edge (the theme's own when it has none)
         let theme = self.exe_theme();
         let mut kinds: Vec<(u8, f32)> = [land::T_TREE, land::T_PINE, land::T_PALM].iter().map(|&t| (t, 0.0)).collect();
@@ -430,10 +488,27 @@ impl App {
                 let (cx, cy) = (x.clamp(0, w - 1), y.clamp(0, h - 1));
                 let (mut ty, mut var) = self.beyond_real(cx, cy);
                 let d = out(x, y);
-                // the sea goes on where most of the edge round it is water, its shore wandering with the noise
-                if d > 3.0 && is_water(ty) && sea_at(cx, cy) + 0.7 * (fbm(x as f32 * 0.08 - 31.0, y as f32 * 0.08 + 7.0) - 0.5) < 0.62 {
-                    // a creek or pond at the edge ends a few tiles past it; only the sea goes on
-                    ty = land::T_ROUGH;
+                if d > 0.0 {
+                    // past the map's edge: water goes on where the edge's water leads (`EdgeWater::wet`); the edge's land
+                    // elsewhere
+                    // (past a corner of the map, from either edge)
+                    let offs = [-y, y - (h - 1), -x, x - (w - 1)];
+                    let from = (0..4)
+                        .filter(|&k| offs[k] > 0)
+                        .find_map(|k| edges[k].wet(k, if k < 2 { x } else { y }, offs[k] as f32, x, y).map(|e| (k, e)));
+                    match from {
+                        Some((k, e)) => {
+                            let (ex, ey) = match k {
+                                0 => (e, 0),
+                                1 => (e, h - 1),
+                                2 => (0, e),
+                                _ => (w - 1, e),
+                            };
+                            (ty, var) = self.beyond_real(ex, ey);
+                        }
+                        None if is_water(ty) => (ty, var) = (land::T_ROUGH, 0),
+                        None => {}
+                    }
                 }
                 if d > 0.0 && !is_water(ty) {
                     // past the map's edge: the edge's land for a couple of tiles, then a patchwork of rough and woods
@@ -600,6 +675,40 @@ impl App {
             let (x0, y0, x1, y1) = (gx, gy, gx + 14, gy + 14);
             (at(x1, y1) - at(x0, y1) - at(x1, y0) + at(x0, y0)) as f32 / 196.0
         };
+        // how far each tile of the grid is from water past the map's edge (in tiles, two chamfer sweeps), so the land past the
+        // edge comes down gently to the sea and rivers that go on past it, and its mountains stand back from them
+        let mut dry = vec![f32::MAX / 4.0; (gw * gh) as usize];
+        for gy in 0..gh {
+            for gx in 0..gw {
+                let (x, y) = (gx - r, gy - r);
+                if out(x, y) > 0.0 && is_water(types[(gy * gw + gx) as usize].0) {
+                    dry[(gy * gw + gx) as usize] = 0.0;
+                }
+            }
+        }
+        for pass in 0..2 {
+            let (ys, xs): (Vec<i32>, Vec<i32>) =
+                if pass == 0 { ((0..gh).collect(), (0..gw).collect()) } else { ((0..gh).rev().collect(), (0..gw).rev().collect()) };
+            let s = if pass == 0 { -1 } else { 1 };
+            for &gy in &ys {
+                for &gx in &xs {
+                    let i = (gy * gw + gx) as usize;
+                    for (dx, dy, c) in [(s, 0, 1.0), (0, s, 1.0), (s, s, 1.41), (-s, s, 1.41)] {
+                        let (ax, ay) = (gx + dx, gy + dy);
+                        if (0..gw).contains(&ax) && (0..gh).contains(&ay) {
+                            dry[i] = dry[i].min(dry[(ay * gw + ax) as usize] + c);
+                        }
+                    }
+                }
+            }
+        }
+        // a corner's: the least of the four tiles round it
+        let dry_at = |gx: i32, gy: i32| {
+            [(-1, -1), (0, -1), (-1, 0), (0, 0)]
+                .iter()
+                .map(|(dx, dy)| dry[((gy + dy).clamp(0, gh - 1) * gw + (gx + dx).clamp(0, gw - 1)) as usize])
+                .fold(f32::MAX, f32::min)
+        };
         let (cw, ch) = (gw + 1, gh + 1);
         let mut hgt = vec![0f32; (cw * ch) as usize];
         for gy in 0..ch {
@@ -623,10 +732,13 @@ impl App {
                     let away = edge + (hills - edge) * smoothstep(0.0, 10.0, d);
                     // down to the sea's level by the water
                     let by_water = edge + (sea - edge) * smoothstep(0.0, 4.0, d);
+                    // (and the sea or a river past the edge lies at the water's level, the land rising gently from it)
+                    let shore = dry_at(gx, gy);
+                    let wet = wet.max(1.0 - smoothstep(0.0, 6.0, shore));
                     let near = away + (by_water - away) * smoothstep(0.0, 0.9, wet);
-                    // the horizon's mountains and mesas (on dry land)
+                    // the horizon's mountains and mesas (on dry land, standing back from the water)
                     let rise = if theme == 1 { 8.0 } else { 10.0 };
-                    let near = near + rise * feature(x, y) * (1.0 - smoothstep(0.0, 0.5, wet));
+                    let near = near + rise * feature(x, y) * (1.0 - smoothstep(0.0, 0.5, wet)) * smoothstep(4.0, 16.0, shore);
                     // level by the grid's far edge, so it meets the flat haze behind it unseen (the light on a slope differs)
                     near + (4.0 - near) * smoothstep(r as f32 - 26.0, r as f32 - 11.0, d)
                 };
@@ -1203,5 +1315,30 @@ impl App {
                 self.draw_lines(g, u, e, false, px, col);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod edge_water_tests {
+    use super::*;
+
+    #[test]
+    fn wide_water_opens_out_and_narrow_water_flows_on() {
+        // a 2-wide river at 5..7 and the sea from 20 on
+        let wet: Vec<bool> = (0..30).map(|i| (5..7).contains(&i) || i >= 20).collect();
+        let e = EdgeWater::new(&wet);
+        assert_eq!(e.run[5], 2);
+        assert_eq!(e.run[25], 10);
+        assert_eq!(e.to_sea[17], 3);
+        // the river goes on right by the edge, and far out (somewhere near where it left, as it winds)
+        assert!(e.wet(0, 5, 1.0, 5, -1).is_some());
+        let far = (0..30).filter(|&u| e.wet(0, u, 40.0, u, -40).is_some_and(|s| s < 7)).count();
+        assert!((1..=4).contains(&far), "a river stays a river's width: {far}");
+        // the sea spreads sideways the further out it is
+        let near = (0..20).filter(|&u| e.wet(0, u, 2.0, u, -2).is_some_and(|s| s >= 20)).count();
+        let out = (0..20).filter(|&u| e.wet(0, u, 30.0, u, -30).is_some_and(|s| s >= 20)).count();
+        assert!(out > near + 3, "the sea opens out: {near} -> {out}");
+        // and dry land stays dry close to the edge
+        assert!(e.wet(0, 12, 1.0, 12, -1).is_none());
     }
 }
