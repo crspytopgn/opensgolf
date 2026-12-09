@@ -1113,8 +1113,6 @@ impl App {
             }
         }
         wk.speech = if iso_q.is_none() { self.walk_speech(&vp, eye) } else { Vec::new() };
-        // the pro's aim line and tile (walk_aim.rs)
-        wk.aim.marks = if iso_q.is_none() && self.auto_aim != 1 { self.walk_aim_marks(&vp) } else { None };
         let with_size = |u: WalkUniforms, size: f32| WalkUniforms { info: [size, u.info[1], u.info[2], u.info[3]], ..u };
         if let Some(p) = &ground.skirt {
             gpu.draw_mesh(g, Pipe::Solid, &p.mesh, p.tex, p.clean, &with_size(base, p.size));
@@ -1169,6 +1167,8 @@ impl App {
         let sc = Scene { eye, yaw: cam.yaw, right, planes, u: base, far, time, quarter, weather: wx };
         let t0 = std::time::Instant::now();
         self.walk_props(g, gpu, &mut wk.objs, &sc, wk.dt);
+        // the pro's aim line and tile (walk_aim.rs), after the people so it can go behind the pro's body
+        wk.aim.marks = if iso_q.is_none() && self.auto_aim != 1 { self.walk_aim_marks(&vp, &wk.objs.pro_body) } else { None };
         if wk.bench.on {
             wk.bench.build.push(t0.elapsed().as_secs_f32() * 1000.0);
         }

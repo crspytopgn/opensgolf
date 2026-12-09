@@ -56,14 +56,87 @@ pub(crate) struct Aiming {
     pub marks: Option<Marks>,
 }
 
-/// The aim on the screen, in drawable pixels (None for a point behind the eye).
+/// A point of the aim on the screen: drawable pixels and its distance from the eye (None for a point behind the eye).
+type Pt = Option<[f32; 3]>;
+
+/// The aim on the screen.
 pub(crate) struct Marks {
     /// The ball's flight and roll, and the flight's shadow on the ground.
-    arc: Vec<Option<[f32; 2]>>,
-    shadow: Vec<Option<[f32; 2]>>,
+    arc: Vec<Pt>,
+    shadow: Vec<Pt>,
     /// The aimed tile's outline on the ground, and its centre.
-    tile: Vec<Option<[f32; 2]>>,
-    target: Option<[f32; 2]>,
+    tile: Vec<Pt>,
+    target: Pt,
+    /// The pro's body on the screen: the marks are drawn over the view, so the parts farther off than him that his body
+    /// covers are left out (they would show through him).
+    cover: Option<Cover>,
+}
+
+/// A body's outline on the screen, in cells of COVER_CELL drawable pixels: each cell's nearest distance from the eye.
+struct Cover {
+    x0: i32,
+    y0: i32,
+    w: i32,
+    h: i32,
+    near: Vec<f32>,
+}
+
+const COVER_CELL: f32 = 2.0;
+
+impl Cover {
+    /// The triangles (corners on the screen with their distances) filled in.
+    fn of(tris: &[Option<[f32; 3]>]) -> Option<Cover> {
+        let pts = || tris.iter().flatten();
+        let (mut lo, mut hi) = ([f32::MAX; 2], [f32::MIN; 2]);
+        for p in pts() {
+            lo = [lo[0].min(p[0]), lo[1].min(p[1])];
+            hi = [hi[0].max(p[0]), hi[1].max(p[1])];
+        }
+        if lo[0] > hi[0] {
+            return None;
+        }
+        let (x0, y0) = ((lo[0] / COVER_CELL).floor() as i32, (lo[1] / COVER_CELL).floor() as i32);
+        let (w, h) = ((hi[0] / COVER_CELL).ceil() as i32 - x0 + 1, (hi[1] / COVER_CELL).ceil() as i32 - y0 + 1);
+        if w <= 0 || h <= 0 || w * h > 4_000_000 {
+            return None;
+        }
+        let mut c = Cover { x0, y0, w, h, near: vec![f32::MAX; (w * h) as usize] };
+        for t in tris.chunks_exact(3) {
+            let (Some(a), Some(b), Some(d)) = (t[0], t[1], t[2]) else { continue };
+            let area = (b[0] - a[0]) * (d[1] - a[1]) - (b[1] - a[1]) * (d[0] - a[0]);
+            if area.abs() < 1e-6 {
+                continue;
+            }
+            let near = a[2].min(b[2]).min(d[2]);
+            let cell = |v: f32, o: i32| (v / COVER_CELL).floor() as i32 - o;
+            let (cx0, cx1) = (cell(a[0].min(b[0]).min(d[0]), x0).max(0), cell(a[0].max(b[0]).max(d[0]), x0).min(w - 1));
+            let (cy0, cy1) = (cell(a[1].min(b[1]).min(d[1]), y0).max(0), cell(a[1].max(b[1]).max(d[1]), y0).min(h - 1));
+            for cy in cy0..=cy1 {
+                for cx in cx0..=cx1 {
+                    let (px, py) = (((cx + x0) as f32 + 0.5) * COVER_CELL, ((cy + y0) as f32 + 0.5) * COVER_CELL);
+                    let e = |p: [f32; 3], q: [f32; 3]| ((q[0] - p[0]) * (py - p[1]) - (q[1] - p[1]) * (px - p[0])) * area.signum();
+                    if e(a, b) >= 0.0 && e(b, d) >= 0.0 && e(d, a) >= 0.0 {
+                        let i = (cy * w + cx) as usize;
+                        c.near[i] = c.near[i].min(near);
+                    }
+                }
+            }
+        }
+        Some(c)
+    }
+
+    /// Whether a point on the screen (with its distance) is behind the body.
+    fn hides(&self, p: [f32; 3]) -> bool {
+        let (cx, cy) = ((p[0] / COVER_CELL).floor() as i32 - self.x0, (p[1] / COVER_CELL).floor() as i32 - self.y0);
+        cx >= 0 && cy >= 0 && cx < self.w && cy < self.h && p[2] > self.near[(cy * self.w + cx) as usize]
+    }
+}
+
+impl Marks {
+    /// Whether a point of the marks is hidden behind the pro.
+    fn covered(&self, p: [f32; 3]) -> bool {
+        self.cover.as_ref().is_some_and(|c| c.hides(p))
+    }
 }
 
 /// The ground point under a pixel of the walk camera's view (world X, Z), or None for the sky or past the map: a ray from
@@ -144,13 +217,15 @@ fn shot_key(i: usize) -> String {
 
 impl App {
     /// The aim line and tile on the walk camera's screen (`vp` its view and projection), while the pro aims.
-    pub(crate) fn walk_aim_marks(&self, vp: &Mat4) -> Option<Marks> {
+    pub(crate) fn walk_aim_marks(&self, vp: &Mat4, pro: &[[f32; 3]]) -> Option<Marks> {
         let (Some(p), Some((line, lifts))) = (self.aim, self.aim_path()) else { return None };
         let (w, h) = (self.draw_w, self.draw_h);
         let project = |q: [f32; 3]| {
             let c = vp.apply(q);
-            (c[3] > 0.05).then(|| [(c[0] / c[3] * 0.5 + 0.5) * w, (0.5 - c[1] / c[3] * 0.5) * h])
+            (c[3] > 0.05).then(|| [(c[0] / c[3] * 0.5 + 0.5) * w, (0.5 - c[1] / c[3] * 0.5) * h, c[3]])
         };
+        // the pro's body on the screen
+        let cover = Cover::of(&pro.iter().map(|&q| project(q)).collect::<Vec<_>>());
         let lift = 0.12 * METRE;
         let ground: Vec<[f32; 3]> = line
             .iter()
@@ -210,34 +285,49 @@ impl App {
         }
         tile.push(tile[0]);
         let target = project([cx, self.terrain.height_at(cx, cz) + lift, cz]);
-        Some(Marks { arc, shadow, tile, target })
+        Some(Marks { arc, shadow, tile, target, cover })
     }
 
     /// The walk's aiming help: the aim line and tile, the panel's lines and the shot buttons (the overhead view's Player
     /// panel while aiming, pro_ui.rs `aim_text`).
     pub(crate) fn walk_aim_hud(&self, g: &mut Gfx, s: &Ui, marks: Option<&Marks>) {
-        let (l, tp, rt, bt) = s.extent();
+        let (l, tp, rt, _) = s.extent();
         let k = (rt - l) / self.draw_w.max(1.0);
         let to = |p: [f32; 2]| (l + p[0] * k, tp + p[1] * k);
-        let poly = |g: &mut Gfx, pts: &[Option<[f32; 2]>], w: f32, c: [f32; 4]| {
+        let Some(m) = marks else { return self.walk_aim_panel(g, s) };
+        // each piece in short steps, leaving out the steps the pro's body hides
+        let poly = |g: &mut Gfx, pts: &[Pt], w: f32, c: [f32; 4]| {
             for pair in pts.windows(2) {
-                if let (Some(a), Some(b)) = (pair[0], pair[1]) {
-                    let ((x0, y0), (x1, y1)) = (to(a), to(b));
+                let (Some(a), Some(b)) = (pair[0], pair[1]) else { continue };
+                let n = if m.cover.is_some() { 12 } else { 1 };
+                let at = |u: f32| [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u];
+                for i in 0..n {
+                    let (u0, u1) = (i as f32 / n as f32, (i + 1) as f32 / n as f32);
+                    if m.covered(at((u0 + u1) * 0.5)) {
+                        continue;
+                    }
+                    let ((x0, y0), (x1, y1)) = (to([at(u0)[0], at(u0)[1]]), to([at(u1)[0], at(u1)[1]]));
                     s.line(g, x0, y0, x1, y1, w, c);
                 }
             }
         };
-        if let Some(m) = marks {
+        {
             // as the overhead view draws it: a dark copy on the ground and the white line over it, at seven tenths
             poly(g, &m.shadow, 2.0, rgba(0.0, 0.0, 0.0, 0.55));
             poly(g, &m.arc, 2.5, rgba(1.0, 1.0, 1.0, 0.75));
             poly(g, &m.tile, 1.5, rgba(1.0, 0.95, 0.3, 1.0));
-            if let Some(t) = m.target {
-                let (x, y) = to(t);
+            if let Some(t) = m.target.filter(|t| !m.covered(*t)) {
+                let (x, y) = to([t[0], t[1]]);
                 s.line(g, x, y, x, y - 18.0, 1.5, rgba(1.0, 0.95, 0.3, 1.0));
                 s.fill(g, x, y - 18.0, 9.0, 6.0, rgba(1.0, 0.95, 0.3, 1.0));
             }
         }
+        self.walk_aim_panel(g, s)
+    }
+
+    /// The aiming help's panel lines and shot buttons.
+    fn walk_aim_panel(&self, g: &mut Gfx, s: &Ui) {
+        let (_, _, rt, bt) = s.extent();
         let shade = rgba(0.0, 0.0, 0.0, 0.5);
         let white = rgba(1.0, 1.0, 1.0, 0.95);
         // the panel's lines: attitude, club, distance, lie, then the pro's skills, bright where they count for this shot
@@ -512,6 +602,17 @@ mod tests {
         let mut t = Terrain::demo_course(8, 8, 1);
         t.corner.iter_mut().for_each(|c| *c = 0);
         t
+    }
+
+    #[test]
+    fn the_aim_goes_behind_the_body_not_in_front() {
+        // one triangle 10 units from the eye covering pixels (100..200, 100..200)
+        let tri = [Some([100.0, 100.0, 10.0]), Some([200.0, 100.0, 10.0]), Some([100.0, 200.0, 10.0])];
+        let c = Cover::of(&tri).unwrap();
+        assert!(c.hides([120.0, 120.0, 15.0]), "farther than the body, inside it");
+        assert!(!c.hides([120.0, 120.0, 5.0]), "nearer than the body");
+        assert!(!c.hides([190.0, 190.0, 15.0]), "outside the triangle");
+        assert!(!c.hides([300.0, 120.0, 15.0]), "beside the body");
     }
 
     #[test]
