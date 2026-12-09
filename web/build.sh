@@ -15,6 +15,8 @@ cp "$(dirname "$MQ")/js/gl.js" web/dist/
 cp web/index.html web/files.js web/opensgolf.js web/start-bg.jpg web/start-walk.jpg web/dist/
 # the card a shared link shows (the pages' og:image; a .jpg, as the check at the end turns away any .png outside icons)
 cp web/social-card.jpg web/dist/
+# Google Search Console's ownership check for the site (the file Google gave, unchanged; must stay published)
+cp web/googlef1aea026b696209a.html web/dist/
 # the feature guide (its option and key reference made from the game by crates/simgolf/src/guide.rs's test)
 cp web/guide.html web/dist/
 # the weekly challenge's page and the board script it shares with the start page
