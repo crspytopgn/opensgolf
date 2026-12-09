@@ -879,12 +879,20 @@ impl App {
     /// again when an option the textures carry changed. Returns true when the caller has to load the interface art again
     /// (main.rs, load_art).
     pub fn apply_enhanced(&mut self, g: &mut Gfx, new: Settings) -> bool {
+        if new != settings() {
+            save(&new);
+        }
+        self.apply_enhanced_unsaved(g, new)
+    }
+
+    /// [`App::apply_enhanced`] without saving: the settings are put in use for now (compare.rs, the original's look for a
+    /// moment).
+    pub fn apply_enhanced_unsaved(&mut self, g: &mut Gfx, new: Settings) -> bool {
         let old = settings();
         if new == old {
             return false;
         }
         set(new);
-        save(&new);
         // the water's heights follow "Fix original bugs" (docs/FIXES.md 1)
         if old.fix_original_bugs != new.fix_original_bugs {
             self.rebuild_batches(g);
@@ -909,8 +917,19 @@ impl App {
     /// loaded again by the caller).
     pub fn reload_textures(&mut self, g: &mut Gfx) {
         crate::hd::free_tracked(g);
-        for t in self.textures.drain().filter_map(|(_, t)| t) {
-            g.ctx.delete_texture(t);
+        // Compare with the original (compare.rs): the course's textures of each look kept, swapped instead of read again
+        let old = std::mem::take(&mut self.textures);
+        if crate::gfx::keeping_textures() {
+            let want = crate::compare::active();
+            if let Some((original, map)) = self.compare_tex.replace((!want, old)) {
+                if original == want {
+                    self.textures = map;
+                }
+            }
+        } else {
+            for t in old.into_values().flatten() {
+                g.ctx.delete_texture(t);
+            }
         }
         self.rebuild_batches(g);
         for s in self.sprites.iter_mut() {

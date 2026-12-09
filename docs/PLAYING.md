@@ -1334,6 +1334,18 @@ The port's own camera helpers (crates/simgolf/src/views.rs); nothing changes unt
   Change keys; Ctrl with a bookmark's key, whatever it is, keeps the view there. Without Enhanced graphics' smooth camera
   a bookmark comes back at the nearest of the original's three zoom levels. As Alt or Ctrl with a digit stands for an F key,
   Shift+Alt+1 to 4 go back to a bookmark and Ctrl+Shift+1 to 4 keep one (for keyboards whose F keys need Fn).
+- **Compare with the original** (**Shift+F7**, a key the original leaves unused; on a phone or tablet, three fingers
+  down at once): the course shown at once the way the original game draws it, and the same key again brings your own
+  look back, so anyone can see what Enhanced graphics and the look extras change. A label at the top says *Original
+  look* while it shows. Only the look flips: Enhanced graphics goes to Classic, and the look extras (dark menus, more
+  zoom and tilt, shore corners, rock and snow on high ground, beyond your land, the easier-to-read Histograph) go off;
+  the game's rules (the gameplay extras, *Fix the original game's bugs*), HD art, the wide interface, pixel-perfect
+  scaling, the frame rate cap and v-sync stay as they are, so a multiplayer game or the weekly challenge plays on exactly
+  as before. Nothing is saved: opening the pause menu, Preferences or another screen brings your look back first. The
+  first press makes the original's pictures (a moment, as switching Enhanced graphics in Preferences does); from then on
+  both looks are kept and every press switches straight away. With your settings already the original's, the label says
+  so. In the browser Shift+F7 is kept from the browser. The key can be moved in Change keys (*Compare with the original
+  look*).
 - **Middle button drag**: dragging with the middle mouse button moves the course whatever tool is held (with the smooth
   camera it coasts on when let go).
 - **More zoom and tilt**: an OpenSGolf extra (Preferences, *Extras...*, Play page, *More zoom and tilt*), off by

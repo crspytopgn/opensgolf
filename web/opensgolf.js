@@ -2644,6 +2644,7 @@ function sgGameKey(e) {
     if (e.metaKey) return false; // Cmd shortcuts stay the browser's (the game needs none)
     if (["PageUp", "PageDown", "Home", "End", "AltLeft", "AltRight", "Quote"].includes(e.code)) return true;
     if (e.ctrlKey && e.shiftKey && e.code === "KeyC") return true; // the hidden Cheats box (Chrome's inspector key)
+    if (e.shiftKey && e.code === "F7") return true; // Compare with the original (Firefox's Style Editor key)
     return (e.altKey || e.ctrlKey) && /^Digit[0-9]$/.test(e.code);
 }
 for (const type of ["keydown", "keyup"]) {

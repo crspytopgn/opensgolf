@@ -533,6 +533,23 @@ impl Gfx {
     }
 
     fn texture_with(&mut self, img: &Rgba, mipmaps: bool, enhanced: bool) -> TextureId {
+        // Compare with the original (compare.rs): the same picture made the same way again is the texture kept from before
+        let flags = [
+            mipmaps,
+            enhanced,
+            self.sdf_ok,
+            crate::enhanced::smooth_edges(),
+            crate::enhanced::smooth_ui(),
+            crate::enhanced::terrain_filter(),
+            crate::enhanced::pixel_perfect(),
+        ]
+        .iter()
+        .enumerate()
+        .fold(0u8, |m, (i, &on)| m | (on as u8) << i);
+        kept_or(img, flags, || self.texture_made(img, mipmaps, enhanced))
+    }
+
+    fn texture_made(&mut self, img: &Rgba, mipmaps: bool, enhanced: bool) -> TextureId {
         // transparent pixels still carry the art's key colour (magenta); smoothing would blend it into the edges
         let bled;
         let img = if img.px.chunks_exact(4).any(|p| p[3] == 0) {
@@ -576,6 +593,12 @@ impl Gfx {
     /// A texture from an HD pack picture (only used in HD mode, see hd.rs): trilinear filtered with mipmaps, since it is drawn
     /// smaller than its own resolution. The pack's pictures carry their colours under transparent pixels already.
     pub fn texture_hd(&mut self, img: &Rgba) -> TextureId {
+        // kept for Compare with the original like `texture_with`'s (the top bit tells the two apart)
+        let flags = 0x80 | (crate::enhanced::smooth_ui() as u8) | (crate::enhanced::terrain_filter() as u8) << 1;
+        kept_or(img, flags, || self.texture_hd_made(img))
+    }
+
+    fn texture_hd_made(&mut self, img: &Rgba) -> TextureId {
         if crate::enhanced::smooth_ui() {
             return self.texture_enhanced(img, crate::enhanced::terrain_filter());
         }
@@ -719,6 +742,89 @@ impl Gfx {
         drop(q);
         self.batch.clear();
     }
+}
+
+/// Compare with the original (compare.rs): the textures of both looks kept, so that the compare key switches between them at
+/// once instead of making every picture again (the smooth outlines alone take a second or more). Every texture `texture_with`
+/// makes is noted by its picture and the way it was made; until the compare key is first pressed nothing else changes (a
+/// deleted texture is deleted and forgotten). From then on ([`keep_textures`]) a noted texture is never deleted, and the
+/// same picture made the same way again is that texture: the second and every later press makes nothing.
+#[derive(Default)]
+struct KeptTextures {
+    keeping: bool,
+    by_key: std::collections::HashMap<TexKey, TextureId>,
+    keys: std::collections::HashMap<TextureId, TexKey>,
+}
+
+/// A picture's hash, its size and how its texture was made (`texture_with`'s flags).
+type TexKey = (u64, u32, u32, u8);
+
+impl KeptTextures {
+    fn find(&self, key: &TexKey) -> Option<TextureId> {
+        self.keeping.then(|| self.by_key.get(key).copied()).flatten()
+    }
+
+    fn made(&mut self, key: TexKey, id: TextureId) {
+        // a GL name freed earlier and taken again: its old note goes
+        if let Some(old) = self.keys.insert(id, key) {
+            if self.by_key.get(&old) == Some(&id) {
+                self.by_key.remove(&old);
+            }
+        }
+        self.by_key.insert(key, id);
+    }
+
+    /// A texture deleted: true when it is kept instead.
+    fn deleted(&mut self, id: TextureId) -> bool {
+        if self.keeping && self.keys.contains_key(&id) {
+            return true;
+        }
+        if let Some(key) = self.keys.remove(&id) {
+            if self.by_key.get(&key) == Some(&id) {
+                self.by_key.remove(&key);
+            }
+        }
+        false
+    }
+}
+
+thread_local! {
+    static KEPT_TEX: std::cell::RefCell<KeptTextures> = std::cell::RefCell::new(KeptTextures::default());
+}
+
+/// From now on the textures of both looks are kept (compare.rs, the first press of the compare key).
+pub fn keep_textures() {
+    KEPT_TEX.with(|k| k.borrow_mut().keeping = true);
+}
+
+/// Whether the textures of both looks are kept (the compare key has been pressed).
+pub fn keeping_textures() -> bool {
+    KEPT_TEX.with(|k| k.borrow().keeping)
+}
+
+/// The texture kept for this picture made this way (`KeptTextures`), or `make`'s, noted.
+fn kept_or(img: &Rgba, flags: u8, make: impl FnOnce() -> TextureId) -> TextureId {
+    let key = (pixels_hash(&img.px), img.w, img.h, flags);
+    if let Some(id) = KEPT_TEX.with(|k| k.borrow().find(&key)) {
+        return id;
+    }
+    let id = make();
+    KEPT_TEX.with(|k| k.borrow_mut().made(key, id));
+    id
+}
+
+/// A quick hash of a picture's pixels (FxHash's mix, eight bytes at a time).
+fn pixels_hash(px: &[u8]) -> u64 {
+    let (chunks, rest) = px.as_chunks::<8>();
+    let mut h = px.len() as u64;
+    for c in chunks.iter().chain(std::iter::once(&{
+        let mut last = [0u8; 8];
+        last[..rest.len()].copy_from_slice(rest);
+        last
+    })) {
+        h = (h.rotate_left(5) ^ u64::from_le_bytes(*c)).wrapping_mul(0x517c_c1b7_2722_0a95);
+    }
+    h
 }
 
 /// Batches waiting for the GPU: their vertices one after another, and how to draw each.
@@ -926,6 +1032,10 @@ impl RenderingBackend for Deferred {
         self.inner.delete_buffer(buffer)
     }
     fn delete_texture(&mut self, texture: TextureId) {
+        // a texture Compare with the original keeps for the other look stays (`KeptTextures`)
+        if KEPT_TEX.with(|k| k.borrow_mut().deleted(texture)) {
+            return;
+        }
         // at the frame's end (`doomed`)
         self.doomed.texture(texture);
     }
