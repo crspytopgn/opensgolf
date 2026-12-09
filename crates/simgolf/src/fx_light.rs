@@ -706,6 +706,8 @@ impl App {
 
     /// Over the course once the sprites are drawn: the haze in the distance and the rain.
     pub(crate) fn fx_overlay(&mut self, g: &mut Gfx) {
+        // the homes past the land light their windows after dark (fx_beyond_life.rs), over the houses' pictures
+        self.fx_life_windows(g);
         let a = self.fx.atmos;
         let fireworks = self.fx_fireworks_on();
         let wild = a.fog_bank > 0.0 || a.hail > 0.0 || a.dust_devils > 0.0;

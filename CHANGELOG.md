@@ -15,8 +15,8 @@ Enhanced graphics and HD.
 - **Fireworks for big moments (optional):** rockets and confetti after a hole-in-one, fireworks over the last green
   when a tournament ends (a bigger show when your pro wins) and over the clubhouse at the end of the year. A new line
   on the Effects page, off by default.
-- **Mowing stripes (optional):** the fairways and tees mown in light and dark bands along each hole, from its tee to its
-  pin, and the greens in a checkerboard, replacing the art's own stripes on the tile grid. A new line on the Effects page,
+- **Mowing stripes (optional):** the fairways and tees mown in light and dark bands along each hole, square to the
+  course, and the greens in a checkerboard, replacing the art's own stripes on the tile grid. A new line on the Effects page,
   off by default.
 - **Footprints and tracks (optional):** golfers leave footprints across the bunkers, and across the grass while the
   morning dew, frost or snow lies on it, and buggies leave two faint wheel lines on the grass. They fade over a few
@@ -24,6 +24,9 @@ Enhanced graphics and HD.
 - **Wilder weather (optional):** dark storm clouds racing over on the heaviest rain days, banks of fog drifting across
   the course on some still mornings, a few minutes of hail in some spring and summer showers, and dust devils
   wandering across desert courses on dry afternoons. A new line on the Weather page, off by default.
+- **Life beyond your land (optional):** with the Beyond your land extra's blurred land, cars come and go on the road to
+  the club, now and then a train runs past on a railway beyond your land, and after dark the homes' windows, the street
+  lamps and a town further out light up. A new line on the Effects page, off by default.
 - **Flags and mist:** with Wind on, a pin's flag that blows the other way now casts its shadow on the other side of the
   pole too, and the morning Mist now veils trees, buildings and golfers as well as the ground.
 

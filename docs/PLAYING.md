@@ -1943,8 +1943,8 @@ Five looks added in 0.9.18 (the port's own; drawing only, off by default):
 - *Fireworks for big moments* (Effects): a hole-in-one sends a few rockets up over that green and showers it with
   confetti, the end of a tournament lights up the sky over the last green (a longer show in more colours when your pro
   wins it), and the end of the club's year sets off a display over the clubhouse.
-- *Mowing stripes along each hole* (Effects): the fairways and tees are mown in light and dark bands running from each
-  hole's tee to its pin, and the greens in a checkerboard, in place of the art's own stripes on the tile grid. A fairway
+- *Mowing stripes along each hole* (Effects): the fairways and tees are mown in light and dark bands running along each
+  hole, square to the course, and the greens in a checkerboard, in place of the art's own stripes on the tile grid. A fairway
   shared by two holes is mown along the one most of it belongs to.
 - *Footprints and buggy tracks* (Effects): golfers leave footprints across the bunkers, and across the grass while the
   morning dew, frost or snow lies on it, and buggies leave two faint wheel lines on the grass, all fading over a few
@@ -1952,6 +1952,9 @@ Five looks added in 0.9.18 (the port's own; drawing only, off by default):
 - *Storm clouds, fog banks, hail and dust devils* (Weather): the heaviest rain days bring dark storm clouds racing over,
   some still mornings a bank of fog drifts across the course (with the time of day), now and then a spring or summer
   shower turns to hail for a few minutes, and on desert courses dust devils wander across on dry afternoons.
+- *Life beyond your land* (Effects, with the *Beyond your land* extra's blurred land): cars come and go on the road to
+  the club, now and then a train runs past on a railway four tiles out, and after dark the homes' windows, the street
+  lamps along the road and a town further out light up.
 
 With *Wind* on, a pin's flag flying the other way now casts its shadow on the other side of the pole too, and the morning
 *Mist* veils the trees, buildings and golfers standing in it as well as the ground.

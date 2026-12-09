@@ -118,6 +118,8 @@ pub struct FxSettings {
     pub tracks: bool,
     /// Storm clouds, fog banks, hail and dust devils (fx_storm.rs; the port's own).
     pub wild_weather: bool,
+    /// Cars, a train and town lights past the land, with Beyond your land (fx_beyond_life.rs; the port's own).
+    pub life_beyond: bool,
 }
 
 impl Default for FxSettings {
@@ -177,6 +179,7 @@ impl Default for FxSettings {
             mowing: false,
             tracks: false,
             wild_weather: false,
+            life_beyond: false,
         }
     }
 }
@@ -240,7 +243,7 @@ macro_rules! flag {
     };
 }
 
-static OPTIONS: [FxOption; 51] = [
+static OPTIONS: [FxOption; 52] = [
     FxOption { key: "effects", label: "STR_FX_EFFECTS", choices: ON_OFF, get: |s| s.enabled as usize, set: |s, v| s.enabled = v != 0 },
     FxOption {
         key: "scaler",
@@ -310,6 +313,7 @@ static OPTIONS: [FxOption; 51] = [
     flag!("mowing", "STR_FX_MOWING", mowing),
     flag!("tracks", "STR_FX_TRACKS", tracks),
     flag!("wild-weather", "STR_FX_WILD_WEATHER", wild_weather),
+    flag!("life-beyond", "STR_FX_LIFE_BEYOND", life_beyond),
 ];
 
 /// The options in the order a preferences screen lists them; the first is the master switch.
@@ -436,6 +440,7 @@ pub fn from_enhanced(e: &crate::enhanced::Settings) -> FxSettings {
     s.mowing = e.fx_mowing;
     s.tracks = e.fx_tracks;
     s.wild_weather = e.fx_wild_weather;
+    s.life_beyond = e.fx_life_beyond;
     s
 }
 
@@ -1288,6 +1293,8 @@ impl App {
                 g.draw_mesh_with(&p.water_overlay, m, &[wt, p.sea_lightmap, clouds, detail, reflt], UniformsSource::table(&ubw));
             }
             self.draw_beyond_haze_tint(g, lit, atm.tinted.then_some(atm.sky_low));
+            // the cars, the train and the night's lights out there (fx_beyond_life.rs)
+            self.fx_life_draw(g, lit);
         }
         let mut uo = u;
         uo.fx4 = [0.0; 4];

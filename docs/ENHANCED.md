@@ -108,9 +108,10 @@ decoded terrain light (`sg_core::terrain::Lighting`, `light_direction`) and the 
 | Winter (`winter`) | on | The first days of March on parkland and links courses: full morning frost, snow showers instead of rain, and some mornings a light dusting that melts by mid-morning (see *Winter*). |
 | Tournament gallery (`crowds`) | off | During a tournament or a championship, a gallery of spectators (the game's own golfer sprites) behind a rope round the last green, and smaller ones round the greens in play, leaving the front of each green open to the fairway (see *Tournament atmosphere*). |
 | Night sky (`night-sky`) | off | With the time of day: stars and shooting stars in the sky past the course at night, and glowing yellow balls after dark (see *Night sky and fireworks*). |
-| Mowing stripes (`mowing`) | off | Light and dark bands along each hole's line on its fairways and tees, a checkerboard on the greens; the art's own stripes evened out under them (see *Mowing stripes*). |
+| Mowing stripes (`mowing`) | off | Light and dark bands along each hole, square to the course, on its fairways and tees, a checkerboard on the greens; the art's own stripes evened out under them (see *Mowing stripes*). |
 | Footprints and tracks (`tracks`) | off | Footprints across the bunkers and across the grass while the morning's dew, frost or snow lies on it, and faint wheel lines behind the buggies (see *Footprints and tracks*). |
 | Wilder weather (`wild-weather`) | off | Storm clouds on the heaviest rain days, fog banks drifting across on some mornings, short bursts of hail in some spring and summer showers, dust devils on desert afternoons (see *Wilder weather*). |
+| Life beyond your land (`life-beyond`) | off | With the *Beyond your land* extra's blurred land: cars on the road to the club, a train now and then, and after dark lit windows, street lamps and a town's lights (see *Life beyond your land*). |
 | Fireworks (`fireworks`) | off | Fireworks over the green after a hole-in-one (with confetti), over the last green at a tournament's end and over the clubhouse at the year's end (see *Night sky and fireworks*). |
 | Life on the course (`life`) | on | Flocks of birds crossing the sky with their shadows, butterflies over flower beds in summer, leaves falling from the trees in autumn (see *Life on the course*). |
 | Truer water colour (`water-colour`) | on | The theme's own water colour kept as the base and tinted by the distance from the shore: lighter (and, where the art is a deep blue, more turquoise) in the shallows, a deeper blue out in the middle, a little brighter and richer. The sky is mirrored as a brighter wash of the water's own colour, weaker, so the water no longer goes grey, and part of the distance haze is made up for so a lake keeps its blue at the top of the screen (see *Water*). |
@@ -626,6 +627,25 @@ default, drawing only; which days bring what is the render-side hash of the cour
 
 For stills: `SG_FX_FOG=1` makes every dry morning foggy, `SG_FX_HAIL=<0..1>` sets the hail, `SG_FX_DUST=1` brings the
 dust devils out and puts the first one where the camera looks.
+
+### Life beyond your land (0.9.18)
+
+The port's own (*Cars, a train and town lights beyond your land*, Effects; `crates/simgolf/src/fx_beyond_life.rs`), off
+by default, drawing only, and only with the *Beyond your land* extra's blurred land (`beyond.rs`), whose road, homes and
+haze it uses. Where the cars are and when the trains run come from the effects' clock and a hash of the course.
+
+- **Cars**: seven small boxes (0.27 by 0.12 of a tile, with a cabin) in a few paint colours, driving each way on their
+  own side of the road at 1.3 to 1.9 tiles a second, wrapping round from its far end, faded into the haze with the road;
+  shaded by the hour's sprite light; head and tail lights after dark.
+- **Railway**: `build_beyond` lays a straight line four tiles out along the side of the map that is not the road's and
+  has the least water; two thin rails along it. Every 75 seconds a train of a red engine and seven blue carriages
+  passes at 4.5 tiles a second, one way and then the other, with a headlight and lit windows after dark.
+- **Night** (with the time of day, from the evening's own night): street lamps every two tiles along the road, about
+  70 twinkling warm (and a few cool) lights of a town round the point where the road fades halfway into the haze, and
+  the homes' windows: two or three warm squares on each house's front wall and a soft spill of light round it, drawn
+  over the houses' pictures (fx_overlay).
+
+For stills: `SG_FX_TRAIN_AT=<seconds>` puts the train that many seconds into its run.
 
 Two of the limitations below were lifted at the same time: a pin's flag that the *Wind* mirrors now casts its art shadow
 mirrored across the pole's shadow (the pole's shadow is found from the shadow pixels nearest the ground point; the flag's

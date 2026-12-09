@@ -160,6 +160,9 @@ pub struct Settings {
     /// Storm clouds on the heaviest rain days, fog banks on some mornings, hail in some summer showers and dust devils on
     /// desert afternoons (fx_storm.rs; the port's own). Off by default.
     pub fx_wild_weather: bool,
+    /// With Beyond your land's blurred land: cars on the road, a train past the land and the lights of homes and a town
+    /// after dark (fx_beyond_life.rs; the port's own). Off by default.
+    pub fx_life_beyond: bool,
 }
 
 impl Settings {
@@ -234,6 +237,7 @@ impl Settings {
         fx_mowing: false,
         fx_tracks: false,
         fx_wild_weather: false,
+        fx_life_beyond: false,
     };
 }
 
@@ -522,6 +526,7 @@ pub const OPTIONS: &[OptionEntry] = &[
     tick!("fx_mowing", "STR_ENHANCED_FX_MOWING", EFFECTS, fx_mowing),
     tick!("fx_tracks", "STR_ENHANCED_FX_TRACKS", EFFECTS, fx_tracks),
     tick!("fx_wild_weather", "STR_ENHANCED_FX_WILD_WEATHER", WEATHER, fx_wild_weather),
+    tick!("fx_life_beyond", "STR_ENHANCED_FX_LIFE_BEYOND", EFFECTS, fx_life_beyond),
     tick!("pixel_perfect", "STR_ENHANCED_PIXEL_PERFECT", DISPLAY, pixel_perfect, Reload::Art),
 ];
 
@@ -831,6 +836,7 @@ pub fn desc_key(key: &str) -> Option<&'static str> {
         "fx_mowing" => "STR_ENHANCED_DESC_FX_MOWING",
         "fx_tracks" => "STR_ENHANCED_DESC_FX_TRACKS",
         "fx_wild_weather" => "STR_ENHANCED_DESC_FX_WILD_WEATHER",
+        "fx_life_beyond" => "STR_ENHANCED_DESC_FX_LIFE_BEYOND",
         "fx_mist" => "STR_ENHANCED_DESC_FX_MIST",
         "fx_wind" => "STR_ENHANCED_DESC_FX_WIND",
         "fx_seasons" => "STR_ENHANCED_DESC_FX_SEASONS",
