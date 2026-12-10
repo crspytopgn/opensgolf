@@ -35,3 +35,11 @@ jobs:
           path: web/dist
       - id: deployment
         uses: actions/deploy-pages@v4
+      # tells Bing (and the other IndexNow search engines) the pages changed, so they show the new version sooner. Free, no
+      # account; the key file web/e7c82bb51082044ffc7250315e04eb26.txt is published by build.sh. A failed ping never fails the deploy.
+      - name: Tell search engines the pages changed (IndexNow)
+        continue-on-error: true
+        run: |
+          curl -sS -m 30 -o /dev/null -w "IndexNow: HTTP %{http_code}\n" -X POST https://api.indexnow.org/indexnow \
+            -H 'Content-Type: application/json; charset=utf-8' \
+            --data '{"host":"crspytopgn.github.io","key":"e7c82bb51082044ffc7250315e04eb26","keyLocation":"https://crspytopgn.github.io/opensgolf/e7c82bb51082044ffc7250315e04eb26.txt","urlList":["https://crspytopgn.github.io/opensgolf/","https://crspytopgn.github.io/opensgolf/guide.html","https://crspytopgn.github.io/opensgolf/weekly.html"]}'
