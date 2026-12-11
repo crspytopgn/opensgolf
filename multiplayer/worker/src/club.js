@@ -32,6 +32,12 @@ export const AIM_REPEAT_MS = 2_000;
  * starts aiming) counts down one per aim applied, and a swing is refused until it is 0: holding back a still pointer's
  * aims from the start would leave a click doing nothing for up to 20 s. */
 export const AIMS_FREE = 12;
+/** A pause this long in a player's aims ends their aiming spell, in ms: the next aims (the next shot's, at the same tile
+ * when the pointer has not moved) count down the lock again. The aiming frame sends an aim every frame while it is up;
+ * between shots (the swing taking effect, the ball's flight, the pro's walk) it sends none. Without it, a still pointer's
+ * next shot had its aims held back from the first when the last shot's swing came from another player, or when an older
+ * game's aims went on for the moment its own swing took to come back. */
+export const AIM_GAP_MS = 1_000;
 /** How long actions wait in memory before they are stored together as one row, in ms. A building player sends many
  * actions a second (a brush dragged, ground raised); one row per action, its delete at the next save and the room's
  * row rewritten each time came to about four storage rows written per action, enough for one busy club to use up the
@@ -79,7 +85,7 @@ export class Club {
     this.asked = null; // {tick, me}: a save asked for
     this.pending = []; // actions sent but not stored yet (flush)
     this.timer = null;
-    this.aims = new Map(); // me -> {text, ms, n}: the player's last aim passed on, and aims passed since another action
+    this.aims = new Map(); // me -> {text, ms, seen, n}: the player's last aim passed on, their last aim at all, and aims passed since another action or a pause
     this.load();
   }
 
@@ -157,10 +163,14 @@ export class Club {
       return false;
     }
     const text = JSON.stringify(act);
-    const last = this.aims.get(me);
+    let last = this.aims.get(me);
+    if (last && now - last.seen >= AIM_GAP_MS) last = undefined; // a new aiming spell
     const n = last ? last.n + 1 : 1;
-    if (last && n > AIMS_FREE && last.text === text && now - last.ms < AIM_REPEAT_MS) return true;
-    this.aims.set(me, { text, ms: now, n: Math.min(n, AIMS_FREE + 1) });
+    if (last && n > AIMS_FREE && last.text === text && now - last.ms < AIM_REPEAT_MS) {
+      last.seen = now;
+      return true;
+    }
+    this.aims.set(me, { text, ms: now, seen: now, n: Math.min(n, AIMS_FREE + 1) });
     return false;
   }
 

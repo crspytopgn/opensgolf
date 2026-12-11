@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { RoomCore, pausedAt } from "../src/room.js";
 import { Club, mismatches, SAVE_EVERY, MAX_PLAYERS } from "../src/club.js";
-import { AIM_REPEAT_MS, AIMS_FREE } from "../src/club.js";
+import { AIM_GAP_MS, AIM_REPEAT_MS, AIMS_FREE } from "../src/club.js";
 import worker, { readNewClub, cleanClubName, hide } from "../src/index.js";
 import { fakeCtx, fakeNamespace, FakeSocket, memorySql } from "./doshim.mjs";
 import { memoryDb } from "./d1shim.mjs";
@@ -304,4 +304,28 @@ test("an unchanged aim sent every frame is passed on now and then, once the aim 
     await k.c.webSocketMessage(o, aim(5));
   }
   assert.equal(o.take().filter((m) => m.Act).length, AIMS_FREE);
+});
+
+test("a still pointer's next shot counts down its lock again, whoever swung the last one", async () => {
+  clock = 9_000_000;
+  const k = await made();
+  const o = await join(k, OWNER);
+  await k.c.webSocketMessage(o, JSON.stringify({ Save: { tick: 40, data: "S" } }));
+  const p = await join(k, P2);
+  o.take();
+  p.take();
+  const aim = JSON.stringify({ Act: { aim: { x: 5, y: 5, corner: false } } });
+  const spell = async () => {
+    for (let i = 0; i < 60; i++) {
+      clock += 16;
+      await k.c.webSocketMessage(o, aim);
+    }
+    return p.take().filter((m) => m.Act).length;
+  };
+  assert.equal(await spell(), AIMS_FREE);
+  // the other player swings; the ball flies and the pro walks, then the owner's pointer, not moved, aims again
+  await k.c.webSocketMessage(p, JSON.stringify({ Act: "swing" }));
+  p.take();
+  clock += AIM_GAP_MS + 3_000;
+  assert.equal(await spell(), AIMS_FREE, "the next shot's lock runs down at once");
 });
