@@ -73,11 +73,10 @@ pub fn valid(n: i32) -> i32 {
     }
 }
 
-/// Sets the size for the whole process (a game starting or loading), and for this thread: the thread that plays a game
-/// keeps its size when another thread sets one (the tests run several games at once, one per thread).
+/// Sets the size for the whole process (a game starting or loading). Clears this thread's override.
 pub fn set(n: i32) {
     GLOBAL.store(valid(n), Ordering::Relaxed);
-    LOCAL.with(|c| c.set(valid(n)));
+    LOCAL.with(|c| c.set(0));
 }
 
 /// Overrides the size on this thread until the guard is dropped.
