@@ -60,7 +60,7 @@ b.send({ Act: "sync" });
 a.send({ Act: "screen" });
 await a.until((m) => m.Act?.action === "screen");
 await b.until((m) => m.Act?.action === "screen");
-await a.until((m) => m.Act?.action === "sync");
+await a.until((m) => m.Act?.action === "sync"); await b.until((m) => m.Act?.action === "sync");
 const acts = (p) => p.got.filter((m) => m.Act).map((m) => JSON.stringify(m.Act));
 assert.deepEqual(acts(b), acts(a), "the same actions in the same order");
 const ticks = a.got.filter((m) => m.Act).map((m) => m.Act.tick);
