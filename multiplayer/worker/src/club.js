@@ -25,6 +25,12 @@ export const MAX_ACTION = 4096;
 export const SAVE_EVERY = 2000;
 /** Hashes kept per club, for the out-of-step check. */
 const CHECKS_KEPT = 32;
+/** How long actions wait in memory before they are stored together as one row, in ms. A building player sends many
+ * actions a second (a brush dragged, ground raised); one row per action, its delete at the next save and the room's
+ * row rewritten each time came to about four storage rows written per action, enough for one busy club to use up the
+ * account's free daily Durable Object writes in an hour. A pending timer keeps the object from hibernating, so nothing
+ * waiting is lost to that; a redeploy drops the sockets too, and the games load again. */
+export const FLUSH_MS = 2000;
 
 /** The parts of a game's Compat that differ from the club's (mp/version.rs Compat::check), by name. */
 export function mismatches(ours, club) {
@@ -56,11 +62,16 @@ export class Club {
     this.env = env;
     this.sql = ctx.storage.sql;
     this.sql.exec(`CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)`);
+    // the old log (one row per action), still read until the next save clears it; new actions go to `chunks`
     this.sql.exec(`CREATE TABLE IF NOT EXISTS log (seq INTEGER PRIMARY KEY, tick INTEGER NOT NULL, msg TEXT NOT NULL)`);
+    // the actions since the save, a few seconds' worth per row: `last` is the row's latest tick, `seq` its last number
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS chunks (id INTEGER PRIMARY KEY, last INTEGER NOT NULL, seq INTEGER NOT NULL, msgs TEXT NOT NULL)`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS save (id INTEGER PRIMARY KEY, tick INTEGER NOT NULL, data TEXT NOT NULL, extra TEXT NOT NULL DEFAULT '')`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS seats (player TEXT PRIMARY KEY, me INTEGER NOT NULL)`);
     this.checks = new Map(); // tick -> the first hash sent (kept in memory: a lost one only skips a check)
     this.asked = null; // {tick, me}: a save asked for
+    this.pending = []; // actions sent but not stored yet (flush)
+    this.timer = null;
     this.load();
   }
 
@@ -78,7 +89,11 @@ export class Club {
   load() {
     this.info = this.get("info"); // {id, name, compat, owner, listed, made}
     const room = this.get("room") || { clock: pausedAt(0, 0), seq: 0, want: 1 };
-    this.room = new RoomCore(room.clock, room.seq);
+    // the room's row is written when the clock changes, not per action: the numbers since then are in the log
+    const seq = Math.max(room.seq,
+      this.sql.exec(`SELECT COALESCE(MAX(seq), 0) AS n FROM chunks`).one().n,
+      this.sql.exec(`SELECT COALESCE(MAX(seq), 0) AS n FROM log`).one().n);
+    this.room = new RoomCore(room.clock, seq);
     this.want = room.want; // the rate to go on at when someone joins
   }
 
@@ -128,11 +143,37 @@ export class Club {
 
   /** Stores and sends what the room said. */
   publish(out) {
+    let clock = false;
     for (const m of out) {
-      if (m.Act) this.sql.exec(`INSERT INTO log (seq, tick, msg) VALUES (?, ?, ?)`, m.Act.seq, m.Act.tick, JSON.stringify(m));
+      if (m.Act) this.pending.push(m);
+      if (m.Clock) clock = true;
     }
-    this.saveRoom();
+    if (clock) this.saveRoom();
+    if (this.pending.length && this.timer === null) {
+      this.timer = setTimeout(() => this.flush(), FLUSH_MS);
+      this.timer?.unref?.(); // node (the tests): don't hold the process open
+    }
     this.broadcast(out);
+  }
+
+  /** Stores the waiting actions as one row. */
+  flush() {
+    if (this.timer !== null) clearTimeout(this.timer);
+    this.timer = null;
+    if (!this.pending.length) return;
+    const list = this.pending;
+    this.pending = [];
+    const last = Math.max(...list.map((m) => m.Act.tick));
+    this.sql.exec(`INSERT INTO chunks (last, seq, msgs) VALUES (?, ?, ?)`, last, list.at(-1).Act.seq, JSON.stringify(list));
+  }
+
+  /** Every action from `tick` on (stored and waiting), in the order the games play them. */
+  since(tick) {
+    const list = [];
+    for (const r of this.sql.exec(`SELECT msg FROM log WHERE tick >= ?`, tick)) list.push(JSON.parse(r.msg));
+    for (const r of this.sql.exec(`SELECT msgs FROM chunks WHERE last >= ? ORDER BY id`, tick)) list.push(...JSON.parse(r.msgs));
+    list.push(...this.pending);
+    return list.filter((m) => m.Act.tick >= tick).sort((a, b) => a.Act.tick - b.Act.tick || a.Act.seq - b.Act.seq);
   }
 
   seats() {
@@ -247,7 +288,7 @@ export class Club {
     } else {
       this.send(ws, { Welcome: { me, ms: now, clock: this.room.clock } });
       this.send(ws, { Save: { tick: save.tick, data: save.data, extra: save.extra } });
-      for (const r of this.sql.exec(`SELECT msg FROM log WHERE tick >= ? ORDER BY tick, seq`, save.tick)) this.send(ws, JSON.parse(r.msg));
+      for (const m of this.since(save.tick)) this.send(ws, m);
       if (others.length === 0 && this.room.clock.rate === 0 && this.want > 0) this.publish(this.room.setRate(now, me, this.want));
     }
     this.broadcast([{ Players: this.seats() }]);
@@ -265,6 +306,9 @@ export class Club {
     this.sql.exec(`INSERT INTO save (id, tick, data, extra) VALUES (1, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET
       tick = excluded.tick, data = excluded.data, extra = excluded.extra`, s.tick, s.data, extra);
     this.sql.exec(`DELETE FROM log WHERE tick < ?`, s.tick);
+    this.sql.exec(`DELETE FROM chunks WHERE last < ?`, s.tick);
+    this.pending = this.pending.filter((m) => m.Act.tick >= s.tick);
+    this.saveRoom(); // the numbers so far, now the log before the save is gone
     this.asked = null;
     if (have === null && this.want > 0) this.publish(this.room.setRate(now, a.me, this.want)); // the new club starts
     await this.list();
@@ -316,10 +360,9 @@ export class Club {
     const now = Date.now();
     if (this.players(ws).length === 0) {
       // nobody on: the club stops until someone comes back
-      if (this.room.clock.rate > 0) {
-        this.room.clock = withRate(this.room.clock, now, 0);
-        this.saveRoom();
-      }
+      this.flush();
+      if (this.room.clock.rate > 0) this.room.clock = withRate(this.room.clock, now, 0);
+      this.saveRoom();
       this.asked = null;
     } else {
       this.broadcast([{ Players: this.seats() }]);
