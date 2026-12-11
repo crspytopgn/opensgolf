@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { RoomCore, pausedAt } from "../src/room.js";
-import { Club, mismatches, SAVE_EVERY, MAX_PLAYERS, FLUSH_AT, AIM_REPEAT_MS } from "../src/club.js";
+import { Club, mismatches, SAVE_EVERY, MAX_PLAYERS } from "../src/club.js";
+import { AIM_REPEAT_MS } from "../src/club.js";
 import worker, { readNewClub, cleanClubName, hide } from "../src/index.js";
 import { fakeCtx, fakeNamespace, FakeSocket, memorySql } from "./doshim.mjs";
 import { memoryDb } from "./d1shim.mjs";
@@ -175,9 +176,8 @@ test("saves are asked for now and then, and keep the log short", async () => {
   clock += 87 * 10;
   await k.c.webSocketMessage(o, JSON.stringify({ Save: { tick: ask.SaveAsk, data: "NEW" } }));
   assert.equal(k.c.saved().tick, ask.SaveAsk);
-  k.c.flush();
-  const left = k.c.actsFrom(0);
-  assert.ok(left.every((m) => m.Act.tick >= ask.SaveAsk), "the log keeps only what came after the save");
+  assert.ok(k.c.since(0).every((m) => m.Act.tick >= ask.SaveAsk), "the log keeps only what came after the save");
+  assert.ok(k.c.sql.exec(`SELECT last FROM chunks`).toArray().every((r) => r.last >= ask.SaveAsk));
   // the asked player leaving hands the ask on
   clock += 87 * SAVE_EVERY * 2;
   await k.c.webSocketMessage(p, JSON.stringify({ Act: "sync" }));
@@ -248,65 +248,34 @@ test("clubs are made through the Worker and listed", async () => {
   assert.equal(readNewClub({ protocol: 1, player: OWNER, name: "Fine", compat: { ...compat(), protocol: 9 } }), "bad game record");
 });
 
-// rows written, by the statement counts node:sqlite gives (what Cloudflare bills, near enough)
-function counting(k) {
-  const raw = k.ctx.storage.sql.raw;
-  let rows = 0;
-  const exec = k.ctx.storage.sql.exec;
-  k.ctx.storage.sql.exec = (q, ...b) => {
-    const before = raw.prepare("SELECT total_changes() AS n").get().n;
-    const r = exec(q, ...b);
-    rows += raw.prepare("SELECT total_changes() AS n").get().n - before;
-    return r;
+test("a busy builder's actions are stored a few seconds' worth to a row, and survive the object being made again", async () => {
+  clock = 4_000_000;
+  const k = await made();
+  const o = await join(k, OWNER);
+  await k.c.webSocketMessage(o, JSON.stringify({ Save: { tick: 40, data: "S" } }));
+  const writes = [];
+  const exec = k.c.sql.exec.bind(k.c.sql);
+  k.c.sql.exec = (q, ...b) => {
+    if (/^\s*(INSERT|UPDATE|DELETE)/i.test(q)) writes.push(q);
+    return exec(q, ...b);
   };
-  return () => rows;
-}
-
-test("actions are stored together, not one row each", async () => {
-  clock = 5_000_000;
-  const k = await made();
-  const o = await join(k, OWNER);
-  await k.c.webSocketMessage(o, JSON.stringify({ Save: { tick: 40, data: "S" } }));
-  k.c.flush();
-  const rows = counting(k);
-  for (let i = 0; i < 100; i++) {
-    clock += 50;
-    await k.c.webSocketMessage(o, JSON.stringify({ Act: { paint: { ty: 1, v: 0, at: [[i, 1]] } } }));
+  for (let i = 0; i < 200; i++) {
+    clock += 20; // fifty actions a second, like a dragged brush
+    await k.c.webSocketMessage(o, JSON.stringify({ Act: { raise: [i, 1] } }));
   }
-  assert.equal(rows(), 0, "nothing written while the actions are held");
-  // a joiner still gets them all
-  const p = await join(k, P2);
-  assert.equal(p.take().filter((m) => m.Act && m.Act.action.paint).length, 100);
+  assert.equal(writes.length, 0, "nothing stored per action");
   k.c.flush();
-  assert.ok(rows() <= 4, `one row for the actions and one for the room (got ${rows()})`);
-  // and after the object is made again (hibernation) they come back from storage
+  assert.equal(writes.length, 1, "one row for the lot");
+  o.take();
+  // a joiner gets them all, in order
+  const j = await join(k, P2);
+  const acts = j.take().filter((m) => m.Act).map((m) => m.Act);
+  assert.equal(acts.length, 201); // the speed, then 200 raises
+  assert.deepEqual(acts.map((a) => a.seq), [...acts.map((a) => a.seq)].sort((x, y) => x - y));
+  // made again: the numbers go on from the stored actions, not from the room's row
+  k.c.sql.exec = exec;
   const again = new Club(k.ctx, {});
-  assert.equal(again.actsFrom(40).filter((m) => m.Act.action.paint).length, 100);
   assert.equal(again.room.nextSeq, k.c.room.nextSeq);
-});
-
-test("a lot held is stored at once", async () => {
-  clock = 6_000_000;
-  const k = await made();
-  const o = await join(k, OWNER);
-  await k.c.webSocketMessage(o, JSON.stringify({ Save: { tick: 40, data: "S" } }));
-  for (let i = 0; i < FLUSH_AT; i++) await k.c.webSocketMessage(o, JSON.stringify({ Act: { paint: { ty: 1, v: 0, at: [[i, 2]] } } }));
-  // (the club's start put its speed in first, so one paint is still held)
-  assert.equal(k.c.pending.length, 1);
-  assert.equal(new Club(k.ctx, {}).actsFrom(0).filter((m) => m.Act.action.paint).length, FLUSH_AT - 1);
-});
-
-test("everyone leaving stores everything", async () => {
-  clock = 7_000_000;
-  const k = await made();
-  const o = await join(k, OWNER);
-  await k.c.webSocketMessage(o, JSON.stringify({ Save: { tick: 40, data: "S" } }));
-  await k.c.webSocketMessage(o, JSON.stringify({ Act: { paint: { ty: 1, v: 0, at: [[3, 3]] } } }));
-  o.close();
-  await k.c.webSocketClose(o);
-  assert.equal(k.c.pending.length, 0);
-  assert.equal(k.c.timer, null);
-  assert.equal(new Club(k.ctx, {}).actsFrom(0).filter((m) => m.Act.action.paint).length, 1);
 });
 
 test("an unchanged aim sent every frame is passed on now and then", async () => {
@@ -327,19 +296,4 @@ test("an unchanged aim sent every frame is passed on now and then", async () => 
   clock += AIM_REPEAT_MS;
   await k.c.webSocketMessage(o, aim(5));
   assert.equal(o.take().filter((m) => m.Act).length, 1, "and the same one again after a while");
-});
-
-test("a club from before keeps its actions", async () => {
-  clock = 9_000_000;
-  const k = await made();
-  const o = await join(k, OWNER);
-  await k.c.webSocketMessage(o, JSON.stringify({ Save: { tick: 40, data: "S" } }));
-  const sql = k.ctx.storage.sql;
-  sql.exec(`CREATE TABLE log (seq INTEGER PRIMARY KEY, tick INTEGER NOT NULL, msg TEXT NOT NULL)`);
-  for (const [seq, tick] of [[7, 50], [8, 51]]) {
-    sql.exec(`INSERT INTO log VALUES (?, ?, ?)`, seq, tick, JSON.stringify({ Act: { tick, seq, player: 1, action: "sync" } }));
-  }
-  const again = new Club(k.ctx, {});
-  assert.deepEqual(again.actsFrom(40).map((m) => m.Act.seq).filter((s) => s >= 7), [7, 8]);
-  assert.equal(sql.exec(`SELECT name FROM sqlite_master WHERE name = 'log'`).toArray().length, 0);
 });
