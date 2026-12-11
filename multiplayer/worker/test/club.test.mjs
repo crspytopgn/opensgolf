@@ -175,8 +175,8 @@ test("saves are asked for now and then, and keep the log short", async () => {
   clock += 87 * 10;
   await k.c.webSocketMessage(o, JSON.stringify({ Save: { tick: ask.SaveAsk, data: "NEW" } }));
   assert.equal(k.c.saved().tick, ask.SaveAsk);
-  const left = k.c.sql.exec(`SELECT tick FROM log`).toArray();
-  assert.ok(left.every((r) => r.tick >= ask.SaveAsk), "the log keeps only what came after the save");
+  assert.ok(k.c.since(0).every((m) => m.Act.tick >= ask.SaveAsk), "the log keeps only what came after the save");
+  assert.ok(k.c.sql.exec(`SELECT last FROM chunks`).toArray().every((r) => r.last >= ask.SaveAsk));
   // the asked player leaving hands the ask on
   clock += 87 * SAVE_EVERY * 2;
   await k.c.webSocketMessage(p, JSON.stringify({ Act: "sync" }));
@@ -245,4 +245,34 @@ test("clubs are made through the Worker and listed", async () => {
   assert.equal(cleanClubName("ab"), null);
   assert.equal(cleanClubName("Sh1t Hills"), null);
   assert.equal(readNewClub({ protocol: 1, player: OWNER, name: "Fine", compat: { ...compat(), protocol: 9 } }), "bad game record");
+});
+
+test("a busy builder's actions are stored a few seconds' worth to a row, and survive the object being made again", async () => {
+  clock = 4_000_000;
+  const k = await made();
+  const o = await join(k, OWNER);
+  await k.c.webSocketMessage(o, JSON.stringify({ Save: { tick: 40, data: "S" } }));
+  const writes = [];
+  const exec = k.c.sql.exec.bind(k.c.sql);
+  k.c.sql.exec = (q, ...b) => {
+    if (/^\s*(INSERT|UPDATE|DELETE)/i.test(q)) writes.push(q);
+    return exec(q, ...b);
+  };
+  for (let i = 0; i < 200; i++) {
+    clock += 20; // fifty actions a second, like a dragged brush
+    await k.c.webSocketMessage(o, JSON.stringify({ Act: { raise: [i, 1] } }));
+  }
+  assert.equal(writes.length, 0, "nothing stored per action");
+  k.c.flush();
+  assert.equal(writes.length, 1, "one row for the lot");
+  o.take();
+  // a joiner gets them all, in order
+  const j = await join(k, P2);
+  const acts = j.take().filter((m) => m.Act).map((m) => m.Act);
+  assert.equal(acts.length, 201); // the speed, then 200 raises
+  assert.deepEqual(acts.map((a) => a.seq), [...acts.map((a) => a.seq)].sort((x, y) => x - y));
+  // made again: the numbers go on from the stored actions, not from the room's row
+  k.c.sql.exec = exec;
+  const again = new Club(k.ctx, {});
+  assert.equal(again.room.nextSeq, k.c.room.nextSeq);
 });
