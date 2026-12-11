@@ -6,6 +6,13 @@
 // actions since it and plays up to the clock; the room asks the longest-on player for a new save now and then, so a
 // joiner has little to catch up. Nobody on: the clock stops (the club is paused), and goes on when someone joins.
 //
+// Writes are kept few (the free plan allows 100,000 rows written a day for the whole account): the actions since the save
+// are held in memory and stored together as one row every FLUSH_MS (a timer, which also keeps the object from
+// hibernating with anything unstored), with the room's clock in the same go; a save drops the rows it covers. A pro's
+// aim sent again unchanged (games up to 0.9.18 send it every frame) is not passed on. If the object is lost between
+// stores (a deploy, a crash), the last few seconds of actions go with it: the games load the save again when they
+// reconnect, so they stay together.
+//
 // Messages: crates/simgolf/src/mp/session.rs ToServer and ToGame, as serde JSON.
 //
 // Copyright the OpenSGolf contributors. GPL-2.0-or-later.
@@ -25,6 +32,12 @@ export const MAX_ACTION = 4096;
 export const SAVE_EVERY = 2000;
 /** Hashes kept per club, for the out-of-step check. */
 const CHECKS_KEPT = 32;
+/** How long actions wait in memory before they are stored together, in ms. */
+export const FLUSH_MS = 10_000;
+/** Actions held before they are stored at once anyway. */
+export const FLUSH_AT = 500;
+/** A player's unchanged aim within this long of their last one is not passed on, in ms. */
+export const AIM_REPEAT_MS = 2_000;
 
 /** The parts of a game's Compat that differ from the club's (mp/version.rs Compat::check), by name. */
 export function mismatches(ours, club) {
@@ -56,12 +69,29 @@ export class Club {
     this.env = env;
     this.sql = ctx.storage.sql;
     this.sql.exec(`CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)`);
-    this.sql.exec(`CREATE TABLE IF NOT EXISTS log (seq INTEGER PRIMARY KEY, tick INTEGER NOT NULL, msg TEXT NOT NULL)`);
+    // the actions since the save, a row per store: `msgs` a JSON list of {"Act": ...} in order, `last` the latest tick
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS acts (id INTEGER PRIMARY KEY, last INTEGER NOT NULL, msgs TEXT NOT NULL)`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS save (id INTEGER PRIMARY KEY, tick INTEGER NOT NULL, data TEXT NOT NULL, extra TEXT NOT NULL DEFAULT '')`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS seats (player TEXT PRIMARY KEY, me INTEGER NOT NULL)`);
     this.checks = new Map(); // tick -> the first hash sent (kept in memory: a lost one only skips a check)
     this.asked = null; // {tick, me}: a save asked for
+    this.pending = []; // the actions not stored yet, in order
+    this.dirty = false; // the room's clock or count changed since it was stored
+    this.timer = null;
+    this.aims = new Map(); // me -> {text, ms}: the player's last aim passed on
+    this.moveOldLog();
     this.load();
+  }
+
+  /** Clubs from before the batched store kept a row per action (table `log`): moved into one row, once. */
+  moveOldLog() {
+    const had = this.sql.exec(`SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'log'`).toArray().length;
+    if (!had) return;
+    const rows = this.sql.exec(`SELECT tick, msg FROM log ORDER BY tick, seq`).toArray();
+    if (rows.length) {
+      this.sql.exec(`INSERT INTO acts (last, msgs) VALUES (?, ?)`, rows[rows.length - 1].tick, `[${rows.map((r) => r.msg).join(",")}]`);
+    }
+    this.sql.exec(`DROP TABLE log`);
   }
 
   // ------------------------------------------------------------ storage
@@ -84,6 +114,40 @@ export class Club {
 
   saveRoom() {
     this.put("room", { clock: this.room.clock, seq: this.room.nextSeq, want: this.want });
+    this.dirty = false;
+  }
+
+  /** Stores what is held in memory: the actions as one row, and the room. */
+  flush() {
+    if (this.timer !== null) clearTimeout(this.timer);
+    this.timer = null;
+    if (this.pending.length) {
+      const msgs = this.pending;
+      this.pending = [];
+      this.sql.exec(`INSERT INTO acts (last, msgs) VALUES (?, ?)`, msgs[msgs.length - 1].Act.tick, JSON.stringify(msgs));
+    }
+    if (this.dirty) this.saveRoom();
+  }
+
+  /** A store soon (one timer at a time), or now when a lot is held. */
+  later() {
+    if (this.pending.length >= FLUSH_AT) return this.flush();
+    if (this.timer !== null) return;
+    this.timer = setTimeout(() => {
+      this.timer = null;
+      this.flush();
+    }, FLUSH_MS);
+    this.timer?.unref?.(); // (Node, in the tests: a timer must not keep the test run going)
+  }
+
+  /** The actions from tick `from` on, stored and held, in order. */
+  actsFrom(from) {
+    const out = [];
+    for (const r of this.sql.exec(`SELECT msgs FROM acts WHERE last >= ? ORDER BY id`, from)) {
+      for (const m of JSON.parse(r.msgs)) if (m.Act.tick >= from) out.push(m);
+    }
+    for (const m of this.pending) if (m.Act.tick >= from) out.push(m);
+    return out.sort((a, b) => a.Act.tick - b.Act.tick || a.Act.seq - b.Act.seq);
   }
 
   saved() {
@@ -126,13 +190,22 @@ export class Club {
     for (const ws of this.players()) for (const m of list) this.send(ws, m);
   }
 
-  /** Stores and sends what the room said. */
+  /** Sends what the room said, and keeps it to be stored (later). */
   publish(out) {
-    for (const m of out) {
-      if (m.Act) this.sql.exec(`INSERT INTO log (seq, tick, msg) VALUES (?, ?, ?)`, m.Act.seq, m.Act.tick, JSON.stringify(m));
-    }
-    this.saveRoom();
+    for (const m of out) if (m.Act) this.pending.push(m);
+    this.dirty = true;
     this.broadcast(out);
+    this.later();
+  }
+
+  /** Whether an action is a player's aim the same as their last one, a moment ago (not passed on). */
+  sameAim(me, act, now) {
+    if (!act || typeof act !== "object" || !("aim" in act)) return false;
+    const text = JSON.stringify(act);
+    const last = this.aims.get(me);
+    if (last && last.text === text && now - last.ms < AIM_REPEAT_MS) return true;
+    this.aims.set(me, { text, ms: now });
+    return false;
   }
 
   seats() {
@@ -196,6 +269,7 @@ export class Club {
     if (m.Act !== undefined) {
       if (JSON.stringify(m.Act).length > MAX_ACTION) return;
       if (m.Act === "undo" || (m.Act && typeof m.Act === "object" && "cheat" in m.Act)) return; // session.rs route: Refused
+      if (this.sameAim(a.me, m.Act, now)) return;
       if (m.Act && typeof m.Act === "object" && "speed" in m.Act) this.want = m.Act.speed;
       this.publish(this.room.handle(now, a.me, { Act: m.Act }));
     } else if (m.Speed !== undefined) {
@@ -247,7 +321,7 @@ export class Club {
     } else {
       this.send(ws, { Welcome: { me, ms: now, clock: this.room.clock } });
       this.send(ws, { Save: { tick: save.tick, data: save.data, extra: save.extra } });
-      for (const r of this.sql.exec(`SELECT msg FROM log WHERE tick >= ? ORDER BY tick, seq`, save.tick)) this.send(ws, JSON.parse(r.msg));
+      for (const m of this.actsFrom(save.tick)) this.send(ws, m);
       if (others.length === 0 && this.room.clock.rate === 0 && this.want > 0) this.publish(this.room.setRate(now, me, this.want));
     }
     this.broadcast([{ Players: this.seats() }]);
@@ -264,7 +338,8 @@ export class Club {
     const extra = typeof s.extra === "string" ? s.extra : "";
     this.sql.exec(`INSERT INTO save (id, tick, data, extra) VALUES (1, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET
       tick = excluded.tick, data = excluded.data, extra = excluded.extra`, s.tick, s.data, extra);
-    this.sql.exec(`DELETE FROM log WHERE tick < ?`, s.tick);
+    this.sql.exec(`DELETE FROM acts WHERE last < ?`, s.tick);
+    this.pending = this.pending.filter((m) => m.Act.tick >= s.tick); // the save has the rest
     this.asked = null;
     if (have === null && this.want > 0) this.publish(this.room.setRate(now, a.me, this.want)); // the new club starts
     await this.list();
@@ -318,9 +393,11 @@ export class Club {
       // nobody on: the club stops until someone comes back
       if (this.room.clock.rate > 0) {
         this.room.clock = withRate(this.room.clock, now, 0);
-        this.saveRoom();
+        this.dirty = true;
       }
       this.asked = null;
+      this.aims.clear();
+      this.flush(); // nobody on: everything stored now, so the object can rest
     } else {
       this.broadcast([{ Players: this.seats() }]);
       this.maybeAsk(now);

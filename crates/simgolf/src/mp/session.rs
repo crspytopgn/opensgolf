@@ -171,6 +171,10 @@ pub struct Session {
     outbox: Vec<ToServer>,
     /// The first tick an action came too late for (the game must be loaded again).
     pub late: Option<u32>,
+    /// The pro's last aim sent, and whether it is still on its way back: the aiming frame asks for an aim every frame,
+    /// and an unchanged one is sent once (lockstep.rs), not 60 times a second.
+    pub aim_sent: Option<Action>,
+    pub aim_waiting: bool,
 }
 
 impl Session {
@@ -207,7 +211,11 @@ impl Session {
             if e.key().0 > tick {
                 break;
             }
-            out.push(e.remove());
+            let s = e.remove();
+            if s.player == self.me && matches!(s.action, Action::Aim { .. }) {
+                self.aim_waiting = false;
+            }
+            out.push(s);
         }
         out
     }
@@ -272,6 +280,19 @@ impl Room {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_own_aim_coming_back_ends_the_wait() {
+        let mut s = Session::new(2);
+        s.aim_waiting = true;
+        let aim = Action::Aim { x: 3, y: 4, corner: false };
+        s.receive(ToGame::Act(Stamped { tick: 5, seq: 1, player: 1, action: aim.clone() }), 0);
+        assert_eq!(s.due(5).len(), 1);
+        assert!(s.aim_waiting, "another player's aim");
+        s.receive(ToGame::Act(Stamped { tick: 6, seq: 2, player: 2, action: aim }), 0);
+        s.due(6);
+        assert!(!s.aim_waiting, "this player's own");
+    }
 
     #[test]
     fn the_clock_is_a_formula() {

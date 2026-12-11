@@ -81,7 +81,13 @@ the Rust test `the_server_room_matches_the_vectors` with `SG_WRITE_VECTORS=1`).
 * `GET /clubs/<id>/state` (admin password): the club's record, clock, save tick and who is on.
 
 Free-plan use: each WebSocket message is a small part of a request (20 to 1), and a hibernating club uses no time. A club
-of 4 playing for an hour sends a few thousand messages.
+of 4 playing for an hour sends a few thousand messages. Storage writes are the tight one: the free plan allows 100,000
+rows written a day for the whole Cloudflare account (every Worker on it), and when they run out every Durable Object
+call fails until midnight UTC. So a club keeps the actions since its save in memory and stores them as one row every 10
+seconds (or every 500 actions), with its clock in the same go, and everything when the last player leaves: an hour of
+play is a few hundred rows, not one or two per action. A pro's unchanged aim (games up to 0.9.18 sent it every frame)
+is passed on at most every 2 seconds. A club lost between two stores (a deploy) loses those seconds of actions; the
+games load the save again when they reconnect.
 
 Local check: `npx wrangler@4.152.0 d1 execute opensgolf-board --local --file schema.sql`, `npx wrangler@4.152.0 dev`, then
 `node test/live.mjs http://127.0.0.1:8787`.
