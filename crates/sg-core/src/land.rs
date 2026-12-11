@@ -358,7 +358,7 @@ pub fn border_class(ty: u8, desert: bool) -> u8 {
 /// test at 0x578376 + type * 0x30 == 0x11), so on a desert course deep rough is no class-4 ground for any of them (#118;
 /// the drawing's border classes follow it in [`border_class`]).
 pub fn class(ty: u8) -> u8 {
-    class_in(ty, NAME_THEME.load(std::sync::atomic::Ordering::Relaxed))
+    class_in(ty, name_theme())
 }
 
 /// [`class`] in the exe's theme `theme` (1 is the desert).
@@ -380,6 +380,21 @@ const NO_THEME: u8 = 0xff;
 /// (the Add Buildings panel, the hover box, the unlock message, the ledger, Home Values) shows the theme's name.
 pub fn set_name_theme(exe_theme: u8) {
     NAME_THEME.store(exe_theme.min(3), std::sync::atomic::Ordering::Relaxed);
+    THREAD_THEME.with(|c| c.set(exe_theme.min(3)));
+}
+
+thread_local! {
+    /// The theme this thread last set (`NO_THEME`: none, the process's is read): the thread that plays a game keeps its
+    /// theme's rules when another thread loads another theme (the tests run several games at once, one per thread).
+    static THREAD_THEME: std::cell::Cell<u8> = const { std::cell::Cell::new(NO_THEME) };
+}
+
+/// The theme the names and rules follow on this thread.
+fn name_theme() -> u8 {
+    match THREAD_THEME.with(|c| c.get()) {
+        NO_THEME => NAME_THEME.load(std::sync::atomic::Ordering::Relaxed),
+        t => t,
+    }
 }
 
 /// The kinds whose name depends on the theme, and each theme's name for them (EXACT: the strings the theme loader 0x43dbe0 copies
@@ -405,7 +420,7 @@ pub fn building_name_in(kind: i32, exe_theme: u8) -> &'static str {
 
 /// The name of a building or object kind (the data tables' `BUILDINGS`) in the loaded theme, "" for an unknown kind.
 pub fn building_name(kind: i32) -> &'static str {
-    building_name_in(kind, NAME_THEME.load(std::sync::atomic::Ordering::Relaxed))
+    building_name_in(kind, name_theme())
 }
 
 /// A terrain type's name from the terrain table (crate::course::type_name) in the loaded theme: the theme loader renames some
@@ -413,7 +428,7 @@ pub fn building_name(kind: i32) -> &'static str {
 /// wetlands a canyon...), so every screen that names a terrain type from the table (the undo's label, issue #116) shows the
 /// theme's name. "" for an unknown type.
 pub fn terrain_name(ty: i32) -> &'static str {
-    terrain_name_in(ty, NAME_THEME.load(std::sync::atomic::Ordering::Relaxed))
+    terrain_name_in(ty, name_theme())
 }
 
 /// A terrain type's name in a theme (the exe's theme number; `NO_THEME` for the table's own names), "" for an unknown type.
