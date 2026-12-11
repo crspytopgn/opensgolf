@@ -102,6 +102,14 @@ impl App {
         match route(a) {
             Route::Local => None,
             Route::Shared => {
+                // the aiming frame's aim, unchanged: not sent again while it is on its way or once it has come back
+                if matches!(a, sg_core::action::Action::Aim { .. }) {
+                    if s.aim_sent.as_ref() == Some(a) && (s.aim_waiting || self.aim.is_some()) {
+                        return Some(true);
+                    }
+                    s.aim_sent = Some(a.clone());
+                    s.aim_waiting = true;
+                }
                 s.send(ToServer::Act(a.clone()));
                 Some(true)
             }

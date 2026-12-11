@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { RoomCore, pausedAt } from "../src/room.js";
 import { Club, mismatches, SAVE_EVERY, MAX_PLAYERS } from "../src/club.js";
+import { AIM_REPEAT_MS } from "../src/club.js";
 import worker, { readNewClub, cleanClubName, hide } from "../src/index.js";
 import { fakeCtx, fakeNamespace, FakeSocket, memorySql } from "./doshim.mjs";
 import { memoryDb } from "./d1shim.mjs";
@@ -275,4 +276,24 @@ test("a busy builder's actions are stored a few seconds' worth to a row, and sur
   k.c.sql.exec = exec;
   const again = new Club(k.ctx, {});
   assert.equal(again.room.nextSeq, k.c.room.nextSeq);
+});
+
+test("an unchanged aim sent every frame is passed on now and then", async () => {
+  clock = 8_000_000;
+  const k = await made();
+  const o = await join(k, OWNER);
+  await k.c.webSocketMessage(o, JSON.stringify({ Save: { tick: 40, data: "S" } }));
+  o.take();
+  const aim = (x) => JSON.stringify({ Act: { aim: { x, y: 5, corner: false } } });
+  for (let i = 0; i < 60; i++) {
+    clock += 16;
+    await k.c.webSocketMessage(o, aim(5));
+  }
+  assert.equal(o.take().filter((m) => m.Act).length, 1, "a second of the same aim: once");
+  await k.c.webSocketMessage(o, aim(6));
+  await k.c.webSocketMessage(o, aim(5));
+  assert.equal(o.take().filter((m) => m.Act).length, 2, "a changed aim goes at once");
+  clock += AIM_REPEAT_MS;
+  await k.c.webSocketMessage(o, aim(5));
+  assert.equal(o.take().filter((m) => m.Act).length, 1, "and the same one again after a while");
 });

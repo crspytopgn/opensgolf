@@ -25,6 +25,9 @@ export const MAX_ACTION = 4096;
 export const SAVE_EVERY = 2000;
 /** Hashes kept per club, for the out-of-step check. */
 const CHECKS_KEPT = 32;
+/** A player's unchanged aim within this long of their last one is not passed on, in ms. Games up to 0.9.18 send the
+ * pro's aim every frame while aiming in a shared club (60 actions a second for one unchanged aim). */
+export const AIM_REPEAT_MS = 2_000;
 /** How long actions wait in memory before they are stored together as one row, in ms. A building player sends many
  * actions a second (a brush dragged, ground raised); one row per action, its delete at the next save and the room's
  * row rewritten each time came to about four storage rows written per action, enough for one busy club to use up the
@@ -72,6 +75,7 @@ export class Club {
     this.asked = null; // {tick, me}: a save asked for
     this.pending = []; // actions sent but not stored yet (flush)
     this.timer = null;
+    this.aims = new Map(); // me -> {text, ms}: the player's last aim passed on
     this.load();
   }
 
@@ -142,6 +146,16 @@ export class Club {
   }
 
   /** Stores and sends what the room said. */
+  /** Whether an action is a player's aim the same as their last one, a moment ago (not passed on). */
+  sameAim(me, act, now) {
+    if (!act || typeof act !== "object" || !("aim" in act)) return false;
+    const text = JSON.stringify(act);
+    const last = this.aims.get(me);
+    if (last && last.text === text && now - last.ms < AIM_REPEAT_MS) return true;
+    this.aims.set(me, { text, ms: now });
+    return false;
+  }
+
   publish(out) {
     let clock = false;
     for (const m of out) {
@@ -237,6 +251,7 @@ export class Club {
     if (m.Act !== undefined) {
       if (JSON.stringify(m.Act).length > MAX_ACTION) return;
       if (m.Act === "undo" || (m.Act && typeof m.Act === "object" && "cheat" in m.Act)) return; // session.rs route: Refused
+      if (this.sameAim(a.me, m.Act, now)) return;
       if (m.Act && typeof m.Act === "object" && "speed" in m.Act) this.want = m.Act.speed;
       this.publish(this.room.handle(now, a.me, { Act: m.Act }));
     } else if (m.Speed !== undefined) {
@@ -364,6 +379,7 @@ export class Club {
       if (this.room.clock.rate > 0) this.room.clock = withRate(this.room.clock, now, 0);
       this.saveRoom();
       this.asked = null;
+      this.aims.clear();
     } else {
       this.broadcast([{ Players: this.seats() }]);
       this.maybeAsk(now);
