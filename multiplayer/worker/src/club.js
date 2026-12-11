@@ -28,6 +28,10 @@ const CHECKS_KEPT = 32;
 /** A player's unchanged aim within this long of their last one is not passed on, in ms. Games up to 0.9.18 send the
  * pro's aim every frame while aiming in a shared club (60 actions a second for one unchanged aim). */
 export const AIM_REPEAT_MS = 2_000;
+/** Aims passed on before an unchanged one is held back. The game's aim lock (sg-core pro.rs aim_lock, 10 when the pro
+ * starts aiming) counts down one per aim applied, and a swing is refused until it is 0: holding back a still pointer's
+ * aims from the start would leave a click doing nothing for up to 20 s. */
+export const AIMS_FREE = 12;
 /** How long actions wait in memory before they are stored together as one row, in ms. A building player sends many
  * actions a second (a brush dragged, ground raised); one row per action, its delete at the next save and the room's
  * row rewritten each time came to about four storage rows written per action, enough for one busy club to use up the
@@ -75,7 +79,7 @@ export class Club {
     this.asked = null; // {tick, me}: a save asked for
     this.pending = []; // actions sent but not stored yet (flush)
     this.timer = null;
-    this.aims = new Map(); // me -> {text, ms}: the player's last aim passed on
+    this.aims = new Map(); // me -> {text, ms, n}: the player's last aim passed on, and aims passed since another action
     this.load();
   }
 
@@ -145,17 +149,22 @@ export class Club {
     for (const ws of this.players()) for (const m of list) this.send(ws, m);
   }
 
-  /** Stores and sends what the room said. */
-  /** Whether an action is a player's aim the same as their last one, a moment ago (not passed on). */
+  /** Whether an action is a player's aim the same as their last one, a moment ago (not passed on). Any other action
+   * of theirs (a swing, a shot type) starts the count again: the next aims count down the lock and redo the preview. */
   sameAim(me, act, now) {
-    if (!act || typeof act !== "object" || !("aim" in act)) return false;
+    if (!act || typeof act !== "object" || !("aim" in act)) {
+      this.aims.delete(me);
+      return false;
+    }
     const text = JSON.stringify(act);
     const last = this.aims.get(me);
-    if (last && last.text === text && now - last.ms < AIM_REPEAT_MS) return true;
-    this.aims.set(me, { text, ms: now });
+    const n = last ? last.n + 1 : 1;
+    if (last && n > AIMS_FREE && last.text === text && now - last.ms < AIM_REPEAT_MS) return true;
+    this.aims.set(me, { text, ms: now, n: Math.min(n, AIMS_FREE + 1) });
     return false;
   }
 
+  /** Stores and sends what the room said. */
   publish(out) {
     let clock = false;
     for (const m of out) {

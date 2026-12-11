@@ -102,13 +102,18 @@ impl App {
         match route(a) {
             Route::Local => None,
             Route::Shared => {
-                // the aiming frame's aim, unchanged: not sent again while it is on its way or once it has come back
+                // the aiming frame's aim, unchanged: not sent again while it is on its way or once it has come back. Not
+                // while the aim lock runs down (pro.rs aim_lock, one per aim applied): a swing is refused until it is 0,
+                // so a still pointer must keep sending until then. Any other action (a swing, a shot type) ends it: the
+                // next aim is sent, for the next shot's lock and the new preview.
                 if matches!(a, sg_core::action::Action::Aim { .. }) {
-                    if s.aim_sent.as_ref() == Some(a) && (s.aim_waiting || self.aim.is_some()) {
+                    if s.aim_sent.as_ref() == Some(a) && self.club.aim_lock == 0 && (s.aim_waiting || self.aim.is_some()) {
                         return Some(true);
                     }
                     s.aim_sent = Some(a.clone());
                     s.aim_waiting = true;
+                } else {
+                    s.aim_sent = None;
                 }
                 s.send(ToServer::Act(a.clone()));
                 Some(true)
