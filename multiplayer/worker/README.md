@@ -86,8 +86,8 @@ rows written a day for the whole Cloudflare account (every Worker on it), and wh
 call fails until midnight UTC. So a club keeps new actions in memory and stores a few
 seconds' worth as one row (`FLUSH_MS`), and writes its room row only when the clock changes, at a save, or when it
 empties. A pro's unchanged aim (games up to 0.9.18 sent it every frame while aiming) is passed on at most every 2
-seconds (`AIM_REPEAT_MS`), once the player has sent `AIMS_FREE` aims since their last other action: the game's aim
-lock needs ten aims applied before a swing is taken.
+seconds (`AIM_REPEAT_MS`), once the player has sent `AIMS_FREE` aims since their last other action or a pause of `AIM_GAP_MS` in their aims (a
+new shot): the game's aim lock needs ten aims applied before a swing is taken.
 
 Local check: `npx wrangler@4.152.0 d1 execute opensgolf-board --local --file schema.sql`, `npx wrangler@4.152.0 dev`, then
 `node test/live.mjs http://127.0.0.1:8787`.

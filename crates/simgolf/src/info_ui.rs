@@ -584,8 +584,16 @@ impl App {
         if let Some(t) = sg_core::fsutil::read_file(&f).and_then(|d| top10::parse(&d)) {
             return t;
         }
-        // drawn with the game's generator: an action (replay.rs)
-        self.act(sg_core::action::Action::Top10);
+        // drawn with the game's generator: an action (replay.rs). Not in a shared game: each player's machine has its own
+        // table (or none), so a draw there would put that player's game out of step with the others' (the year end of a
+        // player with no table yet drew from it on their machine alone)
+        #[cfg(feature = "multiplayer")]
+        let shared = crate::mp::lockstep::on();
+        #[cfg(not(feature = "multiplayer"))]
+        let shared = false;
+        if !shared {
+            self.act(sg_core::action::Action::Top10);
+        }
         // (refused during a replay: the table is shown without touching the game's generator)
         let t = self.top10_drawn.take().unwrap_or_else(|| top10::defaults(&mut self.exe_rng.clone()));
         sg_core::fsutil::write_file(&f, &top10::to_bytes(&t));
