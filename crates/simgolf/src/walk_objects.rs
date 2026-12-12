@@ -620,6 +620,9 @@ type Portrait = ([f32; 3], [f32; 3], crate::walk_golfer::Beard, [f32; 3]);
 /// The objects' caches: textures of their frames, fitted solids, per-frame facts, and people's eased positions.
 #[derive(Default)]
 pub struct Objects {
+    /// The pro's body this frame while he waits for the player's shot (its triangles' corners in the world), so the aim
+    /// line drawn over the view can go behind him (walk_aim.rs).
+    pub pro_body: Vec<[f32; 3]>,
     tex: HashMap<(usize, usize), TextureId>,
     /// Frames scaled up smoothly (xBRZ) for the things seen large up close: the trees and the pictures of buildings with no
     /// model, whose pixels would otherwise show as jagged steps.
@@ -1186,6 +1189,7 @@ impl App {
     /// walk near the eye.
     pub(crate) fn walk_props(&mut self, g: &mut Gfx, gpu: &mut WalkGpu, o: &mut Objects, sc: &Scene, dt: f32) {
         o.obstacles.clear();
+        o.pro_body.clear();
         o.drawn = 0;
         o.culled = 0;
         if !self.show_props {
@@ -1716,6 +1720,9 @@ impl App {
                         w
                     };
                     let mut gv: Vec<Vert> = v.into_iter().map(place).collect();
+                    if self.club.pro_aiming() == Some(gi) {
+                        o.pro_body.extend(gv.iter().map(|v| v.pos));
+                    }
                     if toon {
                         crate::walk_toon::faceted(&mut gv, sun);
                     }
