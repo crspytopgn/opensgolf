@@ -1,0 +1,1 @@
+Fixes: the aim line in first person no longer shows through the pro, and shared clubs stay in step at the year end.
