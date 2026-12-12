@@ -8,6 +8,14 @@ Almost everything OpenSGolf adds to the original game is **off until you switch 
 unless you choose otherwise. Most of it is in Preferences: *Extras* holds the extras and presets (also on the title menu), *Graphics* holds
 Enhanced graphics and HD.
 
+## 0.9.19 (12 December 2026)
+
+- **First person:** when you play the pro's shot in first person, the aim line, its shadow and the aimed tile no longer
+  show through the pro's body. They go behind him.
+- **Shared clubs:** a year end on a computer with no Top 10 table yet (a new install or a new browser) no longer puts
+  that player out of step with the club, so their game doesn't have to load again. The game also sends the pro's aim
+  only when it changes, instead of every frame, which keeps busy clubs well within the server's limits.
+
 ## 0.9.18 (9 December 2026)
 
 - **Compare with the original (Shift+F7):** one key flips between the original game's look and yours, and the same key

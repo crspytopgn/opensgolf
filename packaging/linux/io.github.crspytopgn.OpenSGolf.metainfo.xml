@@ -107,6 +107,11 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="0.9.19" date="2026-12-12">
+      <description>
+        <p>Fixes: in first person the aim line no longer shows through the pro; in a shared club, a year end on a computer with no Top 10 table yet no longer puts that player out of step; shared clubs send the pro's aim far less often.</p>
+      </description>
+    </release>
     <release version="0.9.18" date="2026-12-09">
       <description>
         <p>Shift+F7 flips between the original look and yours; with Beyond your land the sea opens out and rivers flow on past the edge; optional night sky, fireworks for big moments, mowing stripes, buggy tracks, wilder weather and life beyond your land; open water past your land with the original art; flag shadows in the wind and mist over trees and buildings.</p>
