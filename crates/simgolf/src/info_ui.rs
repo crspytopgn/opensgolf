@@ -540,6 +540,8 @@ impl App {
         }
         s.image_part(g, art, 0.0, y, 0.0, 347.0, 800.0, 55.0);
         self.ok_tick(g, &s, 574.0, y + 8.0, false);
+        // the Set par extra's note on why its key did nothing (extras_ui.rs)
+        self.draw_par_note(g, &s, y);
         g.flush();
     }
 
