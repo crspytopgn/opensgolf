@@ -884,6 +884,15 @@ impl App {
         }
     }
 
+    /// Why a minus or plus key did nothing (`par_note`), in the strip at the foot of Hole Stats whose top is `y`, left of its
+    /// tick: the box covers the ticker the toast goes to.
+    pub fn draw_par_note(&self, g: &mut crate::gfx::Gfx, s: &crate::ui::Screen, y: f32) {
+        let Some((why, until)) = self.par_note else { return };
+        if self.clock < until {
+            s.text_fit(g, 190.0, y + 13.0, 380.0, sg_core::lang::tr(why), 14.0, crate::info_ui::c15(0x0018));
+        }
+    }
+
     /// Hole Stats' buttons of the OpenSGolf extras, stacked down its right side in this order, each only while its extra
     /// is on and the hole is open: `shown` says whether `b` is up; the ones above it that are up push it down.
     pub fn side_button(&self, b: SideButton, shown: bool) -> Option<Rect> {
@@ -1003,10 +1012,34 @@ impl App {
             _ => return false,
         };
         if !self.par_buttons().iter().any(|&(p, _)| p == want) {
-            return false;
+            // a player who turned Set par on (for new games, or for this one) learns why the par can't change here, and
+            // Hole Stats stays up; anyone else's key closes it as in the original
+            let Some(why) = self.par_blocked_reason() else { return false };
+            self.show_toast(sg_core::lang::tr(why));
+            self.par_note = Some((why, self.clock + 5.0));
+            return true;
         }
         self.ask_par(want);
         true
+    }
+
+    /// Why Hole Stats' hole has no par buttons although the player wants Set par (on in this game, or on for new games
+    /// while a saved game has it off): the toast's text key, none when the player doesn't want it or nothing blocks it.
+    pub fn par_blocked_reason(&self) -> Option<&'static str> {
+        let h = self.info.stats_hole.clamp(1, 18);
+        if !self.club.extras.set_par {
+            return self.extras_next.set_par.then_some("STR_TOAST_SET_PAR_OFF_HERE");
+        }
+        if self.hole_b() {
+            Some("STR_TOAST_SET_PAR_COURSE_B")
+        } else if self.club.holes[h].par == 0 {
+            Some("STR_TOAST_SET_PAR_CLOSED")
+        } else if !self.club.can_set_par(h) {
+            Some("STR_TOAST_SET_PAR_TOURNAMENT")
+        } else {
+            // at the end of the range: the other key still works
+            Some("STR_TOAST_SET_PAR_RANGE")
+        }
     }
 
     /// The confirmation box for hole Stats' hole getting par `p`.

@@ -960,6 +960,9 @@ pub struct App {
     pub extras_next: sg_core::extras::Extras,
     /// The Set par extra's change waiting for its confirmation box: hole and new par (extras_ui.rs).
     pub par_change: Option<(usize, i32)>,
+    /// Why Hole Stats' par can't change (a text key, extras_ui.rs `par_blocked_reason`) and the clock it shows until, written
+    /// on Hole Stats itself, whose box covers the ticker the toast goes to.
+    pub par_note: Option<(&'static str, f64)>,
     /// The Eyesore demolition extra's question (demolish.rs): the tile and the eyesore's type.
     pub demolish_at: Option<(i32, i32, i32)>,
     /// The Move the clubhouse extra (clubhouse_move.rs): the building the tool held before the clubhouse was put in it.
@@ -1275,6 +1278,7 @@ impl App {
             design_hover: -1,
             extras_next: crate::extras_ui::saved(),
             par_change: None,
+            par_note: None,
             demolish_at: None,
             clubhouse_tool_was: None,
             pref_query: String::new(),
@@ -6015,6 +6019,35 @@ mod tests {
         assert_eq!(a.extras_next.no_weeds, n.no_weeds);
         assert_eq!(a.club.extras, game, "the game left on the title menu keeps its own");
         crate::extras_ui::save_next(&next);
+    }
+
+    #[test]
+    fn set_par_keys_say_why_when_the_saved_game_has_it_off() {
+        // the launcher's tick is for new games: a saved game with Set par off keeps Hole Stats up and says where to turn it
+        // on, rather than closing it as the original does on any key
+        use miniquad::KeyCode;
+        let mut a = building_game();
+        a.screen = Screen::HoleStats;
+        a.info.stats_hole = 1;
+        a.club.holes[1].par = 4;
+        a.club.extras.set_par = false;
+        a.extras_next.set_par = false;
+        assert!(!a.hole_stats_key(KeyCode::Minus), "nobody wants Set par: the original's close");
+        a.extras_next.set_par = true;
+        assert!(a.hole_stats_key(KeyCode::Minus));
+        assert_eq!(a.par_blocked_reason(), Some("STR_TOAST_SET_PAR_OFF_HERE"));
+        assert!(a.par_change.is_none(), "nothing to confirm");
+        assert_eq!(a.par_note.map(|n| n.0), Some("STR_TOAST_SET_PAR_OFF_HERE"), "said on Hole Stats itself");
+        // on in the game: the keys ask for the new par
+        a.club.extras.set_par = true;
+        assert!(a.hole_stats_key(KeyCode::Equal));
+        assert_eq!(a.par_change, Some((1, 5)));
+        // par 6 is the most: plus says so and stays
+        a.par_change = None;
+        a.club.holes[1].par = 6;
+        assert!(a.hole_stats_key(KeyCode::KpAdd));
+        assert_eq!(a.par_blocked_reason(), Some("STR_TOAST_SET_PAR_RANGE"));
+        assert!(a.par_change.is_none());
     }
 
     #[test]

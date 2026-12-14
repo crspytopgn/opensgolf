@@ -270,6 +270,9 @@ impl App {
             c if c > 2500 => 2,
             _ => 1,
         };
+        // the easier-to-read Histograph's scales fit the months on show instead (histo_view.rs `Scales`)
+        let fit = clear.then(|| self.histo_scales());
+        let (skill_s, cdiv) = fit.map_or((skill_s, cdiv), |f| (f.left, f.cash));
         for k in 0..10 {
             let y = 0x202 as f32 - 50.0 * k as f32;
             // the skill scale in the exe's hundredths format (0x42dd50): 0.00 to 5.00, then 10.00 to 25.00 (doubled over 25.00)
@@ -280,8 +283,8 @@ impl App {
             let n = format!("\u{a7}{n}k");
             s.put_centered(g, crate::textsize::fit(F_INFO14, 1.5, &n, 56.0), 727.0, y, &n, black());
         }
-        if clear {
-            self.draw_histograph_clear(g, &s, skill_s, cdiv);
+        if let Some(sc) = fit {
+            self.draw_histograph_clear(g, &s, sc);
             self.ok_tick(g, &s, 704.0, 551.0, false);
             g.flush();
             return;

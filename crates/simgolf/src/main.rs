@@ -622,8 +622,11 @@ fn open_screen(app: &mut App, screen: Option<&str>) {
             // test hook: SG_HISTO_DEMO=1 fills the history with a busy made-up club for stills of the page;
             // SG_HISTO_VIEW=RANGE,EVENTS,HIDDEN[,MONTH[,FROM,TO]] sets the easier-to-read page's choices (months, 0 to 3, bits skill/cash/fun,
             // a tapped month)
-            if std::env::var("SG_HISTO_DEMO").is_ok() {
-                histo_view::demo(&mut app.club);
+            // (SG_HISTO_DEMO=2: a club whose lines climb past the page's top)
+            match std::env::var("SG_HISTO_DEMO").as_deref() {
+                Ok("2") => histo_view::demo_over(&mut app.club),
+                Ok(_) => histo_view::demo(&mut app.club),
+                Err(_) => {}
             }
             if let Ok(v) = std::env::var("SG_HISTO_VIEW") {
                 let p: Vec<u32> = v.split(',').filter_map(|t| t.trim().parse().ok()).collect();
@@ -1148,8 +1151,17 @@ fn apply_edit_spec(app: &mut App, spec: &str) {
                 println!("celebrity home at {},{}: {} residents", at(0), at(1), app.club.residents.len());
             }
             b'R' => {
-                // test hook: the Set par extra asks for par N on the Hole Stats' hole (its confirmation box); "R:N,1" sets it
-                if at(1) != 0 {
+                // test hook: the Set par extra asks for par N on the Hole Stats' hole (its confirmation box); "R:N,1" sets it;
+                // "R:N,2" presses minus or plus towards N on Hole Stats, as a player's key would
+                if at(1) == 2 {
+                    let par = app.club.holes[app.info.stats_hole.clamp(1, 18)].par;
+                    let k = if at(0) < par { miniquad::KeyCode::Minus } else { miniquad::KeyCode::Equal };
+                    println!("par key: {} ({:?})", app.hole_stats_key(k), app.par_blocked_reason());
+                    // (the note lasts into the still, however long the start takes)
+                    if let Some(n) = app.par_note.as_mut() {
+                        n.1 = f64::MAX;
+                    }
+                } else if at(1) != 0 {
                     let ok = app.club.set_par(app.info.stats_hole.clamp(1, 18), at(0));
                     println!("set par {}: {ok}", at(0));
                 } else {

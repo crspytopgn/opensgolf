@@ -1959,9 +1959,18 @@ pub fn feature_rows(p: &crate::prefs_search::Prefs, original_files: bool) -> Vec
     push(H::Pref(false), g, gb, "STR_PREFS_DESC_FIX_BUGS", None);
     push(H::Pref(true), g, gb, "STR_EXTRAS_DESC_UPDATE_CHECK", None);
     for page in 0..xu::PAGES.len() as u8 {
-        let (group, banner) = (tr(xu::PAGES[page as usize]), tr(xu::BANNERS[page as usize]));
-        for l in xu::page_lines(page) {
-            push(H::Extra(l), group, banner, xu::desc_key(l, &p.ex, &p.ui), xu::tag(l).map(|t| t.key()));
+        let lines = xu::page_lines(page);
+        let group = tr(xu::PAGES[page as usize]);
+        // a page with a game's own extras says new games start with them: a saved game keeps the ones it was played with
+        // (its Preferences > Extras changes them), so a tick here does nothing to the game the player continues
+        let banner = tr(xu::BANNERS[page as usize]);
+        let banner = if lines.iter().any(|l| matches!(l, xu::ExtrasLine::Game(_))) {
+            trf("STR_FEATURES_NEW_GAMES_NOTE", &[("BANNER", &banner)])
+        } else {
+            banner.to_string()
+        };
+        for l in lines {
+            push(H::Extra(l), group, &banner, xu::desc_key(l, &p.ex, &p.ui), xu::tag(l).map(|t| t.key()));
         }
     }
     let banner = tr(if p.enh.enabled { "STR_ENHANCED_BANNER" } else { "STR_FEATURES_NEEDS_ENHANCED" });
