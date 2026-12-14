@@ -107,6 +107,11 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="0.9.20" date="2026-12-14">
+      <description>
+        <p>Fixes: Set par explains on Hole Stats why its buttons don't show in a saved game that has it off, and the launcher says its extras are for new games; with the Easier-to-read Histograph extra, the skill, fun, cash and members lines stay inside the chart on long-running clubs.</p>
+      </description>
+    </release>
     <release version="0.9.19" date="2026-12-12">
       <description>
         <p>Fixes: in first person the aim line no longer shows through the pro; in a shared club, a year end on a computer with no Top 10 table yet no longer puts that player out of step; shared clubs send the pro's aim far less often.</p>

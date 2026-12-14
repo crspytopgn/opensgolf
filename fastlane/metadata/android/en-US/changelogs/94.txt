@@ -1,0 +1,1 @@
+Fixes: Set par says why its buttons don't show in a saved game, and the easier-to-read Histograph keeps its lines inside the chart.
