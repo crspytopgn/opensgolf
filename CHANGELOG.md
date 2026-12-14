@@ -8,6 +8,15 @@ Almost everything OpenSGolf adds to the original game is **off until you switch 
 unless you choose otherwise. Most of it is in Preferences: *Extras* holds the extras and presets (also on the title menu), *Graphics* holds
 Enhanced graphics and HD.
 
+## 0.9.20 (14 December 2026)
+
+- **Set par:** ticking Set par in the launcher (or the title menu's Extras...) only reaches new games, because a saved
+  game keeps its own extras. Pressing - or + on Hole Stats in a saved game that has it off now keeps Hole Stats open
+  and says why, and how to turn it on there (Preferences > Extras... > Gameplay). The launcher's extras pages say so too.
+- **Histograph:** with the Easier-to-read Histograph extra, the Skill, Fun, cash and members lines no longer run off the
+  top of the chart on long-running clubs. The scales now fit every month on show and follow the range you pick. With
+  the extra off the page is drawn as in the original.
+
 ## 0.9.19 (12 December 2026)
 
 - **First person:** when you play the pro's shot in first person, the aim line, its shadow and the aimed tile no longer
