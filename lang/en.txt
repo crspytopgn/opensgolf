@@ -1434,7 +1434,7 @@ STR_EXTRAS_DESC_CUT_CONTENT             :Experimental: adds 14 landmarks the ori
 STR_EXTRAS_DESC_HARDCORE                :Makes money harder: higher wages, upkeep, land prices and interest, lower fees, choosier golfers and at most 12 staff.
 STR_EXTRAS_DESC_MORE_STAFF              :Raises the employee limit from the original's 20 to 40, or to 100 for a big club. Click to switch. A bigger map allows more anyway.
 STR_EXTRAS_DESC_ANIMALS                 :Adds pairs of the theme's animals to the landmark strip to buy. They stay near where you put them and cheer golfers up.
-STR_EXTRAS_DESC_SET_PAR                 :Minus and plus buttons on Hole Stats change a hole's par (2 to 6), and golfers are scored against your par.
+STR_EXTRAS_DESC_SET_PAR                 :Small - and + buttons beside the par on Hole Stats change a hole's par (2 to 6); golfers are scored against your par.
 STR_EXTRAS_DESC_SEASON_SPEED            :Slows the calendar to half or a quarter speed. Golfers, staff and bills keep their pace, so each year has more golf in it.
 STR_EXTRAS_DESC_PAUSE_CALENDAR          :Stops the date. Golfers still come and pay, but months and years never end, so there is no interest and no board review.
 STR_EXTRAS_DESC_FREEZE_MOODS            :Golfers' moods never go down. Good moments still cheer them up, and nobody leaves unhappy.
@@ -1531,6 +1531,11 @@ STR_SET_PAR_1                           :Change hole {HOLE} from par {OLD} to pa
 STR_SET_PAR_2                           :Golfers will be scored against the new par.
 STR_SET_PAR_YES                         : Yes, change the par.
 STR_SET_PAR_NO                          : No, leave it.
+STR_TOAST_SET_PAR_OFF_HERE              :Set par is off in this game: tick it in Preferences > Extras.
+STR_TOAST_SET_PAR_COURSE_B              :Course B's holes keep the pars the game gives them.
+STR_TOAST_SET_PAR_CLOSED                :Open the hole to set its par.
+STR_TOAST_SET_PAR_TOURNAMENT            :A hole's par cannot change during a tournament.
+STR_TOAST_SET_PAR_RANGE                 :A hole's par goes from 2 to 6.
 # The tooltip's second line over a cut landmark and over an animal on the landmark strip
 STR_EXTRAS_CUT_EFFECT                   :Scenic (cut content)
 STR_EXTRAS_ANIMAL_EFFECT                :A pair that stays nearby
@@ -3906,6 +3911,7 @@ STR_FEATURES_GENERAL_BANNER             :Bug fixes for the original game, and th
 STR_FEATURES_GRAPHICS_PAGE              :Graphics: {PAGE}
 STR_FEATURES_NEEDS_ENHANCED             :These need Enhanced graphics. Turn it on in the first line of Graphics: Display, or in Display & sound.
 STR_FEATURES_GRAPHICS                   :Graphics
+STR_FEATURES_NEW_GAMES_NOTE             :{BANNER} New games start with these; a saved game keeps its own (Preferences > Extras... in the game).
 STR_LAUNCHER_TAB_DISPLAY                :Display & sound
 STR_LAUNCHER_TAB_NEWS                   :News & updates
 STR_LAUNCHER_PLAY                       :Play
