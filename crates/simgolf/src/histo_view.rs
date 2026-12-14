@@ -10,7 +10,11 @@
 //! - a tab of buttons over the page's top right shows the last 1, 5, 10, 25 or 50 years or all of them, the months
 //!   spread over the whole width (the original squeezes a young club into the left edge);
 //! - the month under the pointer (or a tapped one) shows its date, values and event in a box, and the year starts are
-//!   marked along the bottom.
+//!   marked along the bottom;
+//! - the scales fit the months on show (`Scales`), so no line runs off the top: the exe keeps fun and members at fixed
+//!   heights and picks the skill and cash scales from today's figures, so a club whose fun passes 25.00, whose skill
+//!   once passed today's scale, whose cash was once far above today's or with more than 112 members drew those lines
+//!   past the plot's top, where its clip rectangle cut them away.
 //!
 //! With the extra off the page is drawn exactly as before (reports_ui.rs `draw_histograph`).
 use crate::app::*;
@@ -283,6 +287,42 @@ fn cup(g: &mut Gfx, s: &Ui, x: f32, y: f32) {
     s.fill(g, x + 3.0, y + 1.0, 1.0, 3.0, rgb(1.0, 0.97, 0.7));
 }
 
+/// The steps a scale divides by, the exe's cash steps (1, 2, 4, 10, 20, 40, 80) carried on.
+const STEPS: [i32; 13] = [1, 2, 4, 10, 20, 40, 80, 200, 400, 800, 2000, 4000, 8000];
+
+/// The smallest step that brings `v` to the plot's top or below: the heights (reports_ui.rs `squash`) reach 450, the
+/// plot's height, at 2500.
+pub fn fit_div(v: i32) -> i32 {
+    STEPS.into_iter().find(|&d| v.saturating_abs() / d <= 2500).unwrap_or(STEPS[STEPS.len() - 1])
+}
+
+/// The divisors the lines are drawn with: the left scale's (skill and fun both, so the scale reads true for both), the
+/// right scale's (cash) and the members'.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Scales {
+    pub left: i32,
+    pub cash: i32,
+    pub members: i32,
+}
+
+/// The scales that hold every month's figures (cash, fun, skill, members) of `rows`: skill and fun only where shown.
+pub fn fit_scales(rows: impl Iterator<Item = [i32; 4]>, skill: bool, fun: bool) -> Scales {
+    let (mut left, mut cash, mut members) = (0, 0, 0);
+    for r in rows {
+        if skill {
+            left = left.max(r[2]);
+        }
+        if fun {
+            left = left.max(r[1]);
+        }
+        cash = cash.max(r[0].saturating_abs());
+        members = members.max(r[3]);
+    }
+    // four pixels a member up to 112, then two, one, a half and so on
+    let members = [1, 2, 4, 8, 16, 32, 64].into_iter().find(|&d| 4 * members / d <= 450).unwrap_or(64);
+    Scales { left: fit_div(left), cash: fit_div(cash), members }
+}
+
 /// The part of the segment (x0, y0)-(x1, y1) between heights `top` and `bottom`, if any.
 fn clip_y(x0: f32, y0: f32, x1: f32, y1: f32, top: f32, bottom: f32) -> Option<(f32, f32, f32, f32)> {
     let (mut t0, mut t1) = (0.0f32, 1.0f32);
@@ -450,8 +490,18 @@ impl App {
         self.club.event_text(v)
     }
 
-    /// The plot, the legend's buttons and the range tab, on the page the original's code has drawn (art, title, scales).
-    pub fn draw_histograph_clear(&mut self, g: &mut Gfx, s: &Ui, skill_s: i32, cdiv: i32) {
+    /// The scales that fit the months on show (the page's scales are drawn with them).
+    pub fn histo_scales(&mut self) -> Scales {
+        self.histo_load();
+        let (first, last) = self.histo_months();
+        let h = &self.club.history;
+        let rows = (first..=last).map(|m| h.get((m % KEPT) as usize).copied().unwrap_or([0; 4]));
+        fit_scales(rows, !self.xs.histo.hidden[0], !self.xs.histo.hidden[2])
+    }
+
+    /// The plot, the legend's buttons and the range tab, on the page the original's code has drawn (art, title, scales
+    /// from `histo_scales`).
+    pub fn draw_histograph_clear(&mut self, g: &mut Gfx, s: &Ui, sc: Scales) {
         self.histo_load();
         let st = self.xs.histo;
         let (px, py) = self.info.pointer;
@@ -462,10 +512,10 @@ impl App {
         let height = |m: u32, k: usize| -> f32 {
             let r = sample(m);
             let v = match k {
-                0 => crate::reports_ui::squash(r[2] / skill_s, false),
-                1 => crate::reports_ui::squash(r[0] / cdiv, true),
-                2 => crate::reports_ui::squash(r[1], false),
-                _ => 4 * r[3],
+                0 => crate::reports_ui::squash(r[2] / sc.left, false),
+                1 => crate::reports_ui::squash(r[0] / sc.cash, true),
+                2 => crate::reports_ui::squash(r[1] / sc.left, false),
+                _ => 4 * r[3] / sc.members,
             };
             (BASE - v) as f32
         };
@@ -797,10 +847,60 @@ mod tests {
     }
 
     #[test]
+    fn scales_fit_every_month_on_show() {
+        // the screenshot's club: skill 58.96, fun 29.81, 74 members; today's cash small, once large
+        let rows = [[100, 2981, 5896, 74], [-30000, 100, 100, 3], [500, 0, 0, 0]];
+        let sc = fit_scales(rows.into_iter(), true, true);
+        assert_eq!(sc, Scales { left: 4, cash: 20, members: 1 });
+        for r in rows {
+            for v in [r[2] / sc.left, r[1] / sc.left, r[0].abs() / sc.cash] {
+                assert!(crate::reports_ui::squash(v, false) <= 450);
+            }
+            assert!(4 * r[3] / sc.members <= 450);
+        }
+        // fun hidden: the skill alone sets the left scale; a small club keeps the exe's scales
+        assert_eq!(fit_scales(rows.into_iter(), true, false).left, 4);
+        assert_eq!(fit_scales([[2400, 2500, 2500, 112]].into_iter(), true, true), Scales { left: 1, cash: 1, members: 1 });
+        assert_eq!(fit_scales([[0, 0, 0, 300]].into_iter(), true, true).members, 4);
+        assert_eq!(fit_div(i32::MIN), 8000);
+    }
+
+    #[test]
     fn segments_clip_to_the_plot() {
         assert_eq!(clip_y(0.0, 0.0, 10.0, 100.0, 50.0, 200.0), Some((5.0, 50.0, 10.0, 100.0)));
         assert_eq!(clip_y(0.0, 0.0, 10.0, 10.0, 50.0, 200.0), None);
     }
+}
+
+/// The SG_HISTO_DEMO=2 test hook (main.rs): 41 years of a club whose skill and fun climb past the page's top (skill
+/// 58.96, fun 29.81 at the end), a month with every hole shut (both ratings at nothing) and 74 members falling away at
+/// the end; cash grows past what today's figure scales to, then is spent.
+pub fn demo_over(club: &mut sg_core::golfer::Club) {
+    let months = 332u32;
+    club.tick = club.cal.lag.wrapping_add(months << 10).wrapping_add(300);
+    club.history = vec![[0; 4]; KEPT as usize];
+    club.event_log = vec![0; KEPT as usize];
+    for m in 1..=months {
+        let f = m as f32;
+        let wave = (f * 0.5).sin();
+        let (skill, fun) = if m == 232 {
+            (0.0, 0.0)
+        } else if m < 232 {
+            ((15.0 * f).min(2600.0 + 3.0 * f) + wave * 60.0, (12.0 * f).min(2400.0 + 1.0 * f) + wave * 90.0)
+        } else {
+            let k = ((f - 232.0) / 30.0).min(1.0);
+            (2900.0 + 3000.0 * k + wave * 40.0, 2600.0 + 400.0 * k + wave * 80.0)
+        };
+        let cash = if m < 300 { 200 * m as i32 } else { 60000 - 1800 * (m as i32 - 300) };
+        let members = if m < 300 { (m as i32 / 4).min(74) } else { 74 - (m as i32 - 300) * 2 };
+        club.history[m as usize] = [cash, fun as i32, skill as i32, members.max(0)];
+    }
+    let last = club.history[months as usize];
+    (club.cash, club.ratings.skill) = (last[0], last[2]);
+    for (i, h) in (1..=18u16).enumerate() {
+        club.event_log[2 + 3 * i] = log::HOLE | h;
+    }
+    club.event_log[240] = log::TOURNAMENT | 1;
 }
 
 /// The SG_HISTO_DEMO test hook (main.rs): 19 years of a busy made-up club, holes opening one after another, ratings,

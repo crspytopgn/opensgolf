@@ -622,8 +622,11 @@ fn open_screen(app: &mut App, screen: Option<&str>) {
             // test hook: SG_HISTO_DEMO=1 fills the history with a busy made-up club for stills of the page;
             // SG_HISTO_VIEW=RANGE,EVENTS,HIDDEN[,MONTH[,FROM,TO]] sets the easier-to-read page's choices (months, 0 to 3, bits skill/cash/fun,
             // a tapped month)
-            if std::env::var("SG_HISTO_DEMO").is_ok() {
-                histo_view::demo(&mut app.club);
+            // (SG_HISTO_DEMO=2: a club whose lines climb past the page's top)
+            match std::env::var("SG_HISTO_DEMO").as_deref() {
+                Ok("2") => histo_view::demo_over(&mut app.club),
+                Ok(_) => histo_view::demo(&mut app.club),
+                Err(_) => {}
             }
             if let Ok(v) = std::env::var("SG_HISTO_VIEW") {
                 let p: Vec<u32> = v.split(',').filter_map(|t| t.trim().parse().ok()).collect();
