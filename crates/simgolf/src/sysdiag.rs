@@ -159,6 +159,51 @@ pub fn graphics_note(line: &str, fresh: bool) {
     let _ = (line, fresh);
 }
 
+/// The graphics card's memory and how much of it is free, in megabytes, where the driver tells (NVIDIA's).
+pub fn card_memory() -> Option<(i32, i32)> {
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
+    {
+        use miniquad::gl;
+        let mut v = [0i32; 2];
+        // SAFETY: queries on the current context; one the driver does not know leaves the value as it was and an error,
+        // which is taken off again
+        unsafe {
+            gl::glGetIntegerv(0x9048, &mut v[0]); // GPU_MEMORY_INFO_TOTAL_AVAILABLE_MEMORY_NVX
+            gl::glGetIntegerv(0x9049, &mut v[1]); // GPU_MEMORY_INFO_CURRENT_AVAILABLE_VIDMEM_NVX
+            while gl::glGetError() != 0 {}
+        }
+        (v[0] > 0).then_some((v[0] / 1024, v[1] / 1024))
+    }
+    #[cfg(any(target_arch = "wasm32", target_os = "android"))]
+    None
+}
+
+thread_local! {
+    /// Seconds spent in the game's own work, in drawing, and in handing the frame to the driver, since the last note; the
+    /// ground made again, and the time of the last mark.
+    static PARTS: std::cell::Cell<([f64; 3], u32, f64)> = const { std::cell::Cell::new(([0.0; 3], 0, 0.0)) };
+}
+
+/// Marks the end of a part of the frame (0 the game's work, 1 drawing, 2 the driver), or its start (None).
+pub fn part(of: Option<usize>) {
+    let now = miniquad::date::now();
+    PARTS.with(|p| {
+        let (mut t, n, last) = p.get();
+        if let Some(i) = of {
+            t[i] += now - last;
+        }
+        p.set((t, n, now));
+    });
+}
+
+/// The ground was made again.
+pub fn ground_made() {
+    PARTS.with(|p| {
+        let (t, n, last) = p.get();
+        p.set((t, n + 1, last));
+    });
+}
+
 /// Called once per drawn frame: the frame rate goes in `graphics.txt` after half a minute, then every two minutes.
 pub fn frame_note(now: f64, size: (f32, f32)) {
     use std::cell::Cell;
@@ -172,6 +217,7 @@ pub fn frame_note(now: f64, size: (f32, f32)) {
     }
     // the last ten seconds before it is written
     if now < next - 10.0 {
+        PARTS.with(|p| p.set(([0.0; 3], 0, p.get().2)));
         return COUNT.with(|c| c.set((now, 0, next)));
     }
     if now < next {
@@ -179,7 +225,17 @@ pub fn frame_note(now: f64, size: (f32, f32)) {
     }
     let s = crate::enhanced::settings();
     let fps = frames as f64 / (now - start).max(0.1);
-    graphics_note(&format!("{fps:.0} frames a second at {:.0}x{:.0}, Enhanced {}", size.0, size.1, if s.enabled { "on" } else { "off" }), false);
+let (t, ground, _) = PARTS.with(|p| p.get());
+    let ms = t.map(|t| t * 1000.0 / frames.max(1) as f64);
+    let card = card_memory().map_or(String::new(), |(all, free)| format!("; card memory {free} MB free of {all}"));
+    let on = if s.enabled { "on" } else { "off" };
+    graphics_note(
+        &format!(
+            "{fps:.1} frames a second at {:.0}x{:.0}, Enhanced {on}; each frame: game {:.1} ms, drawing {:.1} ms, driver {:.1} ms; ground made {ground} times{card}",
+            size.0, size.1, ms[0], ms[1], ms[2]
+        ),
+        false,
+    );
     COUNT.with(|c| c.set((now, 0, now + 120.0)));
 }
 

@@ -341,9 +341,62 @@ fn free_target(g: &mut Gfx, t: MsaaTarget) {
 // ---- loaders (only called while HD is active) --------------------------------------------------------------------------------
 
 fn finish(g: &mut Gfx, img: &Rgba, w: u32, h: u32) -> Image {
+    let small = smaller(img, w, h);
+    let img = small.as_ref().unwrap_or(img);
     let tex = g.texture_hd(img);
     track(tex);
     Image { tex: Some(tex), w: w as f32, h: h as f32 }
+}
+
+/// An interface picture at twice the original's size instead of the pack's four times: the 800 x 600 screens are drawn at
+/// 1.8 times that on a 1080p display, and the hundred or so kept loaded took over four gigabytes of the graphics card's
+/// memory. The full size only on a bigger display whose card says it has room.
+fn smaller(img: &Rgba, w: u32, h: u32) -> Option<Rgba> {
+    if w == 0 || h == 0 || img.w < w * 4 || img.h < h * 4 || img.w % 2 != 0 || img.h % 2 != 0 {
+        return None;
+    }
+    #[cfg(not(test))]
+    if miniquad::window::screen_size().1 > 1440.0 && crate::sysdiag::card_memory().is_some_and(|(all, _)| all >= 9000) {
+        return None;
+    }
+    Some(halved(img))
+}
+
+/// A picture at half its size: each pixel the mean of four, by their opacity.
+fn halved(img: &Rgba) -> Rgba {
+    let (w, h) = (img.w as usize / 2, img.h as usize / 2);
+    let mut px = Vec::with_capacity(w * h * 4);
+    for y in 0..h {
+        for x in 0..w {
+            let at = |dx: usize, dy: usize| {
+                let k = ((y * 2 + dy) * img.w as usize + x * 2 + dx) * 4;
+                &img.px[k..k + 4]
+            };
+            let four = [at(0, 0), at(1, 0), at(0, 1), at(1, 1)];
+            let a: u32 = four.iter().map(|p| p[3] as u32).sum();
+            for c in 0..3 {
+                let v = if a > 0 {
+                    (four.iter().map(|p| p[c] as u32 * p[3] as u32).sum::<u32>() + a / 2) / a
+                } else {
+                    four.iter().map(|p| p[c] as u32).sum::<u32>() / 4
+                };
+                px.push(v as u8);
+            }
+            px.push(((a + 2) / 4) as u8);
+        }
+    }
+    Rgba { w: w as u32, h: h as u32, px }
+}
+
+#[cfg(test)]
+mod smaller_tests {
+    use super::*;
+
+    #[test]
+    fn a_halved_picture_keeps_colours_by_opacity() {
+        let img = Rgba { w: 2, h: 2, px: vec![200, 0, 0, 255, 200, 0, 0, 255, 0, 0, 0, 0, 0, 0, 0, 0] };
+        assert_eq!(halved(&img).px, [200, 0, 0, 128]);
+    }
 }
 
 /// ui::load_pcx from the pack. The pack's transparency is the port's magenta key plus the file's own key colour; a load
