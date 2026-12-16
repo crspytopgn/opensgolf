@@ -228,6 +228,9 @@ impl App {
                     TT_DEEP_ROUGH => 6,
                     _ => continue,
                 };
+                if self.behind_land(tx, ty) > sg_core::terrain::HEIGHT_STEP {
+                    continue;
+                }
                 let (mx, mz) = self.terrain.tile_centre(tx, ty);
                 for k in 0..n {
                     let hs = ((tx as u32) << 16 | ty as u32) ^ seed;

@@ -594,6 +594,9 @@ pub struct FxGpu {
     smooth_pm: Pipeline,
     ground_solid: Pipeline,
     ground_overlay: Pipeline,
+    /// What lies on the course's ground (paths, mud), hidden where the land in front of it is higher; the water the same.
+    ground_lying: Pipeline,
+    water_lying: Pipeline,
     water: Pipeline,
     /// The water blended over the land (the Beyond your land line's water past the property, beyond.rs).
     water_overlay: Pipeline,
@@ -746,6 +749,8 @@ impl FxGpu {
         let smooth_pm = pm_pipe(ctx, smooth_sh);
         let ground_solid = pipe(ctx, terrain_sh, Comparison::Less, true, false);
         let ground_overlay = pipe(ctx, terrain_sh, Comparison::Less, false, true);
+        let ground_lying = pipe(ctx, terrain_sh, Comparison::LessOrEqual, false, true);
+        let water_lying = pipe(ctx, water_sh, Comparison::LessOrEqual, false, true);
         let water = pipe(ctx, water_sh, Comparison::Less, true, false);
         let water_overlay = pipe(ctx, water_sh, Comparison::Less, false, true);
         let down = pipe(ctx, down_sh, Comparison::Always, false, false);
@@ -781,6 +786,8 @@ impl FxGpu {
             smooth_pm,
             ground_solid,
             ground_overlay,
+            ground_lying,
+            water_lying,
             water,
             water_overlay,
             down,
@@ -1315,8 +1322,10 @@ impl App {
         }
         let mut ue = uw;
         ue.fx4[0] = 1.0;
+        // (the curved shores' water is drawn over the ground it lies on: not over a cliff's top that stands before it)
+        crate::gfx::nearer(&mut ue.mvp, proj, 4.0);
         for b in &self.fx.water_edge {
-            g.draw_mesh_with(&p.water_overlay, &b.mesh, &imgs(b.tex), UniformsSource::table(&ue));
+            g.draw_mesh_with(&p.water_lying, &b.mesh, &imgs(b.tex), UniformsSource::table(&ue));
         }
         if crate::extras::land_beyond() {
             // its water wears the theme's plain open water: a course water tile's own picture may be a shore piece, its
@@ -1364,11 +1373,12 @@ impl App {
         let mut uo = u;
         uo.fx4 = [0.0; 4];
         uo.params[3] = overlay.alpha_ref;
+        crate::gfx::nearer(&mut uo.mvp, proj, 25.0);
         for b in self.high_batches.iter().chain(&self.path_batches).chain(&self.mud_batches) {
             if terrain_fx {
-                g.draw_mesh_with(&p.ground_overlay, &b.mesh, &imgs(b.tex), UniformsSource::table(&uo));
+                g.draw_mesh_with(&p.ground_lying, &b.mesh, &imgs(b.tex), UniformsSource::table(&uo));
             } else {
-                g.draw_mesh(Mode::Overlay, &b.mesh, b.tex, overlay);
+                g.draw_lying(&b.mesh, b.tex, overlay, proj);
             }
         }
     }

@@ -239,6 +239,12 @@ struct SdfUniforms {
     edge: f32,
 }
 
+/// Moves what `mvp` draws `by` world units towards the camera in depth only: what lies on the ground is drawn over it
+/// though the two are cut into triangles differently.
+pub fn nearer(mvp: &mut [f32; 16], proj: &Mat4, by: f32) {
+    mvp[14] += proj.0[10] * by;
+}
+
 /// Which fixed state a draw uses.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
@@ -260,6 +266,8 @@ pub struct Gfx {
     pub ctx: Box<dyn RenderingBackend>,
     solid: Pipeline,
     overlay: Pipeline,
+    /// What lies on the ground: hidden where land in front of it is higher.
+    lying: Pipeline,
     flat: Pipeline,
     /// Enhanced graphics (enhanced.rs): the overlay and flat states blending premultiplied colours, used for the textures in
     /// `premul` (made while Enhanced's smooth interface option was on); every other texture draws as it always has.
@@ -374,6 +382,7 @@ impl Gfx {
         };
         let solid = pipe(shader, Comparison::Less, true, None);
         let overlay = pipe(shader, Comparison::Less, false, blend);
+        let lying = pipe(shader, Comparison::LessOrEqual, false, blend);
         let flat = pipe(shader, Comparison::Always, false, blend);
         let pm = Some(BlendState::new(Equation::Add, BlendFactor::One, BlendFactor::OneMinusValue(BlendValue::SourceAlpha)));
         let overlay_pm = pipe(shader, Comparison::Less, false, pm);
@@ -388,6 +397,7 @@ impl Gfx {
             ctx,
             solid,
             overlay,
+            lying,
             flat,
             overlay_pm,
             flat_pm,
@@ -663,6 +673,16 @@ impl Gfx {
         self.ctx.apply_bindings(&Bindings { vertex_buffers: vec![mesh.vb], index_buffer: mesh.ib, images: vec![tex] });
         self.ctx.apply_uniforms(UniformsSource::table(u));
         self.ctx.draw(0, mesh.count, 1);
+    }
+
+    /// A mesh lying on the ground (a path, mud), blended over it, hidden where higher land stands in front.
+    pub fn draw_lying(&mut self, mesh: &Mesh, tex: TextureId, u: &Uniforms, proj: &Mat4) {
+        if self.is_premul(tex) || self.is_sdf(tex) {
+            return self.draw_mesh(Mode::Overlay, mesh, tex, u);
+        }
+        let (p, mut u) = (self.lying, *u);
+        nearer(&mut u.mvp, proj, 25.0);
+        self.draw_mesh_with(&p, mesh, &[tex], UniformsSource::table(&u));
     }
 
     /// A mesh with another pipeline and its own textures and uniforms (the effects' shaders, fx.rs).

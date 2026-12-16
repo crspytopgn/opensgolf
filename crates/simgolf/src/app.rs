@@ -605,6 +605,8 @@ pub struct App {
     pub wall_batches: Vec<Batch>,
     /// The Rock and snow on high ground extra's overlays (high_ground.rs), and its snow picture once made.
     pub high_batches: Vec<Batch>,
+    /// Which tiles higher land hides from the camera (behind.rs).
+    pub behind: crate::behind::Behind,
     pub high_snow: Option<TextureId>,
     /// The extra's tick when the ground was last built.
     pub high_ground_on: bool,
@@ -1088,6 +1090,7 @@ impl App {
             mud_batches: Vec::new(),
             wall_batches: Vec::new(),
             high_batches: Vec::new(),
+            behind: Default::default(),
             high_snow: None,
             high_ground_on: false,
             beyond: Default::default(),
@@ -1735,6 +1738,7 @@ impl App {
         self.terrain.steps = if self.terrain.curved { sg_core::steps::find(&self.terrain) } else { Default::default() };
         // a Giant map's tall hills: how high the land round each corner stands, for their shading (sg_core::terrain)
         self.terrain.refresh_peaks();
+        self.behind_clear();
         let mut map: BTreeMap<usize, (TextureId, Vec<Vert>)> = BTreeMap::new();
         let mut tris = Vec::new();
         let mut order: HashMap<Option<TextureId>, usize> = HashMap::new();

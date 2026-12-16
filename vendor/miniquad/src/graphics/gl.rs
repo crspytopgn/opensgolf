@@ -1308,9 +1308,12 @@ impl RenderingBackend for GlContext {
                 glEnable(GL_SCISSOR_TEST);
             }
 
-            if pipeline.params.depth_write {
+            // OpenSGolf: LessOrEqual without writing is tested too (upstream leaves the test out whenever depth is not written)
+            let tested = pipeline.params.depth_write || pipeline.params.depth_test == Comparison::LessOrEqual;
+            if tested {
                 unsafe {
                     glEnable(GL_DEPTH_TEST);
+                    glDepthMask(pipeline.params.depth_write as _);
                     glDepthFunc(pipeline.params.depth_test.into())
                 }
             } else {
@@ -1634,6 +1637,7 @@ impl RenderingBackend for GlContext {
 
         if bits != 0 {
             unsafe {
+                glDepthMask(1); // OpenSGolf: a clear keeps to the mask too
                 glClear(bits);
             }
         }

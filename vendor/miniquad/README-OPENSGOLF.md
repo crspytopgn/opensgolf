@@ -42,4 +42,7 @@ skipped. The game takes a second one in a row as only that save (crates/simgolf/
 In `src/graphics/gl.rs`: `buffer_update` gives a `Stream` buffer fresh memory first (`glBufferData` with no data), so the
 driver does not wait for the draws that still read the old contents.
 
+Also there: a pipeline with `Comparison::LessOrEqual` and no depth write is depth tested (upstream turns the test off for any
+pipeline that does not write), for the water, paths and mud lying on the ground behind a hill or a cliff's top.
+
 Drop this copy when an upstream release carries the fixes.
