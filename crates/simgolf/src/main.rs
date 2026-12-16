@@ -3973,8 +3973,10 @@ impl EventHandler for Stage {
         }
         // too slow for the Enhanced options in use: the costliest go, a step at a time (enhanced.rs, issue #55)
         if self.png_out.is_none() {
+            sysdiag::frame_note(self.app.clock, miniquad::window::screen_size());
             if let Some((s, what)) = enhanced::guard_frame(self.app.clock) {
                 enhanced::say(&format!("Enhanced graphics: the game is too slow, {what}"));
+                sysdiag::graphics_note(&format!("too slow: {what}"), false);
                 if self.app.apply_enhanced(&mut self.g, s) {
                     self.app.ui_ok &= load_art(&mut self.app, &mut self.g);
                 }

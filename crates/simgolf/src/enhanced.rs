@@ -753,6 +753,14 @@ fn safe(s: Settings) -> Settings {
 /// At start up, before any art is loaded: the saved settings, with the master switch from `--enhanced` or
 /// `--classic-render` for this run when given (not saved).
 pub fn init(force: Option<bool>) {
+    // the options as they were before the game found itself too slow, put there to be used once
+    let again = crate::app::save_dir().join("enhanced_again.json");
+    if let Some(a) = std::fs::read_to_string(&again).ok().and_then(|t| serde_json::from_str::<Settings>(&t).ok()) {
+        sg_core::fsutil::remove_file(&again);
+        save(&a);
+        // (saving it switched on leaves the start-up marker, which is this start's own)
+        sg_core::fsutil::remove_file(&crate::app::save_dir().join(TRIAL_FILE));
+    }
     let mut s = saved();
     let trial = crate::app::save_dir().join(TRIAL_FILE);
     if force != Some(true) && sg_core::fsutil::exists(&trial) {

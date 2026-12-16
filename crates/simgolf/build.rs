@@ -24,6 +24,20 @@ fn main() {
         println!("cargo:rustc-cfg=opensgolf_store");
     }
     let os = std::env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
+    // the names a laptop's graphics drivers look for (sysdiag.rs NvOptimusEnablement)
+    if os == "windows" {
+        let msvc = std::env::var("CARGO_CFG_TARGET_ENV").is_ok_and(|e| e == "msvc");
+        for name in ["NvOptimusEnablement", "AmdPowerXpressRequestHighPerformance"] {
+            if msvc {
+                println!("cargo:rustc-link-arg-bins=/EXPORT:{name},DATA");
+            }
+        }
+        if !msvc {
+            let def = std::path::PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("graphics.def");
+            std::fs::write(&def, "EXPORTS\n    NvOptimusEnablement DATA\n    AmdPowerXpressRequestHighPerformance DATA\n").unwrap();
+            println!("cargo:rustc-link-arg-bins={}", def.display());
+        }
+    }
     if os != "android" {
         return;
     }
