@@ -11,7 +11,7 @@ use miniquad::TextureId;
 use sg_core::assets::Rgba;
 use sg_core::curves::{self, Field, Hit, Hood, Kind};
 use sg_core::terrain::*;
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -27,7 +27,21 @@ struct Size {
 }
 
 const CLASSIC: Size = Size { s: curves::STEPS, pad: 4, block: 11 };
+const MIDDLE: Size = Size { s: 120, pad: 6, block: 7 };
 const FINE: Size = Size { s: 2 * curves::STEPS, pad: 8, block: 5 };
+
+/// The finest pictures a map of `n` tiles gets: each is kept on the graphics card, so a Large or Huge map's are coarser and a Giant
+/// one's the original art's size (a Giant map with the finest ones took several gigabytes).
+fn finest(n: usize) -> Size {
+    match n {
+        0..=2500 => FINE,
+        2501..=10000 => MIDDLE,
+        _ => CLASSIC,
+    }
+}
+
+/// Pictures made at a time: the memory they take before they are on the graphics card.
+const BATCH: usize = 256;
 
 impl Size {
     fn cell(self) -> usize {
@@ -35,38 +49,94 @@ impl Size {
     }
 }
 
-/// Where a tile's picture is.
+/// A picture in a page.
 #[derive(Clone, Copy)]
-pub struct Cell {
+pub struct Place {
     pub tex: TextureId,
-    /// The page's water alone, its strength in the alpha, for the water shader: none if the tile has no water in it.
-    pub wet: Option<TextureId>,
     at: (f32, f32),
     s: f32,
 }
 
-impl Cell {
+impl Place {
     /// The texture coordinates of a point of the tile (0..1 each way).
     pub fn uv(&self, x: f32, y: f32) -> [f32; 2] {
         [(self.at.0 + x * self.s) / PAGE as f32, (self.at.1 + y * self.s) / PAGE as f32]
     }
 }
 
-/// A page's picture, the alpha how much of each texel is water.
-struct Page {
-    img: Rgba,
-    tex: Option<TextureId>,
-    wet: Option<TextureId>,
+/// Where a tile's pictures are.
+#[derive(Clone, Copy)]
+pub struct Cell {
+    pub ground: Place,
+    /// Its water alone, the strength in the alpha, for the water shader: none if the tile has no water in it.
+    pub wet: Option<Place>,
+}
+
+/// Pages of pictures, all of one size: each tile takes the next free place. Only the graphics card keeps the pictures.
+#[derive(Default)]
+struct Pages {
+    tex: Vec<TextureId>,
+    /// Each tile's place.
+    of: Vec<Option<u32>>,
+    free: Vec<u32>,
+    next: u32,
+    /// The pages changed since their smaller versions were made.
+    changed: BTreeSet<usize>,
+}
+
+impl Pages {
+    fn forget(&mut self, g: &mut Gfx) {
+        for t in std::mem::take(self).tex {
+            g.delete_page(t);
+        }
+    }
+
+    fn place(&self, tile: usize, size: Size) -> Option<Place> {
+        let k = self.of[tile]? as usize;
+        let (page, i) = (k / (size.block * size.block), k % (size.block * size.block));
+        let at = |i: usize| (i * size.cell() + size.pad) as f32;
+        Some(Place { tex: *self.tex.get(page)?, at: (at(i % size.block), at(i / size.block)), s: size.s as f32 })
+    }
+
+    /// Puts a tile's picture in its place.
+    fn put(&mut self, g: &mut Gfx, tile: usize, size: Size, px: &[u8], blank: [u8; 4]) {
+        let k = match self.of[tile] {
+            Some(k) => k,
+            None => self.free.pop().unwrap_or_else(|| {
+                self.next += 1;
+                self.next - 1
+            }),
+        };
+        self.of[tile] = Some(k);
+        let (page, i) = (k as usize / (size.block * size.block), k as usize % (size.block * size.block));
+        while self.tex.len() <= page {
+            self.tex.push(g.page(PAGE as u32, blank));
+        }
+        let cell = size.cell();
+        g.page_part(self.tex[page], ((i % size.block * cell) as i32, (i / size.block * cell) as i32), cell as i32, px);
+        self.changed.insert(page);
+    }
+
+    /// Gives a tile's place back.
+    fn drop(&mut self, tile: usize) {
+        self.free.extend(self.of[tile].take());
+    }
+
+    fn done(&mut self, g: &mut Gfx) {
+        for p in std::mem::take(&mut self.changed) {
+            g.ctx.texture_generate_mipmaps(self.tex[p]);
+        }
+    }
 }
 
 /// The pictures made so far.
 #[derive(Default)]
 pub struct Curved {
-    pages: HashMap<usize, Page>,
+    ground: Pages,
+    /// The tiles with water in them, again for the water shader.
+    wet: Pages,
     /// What each tile's picture was made from, by tile (0 none).
     keys: Vec<u64>,
-    /// Which tiles' pictures have water in them.
-    wet: Vec<bool>,
     /// The look they were made with: their size, the mowing stripes' evened art, the water set apart.
     made: Option<(Size, bool, bool)>,
     art: HashMap<PathBuf, Option<Arc<Rgba>>>,
@@ -75,17 +145,15 @@ pub struct Curved {
 impl Curved {
     /// Drops everything (another theme, other art).
     pub fn forget(&mut self, g: &mut Gfx) {
-        for t in self.pages.drain().flat_map(|(_, p)| [p.tex, p.wet]).flatten() {
-            g.ctx.delete_texture(t);
-        }
+        self.ground.forget(g);
+        self.wet.forget(g);
         self.keys.clear();
-        self.wet.clear();
         self.art.clear();
     }
 
     /// Whether a ground texture is one of the pages (which the mowing stripes' shader leaves as they are: `even`).
     pub fn is_page(&self, t: TextureId) -> bool {
-        self.pages.values().any(|p| p.tex == Some(t))
+        self.ground.tex.contains(&t)
     }
 }
 
@@ -430,23 +498,19 @@ impl App {
         let (w, h) = (self.terrain.w, self.terrain.h);
         let n = (w * h) as usize;
         let water_apart = crate::fx::water_on();
-        let size = if crate::hd::active() || crate::packart::active() { FINE } else { CLASSIC };
+        let size = if crate::hd::active() || crate::packart::active() { finest(n) } else { CLASSIC };
         let look = (size, crate::fx::mowing_on(), water_apart);
         if self.curved.keys.len() != n || self.curved.made != Some(look) {
             self.curved.forget(g);
             self.curved.keys = vec![0; n];
-            self.curved.wet = vec![false; n];
+            self.curved.ground.of = vec![None; n];
+            self.curved.wet.of = vec![None; n];
             self.curved.made = Some(look);
         }
-        let (cell, pad, block) = (size.cell(), size.pad, size.block);
+        let cell = size.cell();
         let mut out = vec![None; n];
         let mut jobs: Vec<Job> = Vec::new();
         let mut tris = Vec::new();
-        let across = (w as usize).div_ceil(block);
-        let place = |x: i32, y: i32| {
-            let (x, y) = (x as usize, y as usize);
-            (y / block * across + x / block, (x % block) * cell + pad, (y % block) * cell + pad)
-        };
         let mut drawn = Vec::new();
         for y in 0..h {
             for x in 0..w {
@@ -458,6 +522,13 @@ impl App {
                 }
                 let t = &self.terrain;
                 let at = |a: i32, b: i32| t.inside(a, b).then(|| t.ty[t.tile_index(a, b)]);
+                // in the middle of one kind of ground there is nothing to draw
+                let plain = !tee
+                    && !matches!(ty, TT_OVERGROWTH | 13..=16 | TT_WATER_SHALLOW)
+                    && (0..25).all(|k| at(x + k % 5 - 2, y + k / 5 - 2).is_none_or(|t| t == ty));
+                if plain {
+                    continue;
+                }
                 let hood = Hood::new(at, x, y);
                 tris.clear();
                 // ground beside a building or a ravine has a square collar of its own in the art
@@ -489,7 +560,7 @@ impl App {
                 if keeps {
                     tris.iter().for_each(|t| put(t.variation as u64));
                 }
-                drawn.push((i, x, y));
+                drawn.push(i);
                 if self.curved.keys[i] == key {
                     continue;
                 }
@@ -543,45 +614,33 @@ impl App {
                 jobs.push(Job { tile: i, size, x, y, ty, hood, depth, water, creek, plain, rough, shore, ravine, own });
             }
         }
-        let mut dirty = std::collections::BTreeSet::new();
-        for (j, px) in jobs.iter().zip(draw_all(&jobs)) {
-            if px.len() != cell * cell * 4 {
-                self.curved.keys[j.tile] = 0;
-                continue;
-            }
-            let (p, cx, cy) = place(j.x, j.y);
-            let page = self.curved.pages.entry(p).or_insert_with(|| Page {
-                img: Rgba { w: PAGE as u32, h: PAGE as u32, px: [90, 135, 70, 0].repeat(PAGE * PAGE) },
-                tex: None,
-                wet: None,
-            });
-            for r in 0..cell {
-                let to = ((cy - pad + r) * PAGE + cx - pad) * 4;
-                page.img.px[to..to + cell * 4].copy_from_slice(&px[r * cell * 4..(r + 1) * cell * 4]);
-            }
-            self.curved.wet[j.tile] = px.chunks_exact(4).any(|p| p[3] != 0);
-            dirty.insert(p);
+        // the tiles that need no picture of their own any more
+        let mut keeps = vec![false; n];
+        drawn.iter().for_each(|&i| keeps[i] = true);
+        for (i, _) in keeps.iter().enumerate().filter(|(_, &k)| !k) {
+            self.curved.keys[i] = 0;
+            self.curved.ground.drop(i);
+            self.curved.wet.drop(i);
         }
-        for p in dirty {
-            if let Some(page) = self.curved.pages.get_mut(&p) {
-                for t in [page.tex.take(), page.wet.take()].into_iter().flatten() {
-                    g.ctx.delete_texture(t);
+        for jobs in jobs.chunks(BATCH) {
+            for (j, mut px) in jobs.iter().zip(draw_all(jobs)) {
+                if px.len() != cell * cell * 4 {
+                    self.curved.keys[j.tile] = 0;
+                    continue;
                 }
-                if water_apart && page.img.px.chunks_exact(4).any(|p| p[3] != 0) {
-                    page.wet = Some(g.texture(&page.img, true));
+                if water_apart && px.chunks_exact(4).any(|p| p[3] != 0) {
+                    self.curved.wet.put(g, j.tile, size, &px, [90, 135, 70, 0]);
+                } else {
+                    self.curved.wet.drop(j.tile);
                 }
-                let mut solid = page.img.clone();
-                solid.px.chunks_exact_mut(4).for_each(|p| p[3] = 255);
-                page.tex = Some(g.texture(&solid, true));
+                px.chunks_exact_mut(4).for_each(|p| p[3] = 255);
+                self.curved.ground.put(g, j.tile, size, &px, [90, 135, 70, 255]);
             }
         }
-        for (i, x, y) in drawn {
-            let (p, cx, cy) = place(x, y);
-            let wet = self.curved.wet[i];
-            out[i] = self.curved.pages.get(&p).and_then(|p| {
-                let at = (cx as f32, cy as f32);
-                p.tex.map(|tex| Cell { tex, wet: p.wet.filter(|_| wet), at, s: size.s as f32 })
-            });
+        self.curved.ground.done(g);
+        self.curved.wet.done(g);
+        for i in drawn {
+            out[i] = self.curved.ground.place(i, size).map(|ground| Cell { ground, wet: self.curved.wet.place(i, size) });
         }
         out
     }

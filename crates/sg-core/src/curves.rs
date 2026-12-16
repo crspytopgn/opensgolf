@@ -401,6 +401,9 @@ pub fn type_at(at: impl Fn(i32, i32) -> Option<u8>, x: i32, y: i32, fx: f32, fy:
 
 /// The ground round a tile with a curved border in it; none where the whole tile is of its own type.
 fn border(at: impl Fn(i32, i32) -> Option<u8>, own: u8, x: i32, y: i32) -> Option<Hood> {
+    if (0..25).all(|k| at(x + k % 5 - 2, y + k / 5 - 2).is_none_or(|t| t == own)) {
+        return None;
+    }
     // a building's lot is played as the building
     if whole(own) || matches!(own, 21 | 22) {
         return None;
@@ -409,9 +412,9 @@ fn border(at: impl Fn(i32, i32) -> Option<u8>, own: u8, x: i32, y: i32) -> Optio
 }
 
 /// The type of ground at `n` x `n` points of each tile of a `w` x `h` map, row by row.
-pub fn type_map(at: impl Fn(i32, i32) -> Option<u8>, w: usize, h: usize, n: usize) -> Vec<u8> {
+pub fn type_map(at: impl Fn(i32, i32) -> Option<u8> + Sync, w: usize, h: usize, n: usize) -> Vec<u8> {
     let mut out = vec![20; w * h * n * n];
-    for y in 0..h {
+    let row = |y: usize, out: &mut [u8]| {
         for x in 0..w {
             let (tx, ty) = (x as i32, y as i32);
             let own = at(tx, ty).unwrap_or(20);
@@ -419,14 +422,34 @@ pub fn type_map(at: impl Fn(i32, i32) -> Option<u8>, w: usize, h: usize, n: usiz
             for j in 0..n {
                 for i in 0..n {
                     let p = |k: usize| (k as f32 + 0.5) / n as f32;
-                    out[(y * n + j) * w * n + x * n + i] = match &hood {
+                    out[j * w * n + x * n + i] = match &hood {
                         Some(hd) => type_in(&at, hd, own, tx, ty, p(i), p(j)),
                         None => own,
                     };
                 }
             }
         }
+    };
+    let one = w * n * n;
+    if one == 0 {
+        return out;
     }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let hands = std::thread::available_parallelism().map_or(1, |n| n.get()).min(8);
+        if hands > 1 && h >= 32 && n > 1 {
+            // every so many rows to each, as the borders are not spread evenly
+            let mut rows: Vec<Vec<(usize, &mut [u8])>> = (0..hands).map(|_| Vec::new()).collect();
+            out.chunks_mut(one).enumerate().for_each(|(y, r)| rows[y % hands].push((y, r)));
+            std::thread::scope(|s| {
+                for mine in rows {
+                    s.spawn(|| mine.into_iter().for_each(|(y, r)| row(y, r)));
+                }
+            });
+            return out;
+        }
+    }
+    out.chunks_mut(one).enumerate().for_each(|(y, r)| row(y, r));
     out
 }
 

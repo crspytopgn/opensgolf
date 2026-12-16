@@ -94,6 +94,15 @@ impl App {
                 k = n;
             }
         }
+        // each face is lit by the way the line runs round it, so that a very short one does not stand out
+        let ways: Vec<[f32; 2]> = (0..faces.len()).map(|i| {
+            let way = |k: usize| {
+                let p = &faces[k].p;
+                [p[1][0] - p[0][0], p[1][1] - p[0][1]]
+            };
+            let near = [Some(i), into.get(&key(&faces[i].p[0])).copied(), from.get(&key(&faces[i].p[1])).copied()];
+            near.into_iter().flatten().map(way).fold([0.0; 2], |s, w| [s[0] + w[0], s[1] + w[1]])
+        }).collect();
         // where the land in a stepped tile and the tile beside it still differ (a building's level lot by the shore): a
         // straight wall between them
         let cut = sg_core::steps::CUT;
@@ -133,14 +142,15 @@ impl App {
                             parts.extend([(f, m), (m, g)]);
                         }
                     } else if p.iter().any(|p| (p[2] - p[3]).abs() > 0.5) {
-                        straight.push((Face { p, water: false }, f));
+                        let way = [p[1][0] - p[0][0], p[1][1] - p[0][1]];
+                        straight.push(((Face { p, water: false }, f), way));
                     }
                 }
             }
         }
-        let faces = faces.into_iter().zip(along).chain(straight);
+        let faces = faces.into_iter().zip(along).zip(ways).chain(straight);
         let (ox, oz) = (t.w as f32 * 0.5, t.h as f32 * 0.5);
-        for (f, at) in faces {
+        for ((f, at), way) in faces {
             let [a, b] = f.p;
             let (dx, dz) = (b[0] - a[0], b[1] - a[1]);
             let l = (dx * dx + dz * dz).sqrt();
@@ -151,21 +161,74 @@ impl App {
             if up.abs() < 0.5 || n[0] * camera[0] + n[1] * camera[1] <= 0.0 {
                 continue;
             }
+            let w = (way[0] * way[0] + way[1] * way[1]).sqrt().max(1e-6);
+            let n = [way[1] / w * side, -way[0] / w * side];
             // lit between the two square walls it lies between (EDGE_NORMALS: a wall on the tile's north, south, west, east
             // side looks the other way)
             let (ew, ns) = (if n[0] > 0.0 { 2 } else { 3 }, if n[1] > 0.0 { 0 } else { 1 });
             let k = n[0] * n[0];
             let lit: [f32; 3] = std::array::from_fn(|i| EDGE_NORMALS[ew][odd][i] * k + EDGE_NORMALS[ns][odd][i] * (1.0 - k));
-            let vert = |p: &[f32; 4], top: bool, u: f32| {
-                let y = if top { p[2].max(p[3]) } else { p[2].min(p[3]) };
-                let mut v = Vert::new((p[0] - ox) * TILE_SIZE, y, (p[1] - oz) * TILE_SIZE, u, if top { 0.0 } else { 1.0 });
-                v.normal = lit;
-                v
-            };
-            let (u0, u1) = (at, at + l);
-            let q = [vert(&a, true, u0), vert(&a, false, u0), vert(&b, false, u1), vert(&b, true, u1)];
             let out = if f.water { &mut *on_water } else { &mut *on_ground };
-            out.extend_from_slice(&[q[0], q[1], q[2], q[0], q[2], q[3]]);
+            let end = |k: f32| -> [f32; 4] { std::array::from_fn(|i| a[i] + (b[i] - a[i]) * k) };
+            let tall = (a[2] - a[3]).abs().max((b[2] - b[3]).abs());
+            for (n, (down, deep, v0, v1)) in bands(tall).into_iter().enumerate() {
+                // each layer of a cliff's rock starts elsewhere, so that the picture's marks do not stand in columns
+                let at = at + [0.0, 0.43, 0.81, 0.27, 0.62][n % 5];
+                // the picture once a tile along (it does not repeat by itself, so the face is cut where it starts again)
+                let mut from = 0.0;
+                while from < 1.0 {
+                    let u0 = at + l * from;
+                    let tile = (u0 + 1e-4).floor();
+                    let to = if tile + 1.0 - u0 >= l * (1.0 - from) { 1.0 } else { (tile + 1.0 - at) / l };
+                    let vert = |k: f32, u: f32, low: bool| {
+                        let p = end(k);
+                        let (hi, lo) = (p[2].max(p[3]), p[2].min(p[3]));
+                        let y = (hi - if low { deep } else { down }).max(lo);
+                        let mut v = Vert::new((p[0] - ox) * TILE_SIZE, y, (p[1] - oz) * TILE_SIZE, u, if low { v1 } else { v0 });
+                        v.normal = lit;
+                        v
+                    };
+                    let (u0, u1) = ((u0 - tile).max(0.0), (at + l * to - tile).min(1.0));
+                    let q = [vert(from, u0, false), vert(from, u0, true), vert(to, u1, true), vert(to, u1, false)];
+                    out.extend_from_slice(&[q[0], q[1], q[2], q[0], q[2], q[3]]);
+                    from = to;
+                }
+            }
+        }
+    }
+}
+
+/// How the wall picture goes down a face `tall` high: from and to how far down, and the picture's rows there. A low wall
+/// shows the whole picture, as the original's do; down a cliff its rock goes on, turned over each time.
+fn bands(tall: f32) -> Vec<(f32, f32, f32, f32)> {
+    const HIGH: f32 = 75.0;
+    const ROCK: (f32, f32) = (0.26, 0.82);
+    if tall <= HIGH {
+        return vec![(0.0, tall, 0.0, 1.0)];
+    }
+    let mut out = vec![(0.0, HIGH, 0.0, ROCK.1)];
+    let one = HIGH * (ROCK.1 - ROCK.0) / ROCK.1;
+    let (mut at, mut back) = (HIGH, true);
+    while at < tall - 0.5 {
+        let part = ((tall - at) / one).min(1.0);
+        let (v0, v1) = if back { (ROCK.1, ROCK.0) } else { ROCK };
+        out.push((at, at + one * part, v0, v0 + (v1 - v0) * part));
+        (at, back) = (at + one, !back);
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_cliffs_rock_goes_all_the_way_down() {
+        assert_eq!(bands(40.0), [(0.0, 40.0, 0.0, 1.0)]);
+        let b = bands(270.0);
+        assert!((b.last().unwrap().1 - 270.0).abs() < 0.6);
+        for w in b.windows(2) {
+            assert!((w[0].1 - w[1].0).abs() < 1e-3 && (w[0].3 - w[1].2).abs() < 1e-3);
         }
     }
 }

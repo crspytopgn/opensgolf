@@ -1762,25 +1762,25 @@ impl App {
                         tris = fine;
                     }
                     let next = order.len();
-                    let key = *order.entry(Some(cell.tex)).or_insert(next);
-                    let own: Vec<Vert> = tris.iter().flat_map(|t| t.v.iter()).map(|v| {
-                        let mut o = Self::to_vert(v);
-                        // (the place in the tile, whatever way its own picture is turned)
-                        let w = self.terrain.w as f32 * TILE_SIZE * 0.5;
-                        let d = self.terrain.h as f32 * TILE_SIZE * 0.5;
-                        o.uv = cell.uv((v.x + w) / TILE_SIZE - x as f32, (v.z + d) / TILE_SIZE - y as f32);
-                        o
-                    }).collect();
-                    if let Some(wet) = cell.wet {
+                    let key = *order.entry(Some(cell.ground.tex)).or_insert(next);
+                    let (w, d) = (self.terrain.w as f32 * TILE_SIZE * 0.5, self.terrain.h as f32 * TILE_SIZE * 0.5);
+                    // (by the place in the tile, whatever way its own picture is turned)
+                    let on = |p: &crate::curved::Place, up: f32| -> Vec<Vert> {
+                        let vert = |v| {
+                            let mut o = Self::to_vert(v);
+                            o.uv = p.uv((v.x + w) / TILE_SIZE - x as f32, (v.z + d) / TILE_SIZE - y as f32);
+                            o.pos[1] += up;
+                            o
+                        };
+                        tris.iter().flat_map(|t| t.v.iter()).map(vert).collect()
+                    };
+                    if let Some(wet) = &cell.wet {
                         // the water in it again, for the water shader, a hair above
-                        let e = edge.entry(key).or_insert_with(|| (wet, Vec::new()));
-                        e.1.extend(own.iter().map(|v| {
-                            let mut v = *v;
-                            v.pos[1] += 0.5;
-                            v
-                        }));
+                        let next = order.len();
+                        let key = *order.entry(Some(wet.tex)).or_insert(next);
+                        edge.entry(key).or_insert_with(|| (wet.tex, Vec::new())).1.extend(on(wet, 0.5));
                     }
-                    map.entry(key).or_insert_with(|| (cell.tex, Vec::new())).1.extend(own);
+                    map.entry(key).or_insert_with(|| (cell.ground.tex, Vec::new())).1.extend(on(&cell.ground, 0.0));
                     continue;
                 }
                 for t in &tris {

@@ -640,6 +640,12 @@ thread_local! {
 
 const GUARD_GRACE: f64 = 8.0;
 
+/// The ground was made again this frame: on a Huge or Giant map that takes a while at each touch of a tool, which says
+/// nothing about how fast the game draws, so the guard starts its count again.
+pub fn guard_restart() {
+    GUARD.with(|g| g.set((-1.0, 0, -1.0)));
+}
+
 /// Called once per drawn frame with the time in seconds: the settings to change to when the game is too slow for the
 /// ones in use, and what was turned off (a text key), else None.
 pub fn guard_frame(now: f64) -> Option<(Settings, &'static str)> {

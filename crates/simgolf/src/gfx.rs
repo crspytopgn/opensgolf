@@ -549,6 +549,30 @@ impl Gfx {
         kept_or(img, flags, || self.texture_made(img, mipmaps, enhanced))
     }
 
+    /// A square page that pictures are put into one at a time (`page_part`), made as `texture` makes a ground picture.
+    pub fn page(&mut self, size: u32, colour: [u8; 4]) -> TextureId {
+        let img = Rgba { w: size, h: size, px: colour.repeat((size * size) as usize) };
+        self.texture_made(&img, true, true)
+    }
+
+    /// Puts a square picture `s` texels across into a page; its smaller versions are made again by the caller.
+    pub fn page_part(&mut self, page: TextureId, at: (i32, i32), s: i32, px: &[u8]) {
+        if self.is_premul(page) && px.chunks_exact(4).any(|p| p[3] != 255) {
+            let mut px = px.to_vec();
+            for p in px.chunks_exact_mut(4) {
+                let a = p[3] as u32;
+                p[..3].iter_mut().for_each(|c| *c = ((*c as u32 * a + 127) / 255) as u8);
+            }
+            return self.ctx.texture_update_part(page, at.0, at.1, s, s, &px);
+        }
+        self.ctx.texture_update_part(page, at.0, at.1, s, s, px);
+    }
+
+    pub fn delete_page(&mut self, page: TextureId) {
+        self.ctx.delete_texture(page);
+        self.premul.remove(&page);
+    }
+
     fn texture_made(&mut self, img: &Rgba, mipmaps: bool, enhanced: bool) -> TextureId {
         // transparent pixels still carry the art's key colour (magenta); smoothing would blend it into the edges
         let bled;

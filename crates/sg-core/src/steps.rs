@@ -1,4 +1,4 @@
-//! Curved ground's height steps (`Extras::curves`). In the original a water tile lies at sea level and a tee at its highest
+//! Curved ground's height steps (`Extras::curves`). In the original a water tile lies at its lowest corner and a tee at its highest
 //! corner, so beside higher or lower land the ground steps at the tile's square edge, with a wall there. With curved ground
 //! the step follows what is drawn: the curved shore, and the tee's rounded pad. Only the picture's ground changes; the
 //! course the golfers play (course.rs) keeps its own heights.
@@ -130,7 +130,17 @@ pub fn find(t: &Terrain) -> HashMap<usize, Step> {
             ty(a, b).filter(|&k| !level(k) && k != 20 && (!tee || matches!(k, 21 | 22) == lot)).map(|_| t.tile_levels(a, b)[(dy * 2 + dx) as usize])
         };
         let top = |lot: bool| [(0, 0), (1, 0), (0, 1), (1, 1)].iter().filter_map(|&(dx, dy)| of(dx, dy, lot)).max();
-        top(false).or_else(|| top(true)).unwrap_or_else(|| t.corner_at(x, y).max(0)) as f32 * HEIGHT_STEP
+        top(false).or_else(|| top(true))
+    };
+    // where only water meets, what land reaches there over the curved shore is as high as the land next to it: a cliff's top
+    // runs on level to its edge
+    let corner = |x: i32, y: i32, tee: bool| {
+        let near = |ds: [(i32, i32); 4]| ds.into_iter().filter_map(|(dx, dy)| corner(x + dx, y + dy, tee)).max();
+        let l = corner(x, y, tee)
+            .or_else(|| near([(0, -1), (0, 1), (-1, 0), (1, 0)]))
+            .or_else(|| near([(-1, -1), (1, -1), (-1, 1), (1, 1)]))
+            .unwrap_or_else(|| t.corner_at(x, y));
+        l.max(0) as f32 * HEIGHT_STEP
     };
     let mut hoods: HashMap<(i32, i32), Hood> = HashMap::new();
     for y in 0..t.h {
@@ -160,7 +170,15 @@ pub fn find(t: &Terrain) -> HashMap<usize, Step> {
             } else {
                 own
             };
-            let flat = if k == TT_WATER_SHALLOW { own[0] } else { 0.0 };
+            // the water beside a land tile: that across a side of it, else that at a corner (a pond on high ground has a level
+            // of its own)
+            let beside = |ds: [(i32, i32); 4]| ds.into_iter().filter(|d| wet(d.0, d.1)).map(|d| t.tile_levels(x + d.0, y + d.1)[0]).min();
+            let flat = if k == TT_WATER_SHALLOW {
+                own[0]
+            } else {
+                let level = beside([(0, -1), (0, 1), (-1, 0), (1, 0)]).or_else(|| beside([(-1, -1), (1, -1), (-1, 1), (1, 1)]));
+                level.unwrap_or(0) as f32 * HEIGHT_STEP
+            };
             if land.iter().all(|&l| l == flat) {
                 continue;
             }
