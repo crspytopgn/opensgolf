@@ -312,6 +312,12 @@ pub struct Terrain {
     /// the distance to the land (`shore_mask`, `shore_picture`), where the original's pieces leave open water.
     #[serde(skip)]
     pub shore_corners: bool,
+    /// The Curved ground extra (`crate::curves`): the ground's borders are curved, for what is drawn by its type.
+    #[serde(skip)]
+    pub curved: bool,
+    /// With Curved ground, the tiles whose height steps inside them (`crate::steps`).
+    #[serde(skip)]
+    pub steps: std::collections::HashMap<usize, crate::steps::Step>,
     /// Each tile's own corner levels (north-west, north-east, south-west, south-east), as Terrain.dll keeps them: its vertex
     /// array is 3W x 3H, so tiles share no vertices, and golf.exe raises each tile's corners to the course's corner as the
     /// ground uses it (0x449540: `elevateCorner` (level - 3) times per corner from 0x40bfe0, water left at sea level), so a
@@ -369,6 +375,17 @@ const DX4: [i32; 4] = [0, 1, 0, -1];
 const DY4: [i32; 4] = [-1, 0, 1, 0];
 
 impl Terrain {
+    /// The type of ground at `n` x `n` points of every tile, row by row: each tile's own, or with Curved ground what is
+    /// drawn at the point.
+    pub fn type_map(&self, n: usize) -> Vec<u8> {
+        let (w, h) = (self.w.max(1) as usize, self.h.max(1) as usize);
+        if self.curved {
+            return crate::curves::type_map(|x, y| self.inside(x, y).then(|| self.ty[self.tile_index(x, y)]), w, h, n);
+        }
+        let t = |x: usize, y: usize| if self.inside(x as i32, y as i32) { self.ty[self.tile_index(x as i32, y as i32)] } else { 20 };
+        (0..w * h * n * n).map(|k| t(k % (w * n) / n, k / (w * n) / n)).collect()
+    }
+
     pub fn corner_at(&self, x: i32, y: i32) -> i32 {
         self.corner[(y * (self.w + 1) + x) as usize] as i32
     }
@@ -479,6 +496,9 @@ impl Terrain {
         fz = fz.clamp(0.0, self.h as f32 - 0.001);
         let (x, y) = (fx as i32, fz as i32);
         let (u, v) = (fx - x as f32, fz - y as f32);
+        if let Some(s) = self.steps.get(&self.tile_index(x, y)) {
+            return s.height(u, v);
+        }
         let c = self.tile_levels(x, y).map(|l| l as f32);
         let a = c[0] * (1.0 - u) + c[1] * u;
         let b = c[2] * (1.0 - u) + c[3] * u;
@@ -829,6 +849,8 @@ impl Terrain {
             sand_phase: 0,
             water_one: false,
             shore_corners: false,
+            curved: false,
+            steps: Default::default(),
             ..Default::default()
         };
         let mut rng = Rng::new(if seed != 0 { seed } else { 1 });

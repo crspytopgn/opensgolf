@@ -26,6 +26,8 @@ struct Buffer {
     gl_buf: GLuint,
     buffer_type: BufferType,
     size: usize,
+    // OpenSGolf: written again every frame
+    stream: bool,
     // Dimension of the indices for this buffer,
     // used only as a type argument for glDrawElements and can be
     // 1, 2 or 4
@@ -1306,9 +1308,12 @@ impl RenderingBackend for GlContext {
                 glEnable(GL_SCISSOR_TEST);
             }
 
-            if pipeline.params.depth_write {
+            // OpenSGolf: LessOrEqual without writing is tested too (upstream leaves the test out whenever depth is not written)
+            let tested = pipeline.params.depth_write || pipeline.params.depth_test == Comparison::LessOrEqual;
+            if tested {
                 unsafe {
                     glEnable(GL_DEPTH_TEST);
+                    glDepthMask(pipeline.params.depth_write as _);
                     glDepthFunc(pipeline.params.depth_test.into())
                 }
             } else {
@@ -1377,6 +1382,7 @@ impl RenderingBackend for GlContext {
             gl_buf,
             buffer_type: type_,
             size,
+            stream: matches!(usage, BufferUsage::Stream),
             index_type,
         };
 
@@ -1404,7 +1410,14 @@ impl RenderingBackend for GlContext {
         self.cache.store_buffer_binding(gl_target);
         self.cache
             .bind_buffer(gl_target, buffer.gl_buf, buffer.index_type);
-        unsafe { glBufferSubData(gl_target, 0, size as _, data.ptr as _) };
+        unsafe {
+            // OpenSGolf: fresh memory for a buffer written again while the card still draws from it: without it the driver
+            // waits for everything drawn so far, several times a frame
+            if buffer.stream {
+                glBufferData(gl_target, buffer.size as _, std::ptr::null() as *const _, GL_STREAM_DRAW);
+            }
+            glBufferSubData(gl_target, 0, size as _, data.ptr as _)
+        };
         self.cache.restore_buffer_binding(gl_target);
     }
 
@@ -1624,6 +1637,7 @@ impl RenderingBackend for GlContext {
 
         if bits != 0 {
             unsafe {
+                glDepthMask(1); // OpenSGolf: a clear keeps to the mask too
                 glClear(bits);
             }
         }

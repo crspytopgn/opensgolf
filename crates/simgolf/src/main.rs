@@ -25,6 +25,7 @@ mod autosave;
 #[cfg(all(not(target_arch = "wasm32"), feature = "net"))]
 mod autoupdate;
 mod backups;
+mod behind;
 mod beyond;
 mod bounds_ui;
 mod bugreport;
@@ -40,6 +41,9 @@ mod content_profiles;
 mod controls;
 mod controls_ui;
 mod cursor_ui;
+mod curved;
+mod curved_beds;
+mod curved_steps;
 mod cust_ui;
 mod demolish;
 mod edges;
@@ -3785,6 +3789,7 @@ impl Stage {
 
 impl EventHandler for Stage {
     fn update(&mut self) {
+        sysdiag::part(None);
         // macOS: the last frame's autoreleased Cocoa objects go (autorelease.rs)
         #[cfg(target_os = "macos")]
         autorelease::next_frame();
@@ -3897,9 +3902,13 @@ impl EventHandler for Stage {
         if app.dirty {
             let t0 = now();
             app.rebuild_batches(&mut self.g);
+            sysdiag::ground_made();
             app.refresh_trees();
             app.dirty = false;
             app.report_course(false);
+            if now() - t0 > 0.03 {
+                enhanced::guard_restart();
+            }
             if std::env::var_os("SG_TICK_BENCH").is_some() {
                 println!("rebuild: {:.1} ms for a {}x{} map", (now() - t0) * 1000.0, app.terrain.w, app.terrain.h);
             }
@@ -3952,6 +3961,7 @@ impl EventHandler for Stage {
     }
 
     fn draw(&mut self) {
+        sysdiag::part(Some(0));
         // the view on the map (#138: every way of moving it, drags and jumps too)
         self.app.clamp_cam();
         // the edges a phone hides, for what Enhanced widescreen draws at the window's edges (ui.rs safe_extent)
@@ -3967,8 +3977,10 @@ impl EventHandler for Stage {
         }
         // too slow for the Enhanced options in use: the costliest go, a step at a time (enhanced.rs, issue #55)
         if self.png_out.is_none() {
+            sysdiag::frame_note(self.app.clock, miniquad::window::screen_size());
             if let Some((s, what)) = enhanced::guard_frame(self.app.clock) {
                 enhanced::say(&format!("Enhanced graphics: the game is too slow, {what}"));
+                sysdiag::graphics_note(&format!("too slow: {what}"), false);
                 if self.app.apply_enhanced(&mut self.g, s) {
                     self.app.ui_ok &= load_art(&mut self.app, &mut self.g);
                 }
@@ -3982,7 +3994,9 @@ impl EventHandler for Stage {
             }
             None => self.draw_frame(None),
         }
+        sysdiag::part(Some(1));
         self.g.ctx.commit_frame();
+        sysdiag::part(Some(2));
         enhanced::frame_drawn();
         if perf::on() {
             perf::frame_end();

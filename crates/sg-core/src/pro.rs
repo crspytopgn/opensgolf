@@ -340,7 +340,7 @@ impl Club {
             maxr /= 2;
         }
         let (bx, by) = (self.g[g].bx, self.g[g].by);
-        let lie = if inside(bx >> 10, by >> 10) { c.ty[idx(bx >> 10, by >> 10)] } else { crate::course::t::OUT };
+        let lie = if inside(bx >> 10, by >> 10) { c.lie(bx, by) } else { crate::course::t::OUT };
         if matches!(opt, 3 | 1 | -1) && c.h(lie) > 0 {
             self.planner.option = 0;
             self.sound(0x18, None);

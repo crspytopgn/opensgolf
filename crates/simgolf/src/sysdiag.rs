@@ -127,12 +127,125 @@ pub fn gl_strings() -> [String; 4] {
     // GL_SHADING_LANGUAGE_VERSION
 }
 
+/// A laptop with two graphics chips gives a program the weak one unless the program asks: the drivers of both makers look for
+/// these names among what the program exports (build.rs puts them there).
+#[cfg(windows)]
+#[no_mangle]
+#[used]
+#[allow(non_upper_case_globals)]
+pub static NvOptimusEnablement: u32 = 1;
+#[cfg(windows)]
+#[no_mangle]
+#[used]
+#[allow(non_upper_case_globals)]
+pub static AmdPowerXpressRequestHighPerformance: u32 = 1;
+
+/// Puts a line in `graphics.txt` in the save folder (desktop only), or starts it again: which graphics chip drew the game
+/// and how fast, for a player to send along when the game is slow.
+pub fn graphics_note(line: &str, fresh: bool) {
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android", test)))]
+    {
+        use std::io::Write;
+        let dir = crate::app::save_dir();
+        let _ = std::fs::create_dir_all(&dir);
+        let mut o = std::fs::OpenOptions::new();
+        o.create(true).write(true);
+        let f = if fresh { o.truncate(true) } else { o.append(true) }.open(dir.join("graphics.txt"));
+        if let Ok(mut f) = f {
+            let _ = writeln!(f, "{line}");
+        }
+    }
+    #[cfg(any(target_arch = "wasm32", target_os = "android", test))]
+    let _ = (line, fresh);
+}
+
+/// The graphics card's memory and how much of it is free, in megabytes, where the driver tells (NVIDIA's).
+pub fn card_memory() -> Option<(i32, i32)> {
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
+    {
+        use miniquad::gl;
+        let mut v = [0i32; 2];
+        // SAFETY: queries on the current context; one the driver does not know leaves the value as it was and an error,
+        // which is taken off again
+        unsafe {
+            gl::glGetIntegerv(0x9048, &mut v[0]); // GPU_MEMORY_INFO_TOTAL_AVAILABLE_MEMORY_NVX
+            gl::glGetIntegerv(0x9049, &mut v[1]); // GPU_MEMORY_INFO_CURRENT_AVAILABLE_VIDMEM_NVX
+            while gl::glGetError() != 0 {}
+        }
+        (v[0] > 0).then_some((v[0] / 1024, v[1] / 1024))
+    }
+    #[cfg(any(target_arch = "wasm32", target_os = "android"))]
+    None
+}
+
+thread_local! {
+    /// Seconds spent in the game's own work, in drawing, and in handing the frame to the driver, since the last note; the
+    /// ground made again, and the time of the last mark.
+    static PARTS: std::cell::Cell<([f64; 3], u32, f64)> = const { std::cell::Cell::new(([0.0; 3], 0, 0.0)) };
+}
+
+/// Marks the end of a part of the frame (0 the game's work, 1 drawing, 2 the driver), or its start (None).
+pub fn part(of: Option<usize>) {
+    let now = miniquad::date::now();
+    PARTS.with(|p| {
+        let (mut t, n, last) = p.get();
+        if let Some(i) = of {
+            t[i] += now - last;
+        }
+        p.set((t, n, now));
+    });
+}
+
+/// The ground was made again.
+pub fn ground_made() {
+    PARTS.with(|p| {
+        let (t, n, last) = p.get();
+        p.set((t, n + 1, last));
+    });
+}
+
+/// Called once per drawn frame: the frame rate goes in `graphics.txt` after half a minute, then every two minutes.
+pub fn frame_note(now: f64, size: (f32, f32)) {
+    use std::cell::Cell;
+    thread_local! {
+        /// (start of the count, frames in it, when it is next written)
+        static COUNT: Cell<(f64, u32, f64)> = const { Cell::new((-1.0, 0, 30.0)) };
+    }
+    let (start, frames, next) = COUNT.with(|c| c.get());
+    if start < 0.0 {
+        return COUNT.with(|c| c.set((now, 0, now + 30.0)));
+    }
+    // the last ten seconds before it is written
+    if now < next - 10.0 {
+        PARTS.with(|p| p.set(([0.0; 3], 0, p.get().2)));
+        return COUNT.with(|c| c.set((now, 0, next)));
+    }
+    if now < next {
+        return COUNT.with(|c| c.set((start, frames + 1, next)));
+    }
+    let s = crate::enhanced::settings();
+    let fps = frames as f64 / (now - start).max(0.1);
+    let (t, ground, _) = PARTS.with(|p| p.get());
+    let ms = t.map(|t| t * 1000.0 / frames.max(1) as f64);
+    let card = card_memory().map_or(String::new(), |(all, free)| format!("; card memory {free} MB free of {all}"));
+    let on = if s.enabled { "on" } else { "off" };
+    graphics_note(
+        &format!(
+            "{fps:.1} frames a second at {:.0}x{:.0}, Enhanced {on}; each frame: game {:.1} ms, drawing {:.1} ms, driver {:.1} ms; ground made {ground} times{card}",
+            size.0, size.1, ms[0], ms[1], ms[2]
+        ),
+        false,
+    );
+    COUNT.with(|c| c.set((now, 0, now + 120.0)));
+}
+
 /// The check at start: the driver must give OpenGL 2.1 or later in hardware. Windows' own stand-in, "GDI Generic" (OpenGL
 /// 1.1 in software, what a Windows program gets without a real driver, e.g. a 64-bit ARM program on a PC whose graphics
 /// driver has no OpenGL for ARM programs) cannot run the game: a message says what to do and the program ends.
 pub fn check_gl() {
     let [vendor, renderer, version, glsl] = gl_strings();
     println!("GL: {vendor} / {renderer} / {version} / GLSL {glsl}");
+    graphics_note(&format!("OpenSGolf {}\ngraphics: {vendor} / {renderer} / {version}", env!("CARGO_PKG_VERSION")), true);
     let num = version
         .split(|c: char| !(c.is_ascii_digit() || c == '.'))
         .find(|s| !s.is_empty())

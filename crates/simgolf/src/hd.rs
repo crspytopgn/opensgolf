@@ -216,6 +216,7 @@ impl App {
             g.ctx.delete_texture(t);
         }
         // terrain: drop the textures and rebuild the meshes, which load them again
+        self.curved.forget(g);
         for t in self.textures.drain().filter_map(|(_, t)| t) {
             g.ctx.delete_texture(t);
         }
@@ -241,6 +242,9 @@ impl App {
         for (_, t) in self.red_tex.drain() {
             g.ctx.delete_texture(t);
         }
+        // the bent flower beds are made again from the new pictures
+        self.beds.forget();
+        self.beds_again(g);
         true
     }
 }
@@ -337,9 +341,62 @@ fn free_target(g: &mut Gfx, t: MsaaTarget) {
 // ---- loaders (only called while HD is active) --------------------------------------------------------------------------------
 
 fn finish(g: &mut Gfx, img: &Rgba, w: u32, h: u32) -> Image {
+    let small = smaller(img, w, h);
+    let img = small.as_ref().unwrap_or(img);
     let tex = g.texture_hd(img);
     track(tex);
     Image { tex: Some(tex), w: w as f32, h: h as f32 }
+}
+
+/// An interface picture at twice the original's size instead of the pack's four times: the 800 x 600 screens are drawn at
+/// 1.8 times that on a 1080p display, and the hundred or so kept loaded took over four gigabytes of the graphics card's
+/// memory. The full size only on a bigger display whose card says it has room.
+fn smaller(img: &Rgba, w: u32, h: u32) -> Option<Rgba> {
+    if w == 0 || h == 0 || img.w < w * 4 || img.h < h * 4 || img.w % 2 != 0 || img.h % 2 != 0 {
+        return None;
+    }
+    #[cfg(not(test))]
+    if miniquad::window::screen_size().1 > 1440.0 && crate::sysdiag::card_memory().is_some_and(|(all, _)| all >= 9000) {
+        return None;
+    }
+    Some(halved(img))
+}
+
+/// A picture at half its size: each pixel the mean of four, by their opacity.
+fn halved(img: &Rgba) -> Rgba {
+    let (w, h) = (img.w as usize / 2, img.h as usize / 2);
+    let mut px = Vec::with_capacity(w * h * 4);
+    for y in 0..h {
+        for x in 0..w {
+            let at = |dx: usize, dy: usize| {
+                let k = ((y * 2 + dy) * img.w as usize + x * 2 + dx) * 4;
+                &img.px[k..k + 4]
+            };
+            let four = [at(0, 0), at(1, 0), at(0, 1), at(1, 1)];
+            let a: u32 = four.iter().map(|p| p[3] as u32).sum();
+            for c in 0..3 {
+                let v = if a > 0 {
+                    (four.iter().map(|p| p[c] as u32 * p[3] as u32).sum::<u32>() + a / 2) / a
+                } else {
+                    four.iter().map(|p| p[c] as u32).sum::<u32>() / 4
+                };
+                px.push(v as u8);
+            }
+            px.push(((a + 2) / 4) as u8);
+        }
+    }
+    Rgba { w: w as u32, h: h as u32, px }
+}
+
+#[cfg(test)]
+mod smaller_tests {
+    use super::*;
+
+    #[test]
+    fn a_halved_picture_keeps_colours_by_opacity() {
+        let img = Rgba { w: 2, h: 2, px: vec![200, 0, 0, 255, 200, 0, 0, 255, 0, 0, 0, 0, 0, 0, 0, 0] };
+        assert_eq!(halved(&img).px, [200, 0, 0, 128]);
+    }
 }
 
 /// ui::load_pcx from the pack. The pack's transparency is the port's magenta key plus the file's own key colour; a load
@@ -502,6 +559,11 @@ pub(crate) fn pieces_in_rects(label: &[u32], w: usize, h: usize, rects: &[(f32, 
         .collect()
 }
 
+/// A terrain picture from the pack, for the Curved ground extra's own (curved.rs).
+pub fn picture(path: &Path) -> Option<Rgba> {
+    Some(pack()?.image(&key_of(path)?)?.0)
+}
+
 /// A terrain texture (BMP or TGA under Data/Textures) from the pack, mipmapped like the classic one.
 pub fn texture(g: &mut Gfx, path: &Path) -> Option<TextureId> {
     let (img, _, _) = pack()?.image(&key_of(path)?)?;
@@ -519,6 +581,8 @@ pub struct HdSprite {
     /// For a sprite drawn in another palette than its file's (colour variants of trees, buildings...): per frame, the colour
     /// change of each source pixel (variant palette minus the file's palette), spread smoothly over the HD pixels.
     delta: Option<Vec<Vec<[i16; 3]>>>,
+    /// A picture the game made itself (curved_beds.rs), in place of the files.
+    made: Option<Rgba>,
 }
 
 /// The pack's frames for a sprite loaded from `flc` (in the palette of `pal` when given), or None when the pack has no
@@ -535,7 +599,7 @@ pub fn sprite(flc: &Path, pal: Option<&Path>, s: &sg_core::sprites::Sprite) -> O
         Some(pal) => Some(palette_delta(flc, pal)?),
         None => None,
     };
-    Some(HdSprite { files, w: e.w, h: e.h, scale: p.scale, delta })
+    Some(HdSprite { files, w: e.w, h: e.h, scale: p.scale, delta, made: None })
 }
 
 fn palette_delta(flc: &Path, pal: &Path) -> Option<Vec<Vec<[i16; 3]>>> {
@@ -575,8 +639,16 @@ fn palette_delta(flc: &Path, pal: &Path) -> Option<Vec<Vec<[i16; 3]>>> {
 }
 
 impl HdSprite {
+    /// A picture made by the game for a sprite of one frame, `w` x `h` in the sprite's pixels.
+    pub fn of(img: Rgba, w: u32, h: u32) -> HdSprite {
+        HdSprite { files: Vec::new(), w, h, scale: img.w / w.max(1), delta: None, made: Some(img) }
+    }
+
     /// Frame `i` at the pack's resolution.
     pub fn frame(&self, i: usize) -> Option<Rgba> {
+        if let Some(m) = &self.made {
+            return Some(m.clone());
+        }
         let mut img = decode_png(&read_picture(self.files.get(i)?)?)?;
         if img.w != self.w * self.scale || img.h != self.h * self.scale {
             return None;

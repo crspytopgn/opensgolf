@@ -260,7 +260,14 @@ pub fn run(spec: &Spec, plan: Plan, shared: &Shared) -> Result<(), String> {
     // Real-ESRGAN runs on the graphics card: one runner, in batches
     let threads = if matches!(spec.method, Method::Esrgan(_)) { 1 } else { spec.threads.max(1) };
     std::thread::scope(|sc| {
-        let workers: Vec<_> = (0..threads).map(|_| sc.spawn(|| worker(spec, shared, &todo, &next))).collect();
+        let workers: Vec<_> = (0..threads)
+            .map(|_| {
+                sc.spawn(|| {
+                    in_the_background();
+                    worker(spec, shared, &todo, &next)
+                })
+            })
+            .collect();
         let mut last = std::time::Instant::now();
         while !workers.iter().all(|w| w.is_finished()) {
             std::thread::sleep(std::time::Duration::from_millis(50));
@@ -888,6 +895,20 @@ impl App {
                 true
             }
         }
+    }
+}
+
+/// Lets the game go first on this thread's processor (Windows; elsewhere the scheduler is fair to it as it is).
+fn in_the_background() {
+    #[cfg(windows)]
+    {
+        extern "system" {
+            fn GetCurrentThread() -> isize;
+            fn SetThreadPriority(thread: isize, priority: i32) -> i32;
+        }
+        const LOWEST: i32 = -2;
+        // SAFETY: plain calls on the thread itself
+        unsafe { SetThreadPriority(GetCurrentThread(), LOWEST) };
     }
 }
 

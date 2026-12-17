@@ -239,6 +239,12 @@ struct SdfUniforms {
     edge: f32,
 }
 
+/// Moves what `mvp` draws `by` world units towards the camera in depth only: what lies on the ground is drawn over it
+/// though the two are cut into triangles differently.
+pub fn nearer(mvp: &mut [f32; 16], proj: &Mat4, by: f32) {
+    mvp[14] += proj.0[10] * by;
+}
+
 /// Which fixed state a draw uses.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
@@ -260,6 +266,8 @@ pub struct Gfx {
     pub ctx: Box<dyn RenderingBackend>,
     solid: Pipeline,
     overlay: Pipeline,
+    /// What lies on the ground: hidden where land in front of it is higher.
+    lying: Pipeline,
     flat: Pipeline,
     /// Enhanced graphics (enhanced.rs): the overlay and flat states blending premultiplied colours, used for the textures in
     /// `premul` (made while Enhanced's smooth interface option was on); every other texture draws as it always has.
@@ -374,6 +382,7 @@ impl Gfx {
         };
         let solid = pipe(shader, Comparison::Less, true, None);
         let overlay = pipe(shader, Comparison::Less, false, blend);
+        let lying = pipe(shader, Comparison::LessOrEqual, false, blend);
         let flat = pipe(shader, Comparison::Always, false, blend);
         let pm = Some(BlendState::new(Equation::Add, BlendFactor::One, BlendFactor::OneMinusValue(BlendValue::SourceAlpha)));
         let overlay_pm = pipe(shader, Comparison::Less, false, pm);
@@ -388,6 +397,7 @@ impl Gfx {
             ctx,
             solid,
             overlay,
+            lying,
             flat,
             overlay_pm,
             flat_pm,
@@ -549,6 +559,30 @@ impl Gfx {
         kept_or(img, flags, || self.texture_made(img, mipmaps, enhanced))
     }
 
+    /// A square page that pictures are put into one at a time (`page_part`), made as `texture` makes a ground picture.
+    pub fn page(&mut self, size: u32, colour: [u8; 4]) -> TextureId {
+        let img = Rgba { w: size, h: size, px: colour.repeat((size * size) as usize) };
+        self.texture_made(&img, true, true)
+    }
+
+    /// Puts a square picture `s` texels across into a page; its smaller versions are made again by the caller.
+    pub fn page_part(&mut self, page: TextureId, at: (i32, i32), s: i32, px: &[u8]) {
+        if self.is_premul(page) && px.chunks_exact(4).any(|p| p[3] != 255) {
+            let mut px = px.to_vec();
+            for p in px.chunks_exact_mut(4) {
+                let a = p[3] as u32;
+                p[..3].iter_mut().for_each(|c| *c = ((*c as u32 * a + 127) / 255) as u8);
+            }
+            return self.ctx.texture_update_part(page, at.0, at.1, s, s, &px);
+        }
+        self.ctx.texture_update_part(page, at.0, at.1, s, s, px);
+    }
+
+    pub fn delete_page(&mut self, page: TextureId) {
+        self.ctx.delete_texture(page);
+        self.premul.remove(&page);
+    }
+
     fn texture_made(&mut self, img: &Rgba, mipmaps: bool, enhanced: bool) -> TextureId {
         // transparent pixels still carry the art's key colour (magenta); smoothing would blend it into the edges
         let bled;
@@ -639,6 +673,16 @@ impl Gfx {
         self.ctx.apply_bindings(&Bindings { vertex_buffers: vec![mesh.vb], index_buffer: mesh.ib, images: vec![tex] });
         self.ctx.apply_uniforms(UniformsSource::table(u));
         self.ctx.draw(0, mesh.count, 1);
+    }
+
+    /// A mesh lying on the ground (a path, mud), blended over it, hidden where higher land stands in front.
+    pub fn draw_lying(&mut self, mesh: &Mesh, tex: TextureId, u: &Uniforms, proj: &Mat4) {
+        if self.is_premul(tex) || self.is_sdf(tex) {
+            return self.draw_mesh(Mode::Overlay, mesh, tex, u);
+        }
+        let (p, mut u) = (self.lying, *u);
+        nearer(&mut u.mvp, proj, 25.0);
+        self.draw_mesh_with(&p, mesh, &[tex], UniformsSource::table(&u));
     }
 
     /// A mesh with another pipeline and its own textures and uniforms (the effects' shaders, fx.rs).

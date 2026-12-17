@@ -383,8 +383,11 @@ vec3 mown(vec3 c) {
     // two holes' tiles the bands would swirl
     vec2 n = 1.0 / (fx4.yz * 100.0);
     vec2 dir = texture2D(reflt, (floor(q * n) + 0.5) / n).rg;
-    c = mix(c, evened(1.0 / 6.0), m.b);
-    c = mix(c, evened(0.125), m.a);
+    if (water.w < 0.5) {
+        // (curved.rs evens its own pictures)
+        c = mix(c, evened(1.0 / 6.0), m.b);
+        c = mix(c, evened(0.125), m.a);
+    }
     vec2 d = dir * 2.0 - 1.0;
     d = d / max(length(d), 0.001);
     vec2 p = vec2(dot(w_pos.xz, d), dot(w_pos.xz, vec2(-d.y, d.x)));
@@ -481,12 +484,15 @@ float rings(vec2 p, float t, float s, float k) {
 void main() {
     vec4 lm = texture2D(lmap, lm_uv);
     vec4 tc = texture2D(tex, uv);
+    // fx4.x 1: the water in the Curved ground extra's pictures (curved.rs), its strength in their alpha, over the ground
+    bool own = fx4.x > 0.5;
+    if (own && tc.a < 0.01) discard;
     vec4 c = tc * color;
     c.rgb *= light(lm);
     // where the picture is the water itself and not its bank (rocks, grass, sand drawn into the edge pieces): close to the
     // texture's own middle colour, read from a small mip level
     vec3 ref = texture2D(tex, vec2(0.5, 0.5), 5.0).rgb;
-    float wet = 1.0 - smoothstep(0.10, 0.26, length(tc.rgb - ref));
+    float wet = own ? 1.0 : 1.0 - smoothstep(0.10, 0.26, length(tc.rgb - ref));
     float sd = (lm.b - 0.5) * 6.0; // tiles into the water from the shore (fx.rs: up to three)
     float t = water.x;
     bool truer = fx3.w > 0.0;
@@ -590,7 +596,7 @@ void main() {
     float band = 1.0 - smoothstep(0.03, 0.28, sd);
     float wash = 0.5 + 0.5 * sin(sd * 38.0 - t * 1.6 + noise(w_pos.xz * 0.05) * 6.0);
     float foam = band * smoothstep(0.45, 0.95, wash * (0.6 + 0.6 * noise(w_pos.xz * 0.12 + t * 0.2)));
-    float wetfoam = 1.0 - smoothstep(0.14, 0.40, length(tc.rgb - ref));
+    float wetfoam = own ? 1.0 : 1.0 - smoothstep(0.14, 0.40, length(tc.rgb - ref));
     c.rgb = mix(c.rgb, vec3(0.94, 0.97, 1.0) * light(lm), foam * 0.55 * wetfoam * step(0.0, sd) * (1.0 - ice));
     if (fx3.z > 1.5) {
         // the shoreline: two lines of water lapping in and out, the nearer one bright, a wet sheen behind them, and the

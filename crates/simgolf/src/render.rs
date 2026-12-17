@@ -10,7 +10,7 @@ use sg_core::decor::WEEDY_BED;
 use sg_core::economy::{Economy, STAFF_KINDS};
 use sg_core::lang::{tr, trf};
 use sg_core::sprites::SPRITE_UNITS_PER_PIXEL;
-use sg_core::terrain::{DEPTH_RANGE, TILE_SIZE};
+use sg_core::terrain::{DEPTH_RANGE, HEIGHT_STEP, TILE_SIZE};
 
 #[derive(Clone, Copy, Debug)]
 pub struct Rect {
@@ -90,11 +90,12 @@ impl App {
                 g.draw_mesh(Mode::Solid, &b.mesh, b.tex, &lit);
             }
             for b in self.high_batches.iter().chain(&self.path_batches).chain(&self.mud_batches) {
-                g.draw_mesh(Mode::Overlay, &b.mesh, b.tex, &overlay);
+                g.draw_lying(&b.mesh, b.tex, &overlay, &proj);
             }
         }
         self.mv = mv.0;
         self.upp = upp;
+        self.behind_update();
         // the water's glints go onto the frame in the tile loop (0x411574), before the queued sprites
         self.draw_water_glints(g);
         // Enhanced graphics' grass tufts (fx_life.rs), on the ground and under the sprites
@@ -328,6 +329,17 @@ impl App {
             }
             let (x, z) = if smooth { (shown[i].0, shown[i].1) } else { (p.x, p.z) };
             let y = if p.beyond > 0.0 { self.beyond_height(x, z) } else { self.terrain.height_at(x, z) };
+            // scenery behind a cliff's top, more than half of it hidden
+            if (p.tree || p.scenic || p.ambient) && p.beyond == 0.0 {
+                let (a, b) = self.terrain.tile_of(x, z);
+                let up = self.behind_land(a, b);
+                if up > HEIGHT_STEP {
+                    let tall = p.body.map_or(0.0, |b| self.sprites[b].s.anchor_y as f32) * s * p.scale;
+                    if (up - p.lift) * uy > tall * 0.5 {
+                        continue;
+                    }
+                }
+            }
             items.push((mv[2] * x + mv[6] * y + mv[10] * z, i));
         }
         items.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));

@@ -8,7 +8,7 @@
 use crate::app::App;
 use crate::fx_life::{hash, Dots};
 use crate::gfx::{Gfx, Mode, Uniforms};
-use sg_core::terrain::{Terrain, TILE_SIZE};
+use sg_core::terrain::{Terrain, HEIGHT_STEP, TILE_SIZE};
 
 /// How far the light map's signed distance to the shore reaches each way, in tiles (fx.rs `build_lightmap`; the shaders
 /// decode it with the same 3).
@@ -252,7 +252,7 @@ impl App {
         if s.water_life {
             for ty in y0..y1 {
                 for tx in x0..x1 {
-                    if self.terrain.type_at(tx, ty) != water_ty {
+                    if self.terrain.type_at(tx, ty) != water_ty || self.behind_land(tx, ty) > HEIGHT_STEP {
                         continue;
                     }
                     let Some(body) = ponds.body_at(tx, ty) else { continue };
@@ -358,7 +358,7 @@ impl App {
                     let groups = (body.tiles.len() / 40).clamp(1, 4);
                     for gi in 0..groups as u32 {
                         let home = body.open[(hash(bs, 100 + gi) * body.open.len() as f32) as usize % body.open.len()];
-                        if !on_screen(&home) {
+                        if !on_screen(&home) || self.behind_land(home.0, home.1) > HEIGHT_STEP {
                             continue;
                         }
                         // away from any ice at the edges
@@ -425,7 +425,7 @@ impl App {
                     let way = if hash(ks, 5) < 0.5 { 1.0 } else { -1.0 };
                     let silver = tc([0.78, 0.82, 0.86], 1.0);
                     let splash = tc([0.92, 0.96, 1.0], 0.9);
-                    if f < FISH_JUMP {
+                    if f < FISH_JUMP && !self.lies_behind(c[0], c[2]) {
                         let p = f / FISH_JUMP;
                         let x = (way * (p - 0.5) * 6.0).round();
                         let y = (8.0 * (std::f32::consts::PI * p).sin()).round();
@@ -470,6 +470,9 @@ impl App {
         }
         // the rings on the water's surface, thin lines in the plane of the water
         for (c, r, al) in rings {
+            if self.lies_behind(c[0], c[2]) {
+                continue;
+            }
             let pts: Vec<[f32; 3]> = (0..20)
                 .map(|i| {
                     let a = i as f32 / 20.0 * std::f32::consts::TAU;
@@ -512,7 +515,7 @@ impl App {
         for b in y0..y1 {
             for a in x0..x1 {
                 let i = sg_core::course::idx(a, b);
-                if i >= depth.len() || self.course.ty[i] != sg_core::course::t::WATER {
+                if i >= depth.len() || self.course.ty[i] != sg_core::course::t::WATER || self.behind_land(a, b) > HEIGHT_STEP {
                     continue;
                 }
                 let (cx, cz) = self.terrain.tile_centre(a, b);

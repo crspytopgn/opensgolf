@@ -343,6 +343,9 @@ impl App {
                     continue;
                 }
                 let Some((sx, sy)) = self.tile_on_screen(x, y) else { continue };
+                if self.behind_land(x, y) > sg_core::terrain::HEIGHT_STEP {
+                    continue;
+                }
                 if self.look_rng.below(3) == 0 || ez < 4 {
                     continue;
                 }
@@ -401,8 +404,19 @@ impl App {
                 let (cx, cz) = self.terrain.tile_centre(a, b);
                 let cy = self.terrain.height_at(cx, cz);
                 let centre_key = mv[2] * cx + mv[6] * cy + mv[10] * cz;
+                let hidden = self.behind_land(a, b);
                 for r in sg_core::decor::bank_rocks(&self.course, a, b, rot, theme) {
                     let (x, y, w, h) = r.sheet;
+                    // behind a cliff's top, more than half of it hidden
+                    let hidden = if hidden > 0.0 && down.abs() > 1e-6 {
+                        let (ox, oy) = (r.dx as f32 * k, r.dy as f32 * k / down);
+                        hidden.max(self.behind_from([cx + rx * ox + fx * oy, cy, cz + rz * ox + fz * oy])) * uy
+                    } else {
+                        0.0
+                    };
+                    if hidden > 8.0 && hidden > (r.ay - r.dy) as f32 * k - h as f32 * k * 0.5 {
+                        continue;
+                    }
                     let (l, t) = ((r.dx - r.ax) as f32, (r.dy - r.ay) as f32);
                     let corner = |px: f32, py: f32, tu: f32, tv: f32| {
                         let (ox, oy) = (px * k, -py * k);

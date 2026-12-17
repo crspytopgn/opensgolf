@@ -116,11 +116,12 @@ pub fn build_detail(t: &Terrain, n: usize) -> Rgba {
         }
         o
     };
+    let ground = t.type_map(n);
     for j in 0..h {
         for i in 0..w {
             let (tx, ty) = (i / n, j / n);
             let k = ty * tw + tx;
-            let (mask, grass) = kind(t.type_at(tx as i32, ty as i32));
+            let (mask, grass) = kind(ground[j * w + i] as i32);
             // world position of the texel
             let (x, z) = ((i as f32 + 0.5) / n as f32 * TILE_SIZE, (j as f32 + 0.5) / n as f32 * TILE_SIZE);
             // puddles gather only at the noise's peaks (and more in hollows), so they stay small and scattered

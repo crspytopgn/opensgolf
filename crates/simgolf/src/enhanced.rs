@@ -640,12 +640,24 @@ thread_local! {
 
 const GUARD_GRACE: f64 = 8.0;
 
+/// The ground was made again this frame: on a Huge or Giant map that takes a while at each touch of a tool, which says
+/// nothing about how fast the game draws, so the guard starts its count again.
+pub fn guard_restart() {
+    GUARD.with(|g| g.set((-1.0, 0, -1.0)));
+}
+
 /// Called once per drawn frame with the time in seconds: the settings to change to when the game is too slow for the
 /// ones in use, and what was turned off (a text key), else None.
 pub fn guard_frame(now: f64) -> Option<(Settings, &'static str)> {
     let s = settings();
     if !s.enabled {
         GUARD.with(|g| g.set((-1.0, 0, -1.0)));
+        return None;
+    }
+    // while the HD pack is being made the processor is busy with that, which says nothing about the graphics
+    if crate::hd_make::running().is_some() {
+        GUARD.with(|g| g.set((-1.0, 0, -1.0)));
+        GRACE.with(|g| g.set(now + GUARD_GRACE));
         return None;
     }
     let grace = GRACE.with(|g| {
@@ -741,6 +753,14 @@ fn safe(s: Settings) -> Settings {
 /// At start up, before any art is loaded: the saved settings, with the master switch from `--enhanced` or
 /// `--classic-render` for this run when given (not saved).
 pub fn init(force: Option<bool>) {
+    // the options as they were before the game found itself too slow, put there to be used once
+    let again = crate::app::save_dir().join("enhanced_again.json");
+    if let Some(a) = std::fs::read_to_string(&again).ok().and_then(|t| serde_json::from_str::<Settings>(&t).ok()) {
+        sg_core::fsutil::remove_file(&again);
+        save(&a);
+        // (saving it switched on leaves the start-up marker, which is this start's own)
+        sg_core::fsutil::remove_file(&crate::app::save_dir().join(TRIAL_FILE));
+    }
     let mut s = saved();
     let trial = crate::app::save_dir().join(TRIAL_FILE);
     if force != Some(true) && sg_core::fsutil::exists(&trial) {

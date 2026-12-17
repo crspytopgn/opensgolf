@@ -4007,6 +4007,8 @@ STR_EXTRAS_BOUNDS                       : Hole boundaries and out of bounds
 STR_EXTRAS_DESC_BOUNDS                  :Adds a Boundary brush to Hole Stats to paint a hole's playing area. Golfers aim inside it, and a ball that stops outside is out of bounds (replayed with a penalty stroke).
 STR_EXTRAS_COMEBACKS                    : Golfers who quit come back
 STR_EXTRAS_DESC_COMEBACKS               :In the original a golfer who quits or resigns never plays at your club again, so fewer and fewer golfers come. With this on, each month about a quarter of them come back as visitors.
+STR_EXTRAS_CURVES                       : Curved ground
+STR_EXTRAS_DESC_CURVES                  :Fairways, greens, bunkers, woods, water and flower beds get flowing edges instead of square ones, tees are rounded, and creeks and paths run smoothly. Stone walls follow the shores and the raised tees. A ball plays from the ground you see it on. You build on the same tiles as ever.
 STR_EXTRAS_FAST_SPEED                   : Faster top speed (x16)
 STR_EXTRAS_DESC_FAST_SPEED              :Lets the game speed go up to x16 after x8, for skipping long stretches. How fast it really runs depends on your computer.
 STR_EXTRAS_MONEY_SPLIT                  : Loan interest on its own line
