@@ -127,7 +127,9 @@ pub fn find(t: &Terrain) -> HashMap<usize, Step> {
     let corner = |x: i32, y: i32, tee: bool| {
         let of = |dx: i32, dy: i32, lot: bool| {
             let (a, b) = (x - dx, y - dy);
-            ty(a, b).filter(|&k| !level(k) && k != 20 && (!tee || matches!(k, 21 | 22) == lot)).map(|_| t.tile_levels(a, b)[(dy * 2 + dx) as usize])
+            ty(a, b)
+                .filter(|&k| !level(k) && k != 20 && (!tee || matches!(k, 21 | 22) == lot))
+                .map(|_| t.tile_levels(a, b)[(dy * 2 + dx) as usize])
         };
         let top = |lot: bool| [(0, 0), (1, 0), (0, 1), (1, 1)].iter().filter_map(|&(dx, dy)| of(dx, dy, lot)).max();
         top(false).or_else(|| top(true))

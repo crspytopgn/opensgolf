@@ -450,11 +450,7 @@ impl App {
         let g = self.club.pro_aiming()?;
         let gg = &self.club.g[g];
         let (bx, by) = (gg.bx, gg.by);
-        let lie = if sg_core::course::inside(bx >> 10, by >> 10) {
-            self.course.lie(bx, by)
-        } else {
-            sg_core::course::t::OUT
-        };
+        let lie = if sg_core::course::inside(bx >> 10, by >> 10) { self.course.lie(bx, by) } else { sg_core::course::t::OUT };
         let hazard = self.course.h(lie) > 0;
         let p = self.aim.unwrap_or_default();
         let opt = self.club.planner.option;

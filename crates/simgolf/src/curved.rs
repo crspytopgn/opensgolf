@@ -200,6 +200,9 @@ fn even(img: &Rgba, off: f32) -> Rgba {
     out
 }
 
+/// A triangle of the tile and the picture on it.
+type Piece = ([[f32; 2]; 3], Option<Arc<Rgba>>);
+
 /// A tile to draw and all it takes.
 struct Job {
     tile: usize,
@@ -221,7 +224,7 @@ struct Job {
     ravine: Option<Arc<Rgba>>,
     /// Rocks, marsh and buildings keep the picture the original picks for each of the tile's triangles: its corners in the
     /// tile and the picture.
-    own: Vec<([[f32; 2]; 3], Option<Arc<Rgba>>)>,
+    own: Vec<Piece>,
 }
 
 fn smooth(a: f32, b: f32, x: f32) -> f32 {
@@ -338,7 +341,7 @@ impl Job {
                 let kind = if play { h.on } else { h.across };
                 let s = if play { 1.0 } else { -1.0 };
                 // the art's light comes from the lower right of the tile
-                let up = -(h.nx + h.ny) * s * 0.7071;
+                let up = -(h.nx + h.ny) * s * std::f32::consts::FRAC_1_SQRT_2;
                 let (deep, dark) = if kind.sunk() { (0.085, 0.62) } else { (0.045, 0.42) };
                 let facing = if up > 0.0 { 0.35 + 0.65 * up } else { 0.35 * (1.0 + up) };
                 let shade = if d > half { (1.0 - smooth(half, half + deep, d)) * dark * facing } else { 0.0 };
@@ -399,7 +402,7 @@ impl Job {
         let stone = {
             let g = 78.0 + 46.0 * noise(wx * 19.0, wy * 19.0 + 5.0) + 14.0 * noise(wx * 41.0, wy * 37.0);
             // the bank away from the light is dark
-            let lit = 1.0 + 0.45 * (n[0] + n[1]) * 0.7071;
+            let lit = 1.0 + 0.45 * (n[0] + n[1]) * std::f32::consts::FRAC_1_SQRT_2;
             [g * 1.04 * lit, g * lit, g * 0.90 * lit]
         };
         let bank = wide + 0.045 + 0.012 * noise(wx * 13.0 + 1.0, wy * 13.0);
@@ -540,7 +543,11 @@ impl App {
                     std::array::from_fn(|i| {
                         let (a, b) = (x + i as i32 - 1, y + j as i32 - 1);
                         let wet = t.inside(a, b) && Kind::of(t.ty[t.tile_index(a, b)]) == Kind::Water;
-                        if wet { (t.variation[t.tile_index(a, b)].min(2)) as f32 } else { 0.0 }
+                        if wet {
+                            (t.variation[t.tile_index(a, b)].min(2)) as f32
+                        } else {
+                            0.0
+                        }
                     })
                 });
                 let slopes = hood.own() == Kind::Water && depth.iter().flatten().any(|&d| d != depth[1][1]);
@@ -600,7 +607,9 @@ impl App {
                 let pieces: Vec<_> = if keeps {
                     let (ox, oz) = (x as f32 * TILE_SIZE - w as f32 * TILE_SIZE * 0.5, y as f32 * TILE_SIZE - h as f32 * TILE_SIZE * 0.5);
                     tris.iter()
-                        .map(|t| (t.v.each_ref().map(|v| [(v.x - ox) / TILE_SIZE, (v.z - oz) / TILE_SIZE]), (t.tex_type, t.set, t.variation)))
+                        .map(|t| {
+                            (t.v.each_ref().map(|v| [(v.x - ox) / TILE_SIZE, (v.z - oz) / TILE_SIZE]), (t.tex_type, t.set, t.variation))
+                        })
                         .collect()
                 } else {
                     Vec::new()

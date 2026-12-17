@@ -1801,7 +1801,13 @@ impl Club {
         self.scenery_glance(c, rng, g);
         // Ball tile and type, before the ball moves this tick.
         let (ba, bb) = (self.g[g].bx >> 10, self.g[g].by >> 10);
-        let bt = if c.curved { c.lie(self.g[g].bx, self.g[g].by) } else if c.oob(ba, bb) { t::OUT } else { c.ty[idx(ba, bb)] };
+        let bt = if c.curved {
+            c.lie(self.g[g].bx, self.g[g].by)
+        } else if c.oob(ba, bb) {
+            t::OUT
+        } else {
+            c.ty[idx(ba, bb)]
+        };
         self.needs(c, rng, g);
         let (ga, gb) = (self.g[g].x >> 10, self.g[g].y >> 10);
         let gt = flat(ga, gb).map(|i| c.ty[i]).unwrap_or(t::OUT);
@@ -4361,7 +4367,8 @@ mod soak {
         for i in 0..n() * n() {
             let (x, y) = ((i / n()) * 1024, (i % n()) * 1024);
             assert_eq!(c.lie(x + 512, y + 512), plain[i as usize], "tile {}, {}", i / n(), i % n());
-            moved += [(20, 20), (1000, 20), (20, 1000), (1000, 1000)].iter().filter(|p| c.lie(x + p.0, y + p.1) != plain[i as usize]).count();
+            moved +=
+                [(20, 20), (1000, 20), (20, 1000), (1000, 1000)].iter().filter(|p| c.lie(x + p.0, y + p.1) != plain[i as usize]).count();
         }
         assert!(moved > 0, "no corner is rounded");
     }

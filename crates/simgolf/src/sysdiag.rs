@@ -225,7 +225,7 @@ pub fn frame_note(now: f64, size: (f32, f32)) {
     }
     let s = crate::enhanced::settings();
     let fps = frames as f64 / (now - start).max(0.1);
-let (t, ground, _) = PARTS.with(|p| p.get());
+    let (t, ground, _) = PARTS.with(|p| p.get());
     let ms = t.map(|t| t * 1000.0 / frames.max(1) as f64);
     let card = card_memory().map_or(String::new(), |(all, free)| format!("; card memory {free} MB free of {all}"));
     let on = if s.enabled { "on" } else { "off" };

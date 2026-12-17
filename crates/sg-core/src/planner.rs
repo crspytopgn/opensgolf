@@ -1086,7 +1086,13 @@ pub fn preview(cl: &mut Club, c: &mut Course, rng: &mut ExeRng, g: usize, wx: i3
     while cl.g[g].speed != 0 && ticks < 20_000 {
         let gg = &mut cl.g[g];
         let (a, b) = (gg.bx >> 10, gg.by >> 10);
-        let lie = if c.curved { c.lie(gg.bx, gg.by) } else if c.oob(a, b) { t::OUT } else { c.ty[(a * map_n() + b) as usize] };
+        let lie = if c.curved {
+            c.lie(gg.bx, gg.by)
+        } else if c.oob(a, b) {
+            t::OUT
+        } else {
+            c.ty[(a * map_n() + b) as usize]
+        };
         let h0 = c.ground(gg.bx, gg.by);
         let s = gg.speed / 16;
         let dx = sinr(gg.heading, s);

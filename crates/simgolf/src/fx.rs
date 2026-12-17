@@ -1080,7 +1080,12 @@ impl App {
                 let t0 = crate::app::now();
                 self.fx.lm_ground = Some((key, std::sync::Arc::new(LightGround::new(&self.terrain, n, s.occlusion))));
                 if std::env::var_os("SG_FX_LOG").is_some() {
-                    println!("fx: light map's ground for {}x{} tiles in {:.0} ms", self.terrain.w, self.terrain.h, (crate::app::now() - t0) * 1000.0);
+                    println!(
+                        "fx: light map's ground for {}x{} tiles in {:.0} ms",
+                        self.terrain.w,
+                        self.terrain.h,
+                        (crate::app::now() - t0) * 1000.0
+                    );
                 }
             }
         }
@@ -1621,140 +1626,140 @@ pub(crate) struct LightGround {
 }
 
 impl LightGround {
-fn new(t: &Terrain, n: usize, occlusion: bool) -> LightGround {
-    let hs = Heights::new(t);
-    let (tw, th) = (hs.w, hs.h);
-    let (w, h) = (tw * n, th * n);
-    let mut img = Rgba::new(w as u32, h as u32);
-    // ambient occlusion per mesh vertex (half a tile apart)
-    let (aw, ah) = (2 * tw + 1, 2 * th + 1);
-    let mut ao = vec![1.0f32; aw * ah];
-    if occlusion {
-        const D: f32 = std::f32::consts::FRAC_1_SQRT_2;
-        const DIRS: [(f32, f32); 8] = [(1.0, 0.0), (D, D), (0.0, 1.0), (-D, D), (-1.0, 0.0), (-D, -D), (0.0, -1.0), (D, -D)];
-        const DIST: [f32; 5] = [0.5, 1.0, 1.5, 2.5, 4.0];
-        for gz in 0..ah {
-            for gx in 0..aw {
-                let (px, pz) = (gx as f32 * 0.5, gz as f32 * 0.5);
-                let h0 = hs.at(px, pz);
-                // the horizon each way (how much sky the point sees) and the curvature (a valley's floor sits below the
-                // ground around it), both from the height field
-                let (mut occ, mut around) = (0.0, 0.0);
-                for (dx, dz) in DIRS {
-                    let mut slope = 0.0f32;
-                    for d in DIST {
-                        slope = slope.max((hs.at(px + dx * d, pz + dz * d) - h0) / (d * TILE_SIZE));
-                    }
-                    occ += slope / (1.0 + slope * slope).sqrt();
-                    around += hs.at(px + dx * 1.5, pz + dz * 1.5);
-                }
-                let valley = ((around / 8.0 - h0) / (1.5 * TILE_SIZE)).max(0.0);
-                ao[gz * aw + gx] = (1.0 - 1.4 * occ / 8.0 - 1.6 * valley).clamp(0.35, 1.0);
-            }
-        }
-    }
-    // water, and the signed distance to the shore in texels (a chamfer transform each way)
-    // the land outside the property (type 20, not drawn) is neither: no foam along the property's edge
-    let class: Vec<u8> = t
-        .type_map(n)
-        .into_iter()
-        .map(|x| match x {
-            sg_core::course::t::WATER => 1,
-            20 => 2,
-            _ => 0,
-        })
-        .collect();
-    let water: Vec<bool> = class.iter().map(|&c| c == 1).collect();
-    let to_land = chamfer(&class, w, h, 0);
-    let to_water = chamfer(&class, w, h, 1);
-    let pond = small_ponds(&water, &to_land, w, h, n);
-    for k in 0..w * h {
-        let (i, j) = (k % w, k / w);
-        // occlusion: bilinear between the vertex grid's values
-        let (fx, fz) = ((i as f32 + 0.5) / n as f32 * 2.0, (j as f32 + 0.5) / n as f32 * 2.0);
-        let (x0, z0) = ((fx as usize).min(aw - 2), (fz as usize).min(ah - 2));
-        let (u, v) = ((fx - x0 as f32).clamp(0.0, 1.0), (fz - z0 as f32).clamp(0.0, 1.0));
-        let a = ao[z0 * aw + x0] * (1.0 - u) + ao[z0 * aw + x0 + 1] * u;
-        let b = ao[(z0 + 1) * aw + x0] * (1.0 - u) + ao[(z0 + 1) * aw + x0 + 1] * u;
-        let occ = a * (1.0 - v) + b * v;
-        let sd = if water[k] { to_land[k] - 0.5 } else { -(to_water[k] - 0.5) } / n as f32 / crate::fx_water::SHORE_TILES;
-        let p = &mut img.px[k * 4..k * 4 + 4];
-        p[0] = 255;
-        p[1] = (occ * 255.0).round() as u8;
-        p[2] = ((0.5 + sd * 0.5).clamp(0.0, 1.0) * 255.0).round() as u8;
-        p[3] = if pond[k] {
-            254
-        } else if water[k] {
-            255
-        } else {
-            0
-        };
-    }
-    LightGround { hs, n, tall: sg_core::terrain::exe_high_for(t.w) > sg_core::terrain::EXE_HIGH, img }
-}
-
-/// The light map with the light from `light_w`.
-fn lit(&self, light_w: [f32; 3], shadows: bool) -> Rgba {
-    let (n, w, h) = (self.n, self.img.w as usize, self.img.h as usize);
-    // sun visibility per texel
-    let mut sun = vec![1.0f32; w * h];
-    let horiz = (light_w[0] * light_w[0] + light_w[2] * light_w[2]).sqrt();
-    // a Giant map's tall hills (up to +50) would throw shadows over a large part of the map from a low sun: there the
-    // shadow reaches at most 6 tiles and never goes fully dark (on the other sizes it is as before)
-    let tall = self.tall;
-    let (reach, floor) = if tall { (6.0f32, 0.35f32) } else { (12.0, 0.0) };
-    if shadows && horiz > 1e-3 && light_w[1] > 0.0 {
-        let (lx, lz) = (light_w[0] / horiz, light_w[2] / horiz);
-        let rise = light_w[1] / horiz * TILE_SIZE; // world units up per tile towards the light
-        let row = |j: usize, out: &mut [f32]| {
-            for (i, o) in out.iter_mut().enumerate() {
-                let (px, pz) = ((i as f32 + 0.5) / n as f32, (j as f32 + 0.5) / n as f32);
-                let h0 = self.hs.at(px, pz) + 0.5;
-                let mut vis = 1.0f32;
-                let mut s = 0.06f32;
-                while s < reach {
-                    let ray = h0 + s * rise;
-                    if ray > self.hs.max + 1.0 {
-                        break;
-                    }
-                    let d = ray - self.hs.at(px + lx * s, pz + lz * s);
-                    // a penumbra widening with the distance to what casts it
-                    vis = vis.min(3.0 * d / (s * TILE_SIZE));
-                    if vis <= 0.0 {
-                        break;
-                    }
-                    s += (0.08 * s).max(0.5 / n as f32);
-                }
-                let v = vis.clamp(0.0, 1.0);
-                *o = floor + (1.0 - floor) * v * v * (3.0 - 2.0 * v);
-            }
-        };
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1).clamp(1, 16);
-            let rows_per = h.div_ceil(threads).max(1);
-            std::thread::scope(|sc| {
-                for (k, chunk) in sun.chunks_mut(rows_per * w).enumerate() {
-                    let row = &row;
-                    sc.spawn(move || {
-                        for (r, out) in chunk.chunks_mut(w).enumerate() {
-                            row(k * rows_per + r, out);
+    fn new(t: &Terrain, n: usize, occlusion: bool) -> LightGround {
+        let hs = Heights::new(t);
+        let (tw, th) = (hs.w, hs.h);
+        let (w, h) = (tw * n, th * n);
+        let mut img = Rgba::new(w as u32, h as u32);
+        // ambient occlusion per mesh vertex (half a tile apart)
+        let (aw, ah) = (2 * tw + 1, 2 * th + 1);
+        let mut ao = vec![1.0f32; aw * ah];
+        if occlusion {
+            const D: f32 = std::f32::consts::FRAC_1_SQRT_2;
+            const DIRS: [(f32, f32); 8] = [(1.0, 0.0), (D, D), (0.0, 1.0), (-D, D), (-1.0, 0.0), (-D, -D), (0.0, -1.0), (D, -D)];
+            const DIST: [f32; 5] = [0.5, 1.0, 1.5, 2.5, 4.0];
+            for gz in 0..ah {
+                for gx in 0..aw {
+                    let (px, pz) = (gx as f32 * 0.5, gz as f32 * 0.5);
+                    let h0 = hs.at(px, pz);
+                    // the horizon each way (how much sky the point sees) and the curvature (a valley's floor sits below the
+                    // ground around it), both from the height field
+                    let (mut occ, mut around) = (0.0, 0.0);
+                    for (dx, dz) in DIRS {
+                        let mut slope = 0.0f32;
+                        for d in DIST {
+                            slope = slope.max((hs.at(px + dx * d, pz + dz * d) - h0) / (d * TILE_SIZE));
                         }
-                    });
+                        occ += slope / (1.0 + slope * slope).sqrt();
+                        around += hs.at(px + dx * 1.5, pz + dz * 1.5);
+                    }
+                    let valley = ((around / 8.0 - h0) / (1.5 * TILE_SIZE)).max(0.0);
+                    ao[gz * aw + gx] = (1.0 - 1.4 * occ / 8.0 - 1.6 * valley).clamp(0.35, 1.0);
                 }
-            });
+            }
         }
-        #[cfg(target_arch = "wasm32")]
-        for (j, out) in sun.chunks_mut(w).enumerate() {
-            row(j, out);
+        // water, and the signed distance to the shore in texels (a chamfer transform each way)
+        // the land outside the property (type 20, not drawn) is neither: no foam along the property's edge
+        let class: Vec<u8> = t
+            .type_map(n)
+            .into_iter()
+            .map(|x| match x {
+                sg_core::course::t::WATER => 1,
+                20 => 2,
+                _ => 0,
+            })
+            .collect();
+        let water: Vec<bool> = class.iter().map(|&c| c == 1).collect();
+        let to_land = chamfer(&class, w, h, 0);
+        let to_water = chamfer(&class, w, h, 1);
+        let pond = small_ponds(&water, &to_land, w, h, n);
+        for k in 0..w * h {
+            let (i, j) = (k % w, k / w);
+            // occlusion: bilinear between the vertex grid's values
+            let (fx, fz) = ((i as f32 + 0.5) / n as f32 * 2.0, (j as f32 + 0.5) / n as f32 * 2.0);
+            let (x0, z0) = ((fx as usize).min(aw - 2), (fz as usize).min(ah - 2));
+            let (u, v) = ((fx - x0 as f32).clamp(0.0, 1.0), (fz - z0 as f32).clamp(0.0, 1.0));
+            let a = ao[z0 * aw + x0] * (1.0 - u) + ao[z0 * aw + x0 + 1] * u;
+            let b = ao[(z0 + 1) * aw + x0] * (1.0 - u) + ao[(z0 + 1) * aw + x0 + 1] * u;
+            let occ = a * (1.0 - v) + b * v;
+            let sd = if water[k] { to_land[k] - 0.5 } else { -(to_water[k] - 0.5) } / n as f32 / crate::fx_water::SHORE_TILES;
+            let p = &mut img.px[k * 4..k * 4 + 4];
+            p[0] = 255;
+            p[1] = (occ * 255.0).round() as u8;
+            p[2] = ((0.5 + sd * 0.5).clamp(0.0, 1.0) * 255.0).round() as u8;
+            p[3] = if pond[k] {
+                254
+            } else if water[k] {
+                255
+            } else {
+                0
+            };
         }
+        LightGround { hs, n, tall: sg_core::terrain::exe_high_for(t.w) > sg_core::terrain::EXE_HIGH, img }
     }
-    let mut img = self.img.clone();
-    for (p, s) in img.px.chunks_exact_mut(4).zip(&sun) {
-        p[0] = (s * 255.0).round() as u8;
+
+    /// The light map with the light from `light_w`.
+    fn lit(&self, light_w: [f32; 3], shadows: bool) -> Rgba {
+        let (n, w, h) = (self.n, self.img.w as usize, self.img.h as usize);
+        // sun visibility per texel
+        let mut sun = vec![1.0f32; w * h];
+        let horiz = (light_w[0] * light_w[0] + light_w[2] * light_w[2]).sqrt();
+        // a Giant map's tall hills (up to +50) would throw shadows over a large part of the map from a low sun: there the
+        // shadow reaches at most 6 tiles and never goes fully dark (on the other sizes it is as before)
+        let tall = self.tall;
+        let (reach, floor) = if tall { (6.0f32, 0.35f32) } else { (12.0, 0.0) };
+        if shadows && horiz > 1e-3 && light_w[1] > 0.0 {
+            let (lx, lz) = (light_w[0] / horiz, light_w[2] / horiz);
+            let rise = light_w[1] / horiz * TILE_SIZE; // world units up per tile towards the light
+            let row = |j: usize, out: &mut [f32]| {
+                for (i, o) in out.iter_mut().enumerate() {
+                    let (px, pz) = ((i as f32 + 0.5) / n as f32, (j as f32 + 0.5) / n as f32);
+                    let h0 = self.hs.at(px, pz) + 0.5;
+                    let mut vis = 1.0f32;
+                    let mut s = 0.06f32;
+                    while s < reach {
+                        let ray = h0 + s * rise;
+                        if ray > self.hs.max + 1.0 {
+                            break;
+                        }
+                        let d = ray - self.hs.at(px + lx * s, pz + lz * s);
+                        // a penumbra widening with the distance to what casts it
+                        vis = vis.min(3.0 * d / (s * TILE_SIZE));
+                        if vis <= 0.0 {
+                            break;
+                        }
+                        s += (0.08 * s).max(0.5 / n as f32);
+                    }
+                    let v = vis.clamp(0.0, 1.0);
+                    *o = floor + (1.0 - floor) * v * v * (3.0 - 2.0 * v);
+                }
+            };
+            #[cfg(not(target_arch = "wasm32"))]
+            {
+                let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1).clamp(1, 16);
+                let rows_per = h.div_ceil(threads).max(1);
+                std::thread::scope(|sc| {
+                    for (k, chunk) in sun.chunks_mut(rows_per * w).enumerate() {
+                        let row = &row;
+                        sc.spawn(move || {
+                            for (r, out) in chunk.chunks_mut(w).enumerate() {
+                                row(k * rows_per + r, out);
+                            }
+                        });
+                    }
+                });
+            }
+            #[cfg(target_arch = "wasm32")]
+            for (j, out) in sun.chunks_mut(w).enumerate() {
+                row(j, out);
+            }
+        }
+        let mut img = self.img.clone();
+        for (p, s) in img.px.chunks_exact_mut(4).zip(&sun) {
+            p[0] = (s * 255.0).round() as u8;
+        }
+        img
     }
-    img
-}
 }
 
 /// The water texels inside a small pond, one no more than about three tiles across (its middle at most 1.6 tiles from the

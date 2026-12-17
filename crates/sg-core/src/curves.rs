@@ -168,6 +168,8 @@ pub struct Hit {
     pub ny: f32,
 }
 
+type Ridge = ([f32; 2], f32, Kind, Kind);
+
 /// The ground round one tile: the kinds of the 5 x 5 tiles centred on it.
 #[derive(Clone)]
 pub struct Hood {
@@ -175,7 +177,7 @@ pub struct Hood {
     /// Some of the 3 x 3 differ: the tile has a border in it.
     pub mixed: bool,
     bump: bool,
-    ridges: [Option<([f32; 2], f32, Kind, Kind)>; 4],
+    ridges: [Option<Ridge>; 4],
 }
 
 impl Hood {

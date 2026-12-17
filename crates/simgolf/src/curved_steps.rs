@@ -76,7 +76,10 @@ impl App {
         }
         let key = |p: &[f32; 4]| ((p[0] * GRID).round() as i32, (p[1] * GRID).round() as i32);
         // the ends on that grid, so that those on either side of a piece too short to keep still meet
-        faces.iter_mut().flat_map(|f: &mut Face| f.p.iter_mut()).for_each(|p| (p[0], p[1]) = ((p[0] * GRID).round() / GRID, (p[1] * GRID).round() / GRID));
+        faces
+            .iter_mut()
+            .flat_map(|f: &mut Face| f.p.iter_mut())
+            .for_each(|p| (p[0], p[1]) = ((p[0] * GRID).round() / GRID, (p[1] * GRID).round() / GRID));
         faces.retain(|f| key(&f.p[0]) != key(&f.p[1]));
         faces.sort_by_key(|f| (key(&f.p[0]), key(&f.p[1])));
         let from: HashMap<_, usize> = faces.iter().enumerate().map(|(i, f)| (key(&f.p[0]), i)).collect();
@@ -95,14 +98,16 @@ impl App {
             }
         }
         // each face is lit by the way the line runs round it, so that a very short one does not stand out
-        let ways: Vec<[f32; 2]> = (0..faces.len()).map(|i| {
-            let way = |k: usize| {
-                let p = &faces[k].p;
-                [p[1][0] - p[0][0], p[1][1] - p[0][1]]
-            };
-            let near = [Some(i), into.get(&key(&faces[i].p[0])).copied(), from.get(&key(&faces[i].p[1])).copied()];
-            near.into_iter().flatten().map(way).fold([0.0; 2], |s, w| [s[0] + w[0], s[1] + w[1]])
-        }).collect();
+        let ways: Vec<[f32; 2]> = (0..faces.len())
+            .map(|i| {
+                let way = |k: usize| {
+                    let p = &faces[k].p;
+                    [p[1][0] - p[0][0], p[1][1] - p[0][1]]
+                };
+                let near = [Some(i), into.get(&key(&faces[i].p[0])).copied(), from.get(&key(&faces[i].p[1])).copied()];
+                near.into_iter().flatten().map(way).fold([0.0; 2], |s, w| [s[0] + w[0], s[1] + w[1]])
+            })
+            .collect();
         // where the land in a stepped tile and the tile beside it still differ (a building's level lot by the shore): a
         // straight wall between them
         let cut = sg_core::steps::CUT;
