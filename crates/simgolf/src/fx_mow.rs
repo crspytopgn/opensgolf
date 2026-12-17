@@ -44,17 +44,15 @@ fn seg_dist(p: (f32, f32), a: (f32, f32), b: (f32, f32)) -> f32 {
 /// tile to tile where two holes' fairways meet. With no hole built they run along the map's x.
 pub fn build_mow_map(t: &Terrain, holes: &[Hole]) -> Rgba {
     let (w, h) = (t.w.max(1) as usize, t.h.max(1) as usize);
-    let mut img = Rgba::new(w as u32, h as u32);
     let lines: Vec<_> = holes.iter().skip(1).take(18).filter_map(hole_line).collect();
-    let kind = |x: usize, y: usize| -> (bool, bool) {
-        let ty = t.type_at(x as i32, y as i32);
+    let of = |ty: u8| -> (bool, bool) {
         match ty {
             0 | 2 | 3 => (true, false),
-            1 => (false, true),
-            _ if ty == TT_TRICKY_GREEN as i32 => (false, true),
+            1 | TT_TRICKY_GREEN => (false, true),
             _ => (false, false),
         }
     };
+    let kind = |x: usize, y: usize| of(t.type_at(x as i32, y as i32) as u8);
     let nearest = |x: usize, y: usize| -> Option<usize> {
         let p = (x as f32 + 0.5, y as f32 + 0.5);
         (0..lines.len()).min_by(|&i, &j| seg_dist(p, lines[i].0, lines[i].1).total_cmp(&seg_dist(p, lines[j].0, lines[j].1)))
@@ -119,11 +117,30 @@ pub fn build_mow_map(t: &Terrain, holes: &[Hole]) -> Rgba {
             dir[i] = d;
         }
     }
-    for y in 0..h {
-        for x in 0..w {
-            let (fair, green) = kind(x, y);
-            let d = dir[y * w + x];
-            let o = (y * w + x) * 4;
+    // with Curved ground the stripes end at the drawn borders: eight texels a tile
+    let n = if t.curved { 8 } else { 1 };
+    let ground = t.type_map(n);
+    let mut img = Rgba::new((w * n) as u32, (h * n) as u32);
+    // a border can reach into a tile that is not mown: it takes a mown neighbour's direction
+    let near = |x: usize, y: usize| {
+        let mown = |x: usize, y: usize| kind(x, y).0 || kind(x, y).1;
+        if n == 1 || mown(x, y) {
+            return dir[y * w + x];
+        }
+        let (x0, x1, y0, y1) = (x.saturating_sub(1), (x + 1).min(w - 1), y.saturating_sub(1), (y + 1).min(h - 1));
+        let side = [(x0, y), (x1, y), (x, y0), (x, y1), (x0, y0), (x1, y0), (x0, y1), (x1, y1)];
+        side.into_iter().find(|&(x, y)| mown(x, y)).map_or((1.0, 0.0), |(x, y)| dir[y * w + x])
+    };
+    for y in 0..h * n {
+        for x in 0..w * n {
+            let (mut fair, green) = of(ground[y * w * n + x]);
+            // only the grass of a tee's rounded pad, not its rim or the land round it
+            if n > 1 && kind_is_tee(t, x / n, y / n) {
+                let p = |k: usize| ((k % n) as f32 + 0.5) / n as f32;
+                fair &= sg_core::steps::tee_pad(p(x), p(y)) > 0.05;
+            }
+            let d = near(x / n, y / n);
+            let o = (y * w * n + x) * 4;
             let q = |v: f32| ((v * 0.5 + 0.5) * 255.0).round().clamp(0.0, 255.0) as u8;
             img.px[o] = q(d.0);
             img.px[o + 1] = q(d.1);
@@ -134,10 +151,14 @@ pub fn build_mow_map(t: &Terrain, holes: &[Hole]) -> Rgba {
     img
 }
 
+fn kind_is_tee(t: &Terrain, x: usize, y: usize) -> bool {
+    t.type_at(x as i32, y as i32) == sg_core::terrain::TT_TEE as i32
+}
+
 fn mow_key(t: &Terrain, holes: &[Hole]) -> u64 {
     use std::hash::{Hash, Hasher};
     let mut h = std::collections::hash_map::DefaultHasher::new();
-    (t.w, t.h).hash(&mut h);
+    (t.w, t.h, t.curved).hash(&mut h);
     t.ty.hash(&mut h);
     for hole in holes.iter().skip(1).take(18) {
         (hole.par, hole.back, hole.fwd, hole.pin).hash(&mut h);

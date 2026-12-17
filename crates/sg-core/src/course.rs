@@ -187,6 +187,10 @@ pub struct Course {
     pub unhappy: Vec<u8>,
     /// Game flag 1: editor view, slopes read as flat.
     pub editor: bool,
+    /// The Curved ground extra (sg_core::curves): a ball lies on the ground drawn under it.
+    /// Set from the club's extras each tick; saved only when on.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub curved: bool,
 }
 
 impl Default for Course {
@@ -211,6 +215,7 @@ impl Default for Course {
             happy: vec![0; nn()],
             unhappy: vec![0; nn()],
             editor: false,
+            curved: false,
         }
     }
 }
@@ -269,9 +274,9 @@ impl Course {
         if self.ty.len() != land.ty.len() || self.height.len() != land.height.len() {
             // a map of another size (a new game or a load at another course size): fresh per-tile counters at the land's size
             let _size = crate::mapsize::scoped(land.n);
-            let editor = self.editor;
+            let (editor, curved) = (self.editor, self.curved);
             *self = Course::default();
-            self.editor = editor;
+            (self.editor, self.curved) = (editor, curved);
         }
         self.ty.copy_from_slice(&land.ty);
         // Weed bits belong to the staff routines; keep the ones already here.
@@ -359,6 +364,36 @@ impl Course {
         } else {
             self.ty[idx(a, b)]
         }
+    }
+
+    /// The ground a ball at a map point lies on: the tile's type (`tile_type`), or with Curved ground the ground drawn there.
+    pub fn lie(&self, x: i32, y: i32) -> u8 {
+        let ty = self.tile_type(x, y);
+        if !self.curved || ty == t::OUT {
+            return ty;
+        }
+        let at = |a: i32, b: i32| inside(a, b).then(|| self.ty[idx(a, b)]);
+        crate::curves::type_at(at, x >> 10, y >> 10, ((x & 1023) as f32 + 0.5) / 1024.0, ((y & 1023) as f32 + 0.5) / 1024.0)
+    }
+
+    /// `lie`, with the type of the tile at an index off the map's side as the exe reads it (golfer.rs `ty_flat`).
+    pub fn lie_flat(&self, x: i32, y: i32) -> u8 {
+        if self.curved && !self.oob(x >> 10, y >> 10) {
+            return self.lie(x, y);
+        }
+        let i = (x >> 10) * n() + (y >> 10);
+        if (0..nn() as i32).contains(&i) {
+            self.ty[i as usize]
+        } else {
+            t::OUT
+        }
+    }
+
+    /// With Curved ground: whether a ball at a map point on a ravine tile is in the creek as it is drawn.
+    pub fn in_creek(&self, x: i32, y: i32) -> bool {
+        let at = |a: i32, b: i32| inside(a, b).then(|| self.ty[idx(a, b)]);
+        let lines = crate::curves::creek(&at, x >> 10, y >> 10);
+        crate::curves::away(&lines, (x & 1023) as f32 / 1024.0, (y & 1023) as f32 / 1024.0).0 < crate::curves::CREEK + 0.04
     }
 
     /// Stored corner height, sea level at the edge of the map and deep in the out-of-bounds land (0x40c170).

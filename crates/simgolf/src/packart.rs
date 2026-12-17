@@ -104,6 +104,11 @@ pub fn split_overlay(g: &mut Gfx, path: &Path, rects: &[(f32, f32, f32, f32)]) -
 }
 
 /// A terrain texture from a high-resolution pack (App::texture_for).
+/// The picture itself, for the Curved ground extra's own (curved.rs).
+pub fn terrain_picture(path: &Path) -> Option<Rgba> {
+    Some(picture(path)?.0)
+}
+
 pub fn terrain_texture(g: &mut Gfx, path: &Path) -> Option<TextureId> {
     let (img, _, _) = picture(path)?;
     Some(g.texture_hd(&img))

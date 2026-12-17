@@ -1,5 +1,6 @@
 //! The game state and rules that sit above sg-core: the course and its scenery, the golfers on it, money, editing, the in-game
 //! panels and the story banner. Drawing lives in render.rs, input and the window in main.rs.
+use crate::curved_steps::step_curves;
 use crate::gfx::{Gfx, Mesh, Vert};
 use crate::ui::{money, Image};
 use miniquad::TextureId;
@@ -449,7 +450,7 @@ fn is_original_size(n: &i32) -> bool {
 
 /// Terrain.dll's normals for the faces on a tile's sides (0x10063c40: north (y - 1), south, west, east, 0x18 bytes each), the
 /// first for views 0 and 2, the second for 1 and 3. Shared by the property's cliff and the retaining walls; not unit length.
-const EDGE_NORMALS: [[[f32; 3]; 2]; 4] = [
+pub(crate) const EDGE_NORMALS: [[[f32; 3]; 2]; 4] = [
     [[0.707, 0.0, 0.707], [1.0, 1.0, 0.0]],
     [[-0.707, 0.0, -0.707], [-1.0, 1.0, 0.0]],
     [[-1.0, 1.0, 0.0], [1.0, 0.0, 0.0]],
@@ -583,6 +584,10 @@ pub struct App {
     pub light: Lighting,
     /// Loaded textures by file (None when the file could not be decoded).
     pub textures: HashMap<PathBuf, Option<TextureId>>,
+    /// The Curved ground extra's pictures (curved.rs).
+    pub curved: crate::curved::Curved,
+    /// The Curved ground extra's flower beds (curved_beds.rs).
+    pub beds: crate::curved_beds::Beds,
     /// The optional HD graphics (off by default; see hd.rs).
     pub hd: crate::hd::HdState,
     /// The Enhanced graphics effects' state (fx.rs); unused in Classic.
@@ -1071,6 +1076,8 @@ impl App {
             catalog: TextureCatalog::default(),
             light: Lighting::default(),
             textures: HashMap::new(),
+            curved: Default::default(),
+            beds: Default::default(),
             hd: crate::hd::HdState { pack_dir: save_dir().join("HD"), ..Default::default() },
             fx: Default::default(),
             enh: Default::default(),
@@ -1720,10 +1727,12 @@ impl App {
         self.terrain.water_one = self.content.loaded.first().is_some_and(|b| b == sg_core::packs::FREE);
         // the Shore corners extra (#250): rounded shore where water meets land only at a corner
         self.terrain.shore_corners = crate::extras::shore_corners();
+        self.terrain.curved = self.club.extras.curves;
         // Classic shades the ground with Terrain.dll's normals, smooth across tile edges (issue #112); Enhanced graphics
         // keeps the per-tile normals its look was made with (sg_core::terrain::vertex_normals)
         self.terrain.own_tile_normals = crate::enhanced::settings().enabled || crate::fx::active();
         self.sync_tile_corners();
+        self.terrain.steps = if self.terrain.curved { sg_core::steps::find(&self.terrain) } else { Default::default() };
         // a Giant map's tall hills: how high the land round each corner stands, for their shading (sg_core::terrain)
         self.terrain.refresh_peaks();
         let mut map: BTreeMap<usize, (TextureId, Vec<Vert>)> = BTreeMap::new();
@@ -1732,6 +1741,9 @@ impl App {
         // Enhanced graphics only (fx.rs): the water goes into batches of its own for the water shader
         let fx_water = crate::fx::water_on();
         let mut water: BTreeMap<usize, (TextureId, Vec<Vert>)> = BTreeMap::new();
+        let mut edge: BTreeMap<usize, (TextureId, Vec<Vert>)> = BTreeMap::new();
+        // the Curved ground extra: the tiles with a border in them, from pictures of their own
+        let curved = self.curved_tiles(g);
         for y in 0..self.terrain.h {
             for x in 0..self.terrain.w {
                 tris.clear();
@@ -1740,6 +1752,37 @@ impl App {
                     continue;
                 }
                 build_tile_triangles(&self.terrain, x, y, &mut tris);
+                // the land that stands over the water beside it no longer slopes its light
+                if self.terrain.curved && self.terrain.type_at(x, y) == sg_core::terrain::TT_WATER_SHALLOW as i32 {
+                    tris.iter_mut().flat_map(|t| t.v.iter_mut()).for_each(|v| (v.nx, v.ny, v.nz) = (0.0, 1.0, 0.0));
+                }
+                if let Some(cell) = curved.get(self.terrain.tile_index(x, y)).copied().flatten() {
+                    // a step in the tile: its own finer ground (curved_steps.rs)
+                    if let Some(fine) = self.stepped_ground(x, y) {
+                        tris = fine;
+                    }
+                    let next = order.len();
+                    let key = *order.entry(Some(cell.tex)).or_insert(next);
+                    let own: Vec<Vert> = tris.iter().flat_map(|t| t.v.iter()).map(|v| {
+                        let mut o = Self::to_vert(v);
+                        // (the place in the tile, whatever way its own picture is turned)
+                        let w = self.terrain.w as f32 * TILE_SIZE * 0.5;
+                        let d = self.terrain.h as f32 * TILE_SIZE * 0.5;
+                        o.uv = cell.uv((v.x + w) / TILE_SIZE - x as f32, (v.z + d) / TILE_SIZE - y as f32);
+                        o
+                    }).collect();
+                    if let Some(wet) = cell.wet {
+                        // the water in it again, for the water shader, a hair above
+                        let e = edge.entry(key).or_insert_with(|| (wet, Vec::new()));
+                        e.1.extend(own.iter().map(|v| {
+                            let mut v = *v;
+                            v.pos[1] += 0.5;
+                            v
+                        }));
+                    }
+                    map.entry(key).or_insert_with(|| (cell.tex, Vec::new())).1.extend(own);
+                    continue;
+                }
                 for t in &tris {
                     let tex = if t.shore != 0 {
                         self.shore_texture(g, t.set, t.shore)
@@ -1758,8 +1801,10 @@ impl App {
         self.batches = Self::upload(g, map);
         if crate::fx::active() || self.fx.has_water() {
             let water = Self::upload(g, water);
-            self.fx_terrain_built(g, water);
+            let edge = Self::upload(g, edge);
+            self.fx_terrain_built(g, water, edge);
         }
+        self.beds_again(g);
         self.build_high_ground(g);
         self.build_paths(g);
         self.build_walls(g);
@@ -1790,6 +1835,10 @@ impl App {
         let joined_at =
             |tx: i32, ty: i32| connected.as_ref().is_none_or(|j| !sg_core::course::inside(tx, ty) || j[sg_core::course::idx(tx, ty)]);
         let (ox, oz) = (-t.w as f32 * TILE_SIZE * 0.5, -t.h as f32 * TILE_SIZE * 0.5);
+        // the Curved ground extra: a path passing through a tile runs across it in one curve (sg_core::curves)
+        let curves = self.club.extras.curves;
+        let on_path = |x: i32, y: i32| t.path_at(x, y) != 0;
+        let bends = |x: i32, y: i32| curves && on_path(x, y) && !matches!(t.type_at(x, y), 0 | 1 | 2 | 3 | 7 | 9 | 17 | 20 | 22);
         // (rank, joined, file, triangles): the arms go down before the centres, as in the DLL's tile draw
         let mut jobs: Vec<(u8, bool, &'static str, Vec<Vert>)> = Vec::new();
         for ty in 0..t.h {
@@ -1814,6 +1863,7 @@ impl App {
                 let w = t.path_at(tx - 1, ty) != 0;
                 let e = t.path_at(tx + 1, ty) != 0;
                 let joined = joined_at(tx, ty);
+                let bend = bends(tx, ty).then(|| sg_core::curves::across(&on_path, &bends, tx, ty)).flatten();
                 let [arm_file, inside_file, curve_file] = if joined {
                     ["PathX.tga", "PathInsideX.tga", "PathCurveX.tga"]
                 } else {
@@ -1836,6 +1886,10 @@ impl App {
                 // a point of the tile (u, v in 0..1, v = 0 the north edge) with its texture coordinates
                 let q = |u: f32, v: f32, tu: f32, tv: f32| vert(ox + (tx as f32 + u) * TILE_SIZE, oz + (ty as f32 + v) * TILE_SIZE, tu, tv);
                 let (a, b) = (1.0f32 / 3.0, 2.0f32 / 3.0);
+                if let Some(c) = bend {
+                    jobs.push((0, joined, arm_file, crate::curved::ribbon(&c, q)));
+                    continue;
+                }
                 // arms: (u0, v0, u1, v1) on the tile; the texture's third at that end along the arm, the same across
                 // (and whether it runs along v, and whether it is on the far side, south or east)
                 let arms = [
@@ -1999,7 +2053,7 @@ impl App {
                 for (dir, (views, normal, verts)) in SIDES.iter().enumerate() {
                     let d = 2 * dir;
                     let (na, nb) = (tx + sg_core::geom::DX[d], ty + sg_core::geom::DY[d]);
-                    if !t.wall_at(tx, ty, dir as i32) || !t.inside(na, nb) || !views.contains(&view) {
+                    if !t.wall_at(tx, ty, dir as i32) || !t.inside(na, nb) || !views.contains(&view) || step_curves(t, (tx, ty), (na, nb)) {
                         continue;
                     }
                     let (own, theirs) = (t.patch_heights(tx, ty), t.patch_heights(na, nb));
@@ -2028,6 +2082,7 @@ impl App {
                 }
             }
         }
+        self.curved_walls(view, &mut on_ground, &mut on_water);
         for (tex, batch) in [(ground, on_ground), (water, on_water)] {
             if !batch.is_empty() {
                 self.wall_batches.push(Batch { tex, mesh: g.mesh(&batch) });
@@ -2584,6 +2639,7 @@ impl App {
             }
         };
         self.clear_batches(g);
+        self.curved.forget(g);
         for t in self.textures.drain().filter_map(|(_, t)| t) {
             g.ctx.delete_texture(t);
         }
@@ -2601,6 +2657,7 @@ impl App {
         }
         self.forget_atlas(g);
         self.sprite_index.clear();
+        self.beds.forget();
         self.hd.sprites.clear();
         self.pack_art.clear();
         for (_, t) in self.red_tex.drain() {
@@ -2640,6 +2697,7 @@ impl App {
         }
         let Some(land) = &self.land else { return };
         self.course.sync(land, self.difficulty == 0 || self.econ.sandbox);
+        self.course.curved = self.club.extras.curves;
         self.water_depth = sg_core::wildlife::water_depth(&self.course);
         self.course.door = self.club_anchor();
         self.course.theme = self.exe_theme();
@@ -5520,6 +5578,9 @@ impl App {
         let noise = self.noise.clone();
         let field = |x: i32, y: i32| noise.field(x, y);
         let mut draws: Vec<(i32, i32, sg_core::decor::Draw)> = Vec::new();
+        // with Curved ground the flower beds are put together and bent (curved_beds.rs)
+        let bent = self.club.extras.curves;
+        let mut beds = Vec::new();
         for a in 0..land::mn() {
             for b in 0..land::mn() {
                 let i = (a * land::mn() + b) as usize;
@@ -5572,10 +5633,19 @@ impl App {
                     let growth = self.sprouts.get(&(a, b)).map(|&c| c as i32);
                     let rot = ((self.rot / 90.0).round() as i32).rem_euclid(4);
                     for d in sg_core::decor::flower_bed(a, b, &bed, weedy, growth, &|a, b| course.raw_corner(a, b), rot) {
+                        // (one just planted grows as its own picture first)
+                        if bent && growth.is_none() && (0x1a2..=0x1b3).contains(&d.sprite) {
+                            let level = course.level_table.get(i).copied().unwrap_or(0);
+                            beds.push(crate::curved_beds::Bed { a, b, draw: d, look: (land.var[i] / 5, level as i32) });
+                            continue;
+                        }
                         draws.push((a, b, d));
                     }
                 }
             }
+        }
+        if bent {
+            self.add_curved_beds(&beds);
         }
         for (a, b, d) in draws {
             let n = self.props.len();

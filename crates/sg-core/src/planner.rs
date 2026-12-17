@@ -62,7 +62,7 @@ pub fn max_range(cl: &Club, c: &Course, g: usize) -> i32 {
     } else {
         (gg.level * 0x32) / 3
     };
-    let mut lie = c.tile_type(gg.bx, gg.by) as i32;
+    let mut lie = c.lie(gg.bx, gg.by) as i32;
     if g >= 0x98 {
         lie = if gg.strokes != 0 { 2 } else { 0 };
     }
@@ -204,7 +204,7 @@ pub fn plan_shot(cl: &mut Club, c: &mut Course, rng: &mut ExeRng, g: usize, user
         c.hazard[20] = 0x20;
     }
     let (ba, bb) = (cl.g[g].bx >> 10, cl.g[g].by >> 10);
-    let mut lie: i32 = h_index_type(c, ba, bb) as i32;
+    let mut lie: i32 = c.lie_flat(cl.g[g].bx, cl.g[g].by) as i32;
     if !user {
         cl.g[g].aim_a = cl.holes[h].pin.0;
         cl.g[g].aim_b = cl.holes[h].pin.1;
@@ -311,7 +311,7 @@ pub fn plan_shot(cl: &mut Club, c: &mut Course, rng: &mut ExeRng, g: usize, user
     if blocked > 1 {
         acc += 4;
     }
-    if h_index_type(c, bx >> 10, by >> 10) == t::GREEN {
+    if c.lie_flat(bx, by) == t::GREEN {
         acc = 0;
     }
     if dist < 0x29 && acc > 10 {
@@ -1086,7 +1086,7 @@ pub fn preview(cl: &mut Club, c: &mut Course, rng: &mut ExeRng, g: usize, wx: i3
     while cl.g[g].speed != 0 && ticks < 20_000 {
         let gg = &mut cl.g[g];
         let (a, b) = (gg.bx >> 10, gg.by >> 10);
-        let lie = if c.oob(a, b) { t::OUT } else { c.ty[(a * map_n() + b) as usize] };
+        let lie = if c.curved { c.lie(gg.bx, gg.by) } else if c.oob(a, b) { t::OUT } else { c.ty[(a * map_n() + b) as usize] };
         let h0 = c.ground(gg.bx, gg.by);
         let s = gg.speed / 16;
         let dx = sinr(gg.heading, s);
@@ -1146,7 +1146,7 @@ pub fn preview(cl: &mut Club, c: &mut Course, rng: &mut ExeRng, g: usize, wx: i3
                 if !edge {
                     gg.speed /= 2;
                 }
-            } else if lie == t::RAVINE && (8 - ux).abs() < 3 && (8 - uy).abs() < 3 {
+            } else if lie == t::RAVINE && if c.curved { c.in_creek(gg.bx, gg.by) } else { (8 - ux).abs() < 3 && (8 - uy).abs() < 3 } {
                 gg.speed /= 2;
             }
             let w = flag_walls(c, a, b);
@@ -1268,7 +1268,7 @@ pub fn aim_search(cl: &mut Club, c: &mut Course, rng: &mut ExeRng, g: usize) -> 
     let maxr = max_range(cl, c, g);
     let (bx, by) = (cl.g[g].bx, cl.g[g].by);
     let (ba, bb) = (bx >> 10, by >> 10);
-    let lie = h_index_type(c, ba, bb);
+    let lie = c.lie_flat(cl.g[g].bx, cl.g[g].by);
     let entry_mode = cl.planner.mode;
     if cl.planner.mode == 0 && cl.g[g].flags & flag::PENALTY == 0 && (c.h(lie) < 1 || cl.g[g].kind == 0) {
         cl.planner.mode = 1;

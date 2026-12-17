@@ -648,6 +648,12 @@ pub fn guard_frame(now: f64) -> Option<(Settings, &'static str)> {
         GUARD.with(|g| g.set((-1.0, 0, -1.0)));
         return None;
     }
+    // while the HD pack is being made the processor is busy with that, which says nothing about the graphics
+    if crate::hd_make::running().is_some() {
+        GUARD.with(|g| g.set((-1.0, 0, -1.0)));
+        GRACE.with(|g| g.set(now + GUARD_GRACE));
+        return None;
+    }
     let grace = GRACE.with(|g| {
         if g.get() < 0.0 {
             g.set(now + GUARD_GRACE);

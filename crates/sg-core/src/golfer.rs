@@ -1720,6 +1720,7 @@ impl Club {
     pub fn tick(&mut self, c: &mut Course, rng: &mut ExeRng, tick: u32) {
         // Course A's records in place (the Second course extra, sg_core::second; nothing to do without a Course B)
         self.show_course(false);
+        c.curved = self.extras.curves;
         self.tick = tick;
         // the Weather that matters extra (the port's own): this tick's weather, the morning's forecast, a storm
         if self.extras.weather || self.today.is_some() {
@@ -1800,7 +1801,7 @@ impl Club {
         self.scenery_glance(c, rng, g);
         // Ball tile and type, before the ball moves this tick.
         let (ba, bb) = (self.g[g].bx >> 10, self.g[g].by >> 10);
-        let bt = if c.oob(ba, bb) { t::OUT } else { c.ty[idx(ba, bb)] };
+        let bt = if c.curved { c.lie(self.g[g].bx, self.g[g].by) } else if c.oob(ba, bb) { t::OUT } else { c.ty[idx(ba, bb)] };
         self.needs(c, rng, g);
         let (ga, gb) = (self.g[g].x >> 10, self.g[g].y >> 10);
         let gt = flat(ga, gb).map(|i| c.ty[i]).unwrap_or(t::OUT);
@@ -2083,7 +2084,7 @@ impl Club {
                 let dp = tdist(pg.bx, pg.by, pin.0, pin.1);
                 let dm = tdist(me.bx, me.by, pin.0, pin.1);
                 if dm < dp {
-                    let pt = c.tile_type(pg.bx, pg.by);
+                    let pt = c.lie(pg.bx, pg.by);
                     if (len(me.x - pg.bx, me.y - pg.by) < len(me.x - me.bx, me.y - me.by) || pt == t::GREEN)
                         && tdist(pg.bx, pg.by, pin.0, pin.1) < tdist(me.x, me.y, pin.0, pin.1)
                     {
@@ -2091,7 +2092,7 @@ impl Club {
                     }
                 }
                 // these two apply to both golfers, not only the one nearer the pin
-                let pt = c.tile_type(pg.bx, pg.by);
+                let pt = c.lie(pg.bx, pg.by);
                 if (c.h(l.bt) < 1 && c.h(pt) > 0) || pg.flags & flag::BALL_MOVING != 0 {
                     yield_ = false;
                 }
@@ -2137,7 +2138,7 @@ impl Club {
                     tx = me.bx - DX[d] * k * 0x40;
                     ty = me.by - DY[d] * k * 0x40;
                 } else {
-                    if l.bt == t::GREEN && c.tile_type(pg.bx, pg.by) == t::GREEN {
+                    if l.bt == t::GREEN && c.lie(pg.bx, pg.by) == t::GREEN {
                         tx = me.bx - (DX[d] * 0x400 + 0x200) / 2;
                         ty = me.by - (DY[d] * 0x400 + 0x200) / 2;
                     } else {
@@ -3229,7 +3230,7 @@ impl Club {
             if fr < 2 && edge != 0 {
                 fr = 2;
             }
-            if Self::ty_flat(c, gg.ox >> 10, gg.oy >> 10) == t::GREEN {
+            if c.lie_flat(gg.ox, gg.oy) == t::GREEN {
                 fr = row.roll;
                 side = 0;
             }
@@ -3246,7 +3247,7 @@ impl Club {
             if self.planner.drag != 0 && row.class <= 2 {
                 gg.speed -= gg.speed * self.planner.drag / 1000;
             }
-            if Self::ty_flat(c, a, b) == t::GREEN {
+            if bt == t::GREEN {
                 gg.heading = gg.heading.wrapping_add((gg.curve / 2) as u32);
                 if tick & 7 == 0 && rng.below(8) == 0 {
                     gg.curve = -gg.curve;
@@ -3254,6 +3255,11 @@ impl Club {
             }
             if bt == t::WATER {
                 if edge == 0 {
+                    gg.speed /= 2;
+                }
+            } else if bt == t::RAVINE && c.curved {
+                ravine = c.in_creek(gg.bx, gg.by);
+                if ravine {
                     gg.speed /= 2;
                 }
             } else if bt == t::RAVINE {
@@ -3379,7 +3385,7 @@ impl Club {
                 gg.heading = gg.heading.wrapping_add(r.wrapping_sub(((k * 0x0aaa_aaaa) / 2) as u32));
             }
             let gg = &mut self.g[g];
-            if c.tile_type(gg.bx, gg.by) == t::WATER && edge == 0 {
+            if c.lie(gg.bx, gg.by) == t::WATER && edge == 0 {
                 gg.vz = 0;
                 gg.speed = 0;
             }
@@ -3442,7 +3448,7 @@ impl Club {
         gg.sub = 0;
         gg.flags &= !flag::BALL_MOVING;
         let (ra, rb) = (gg.bx >> 10, gg.by >> 10);
-        let rt = Self::ty_flat(c, ra, rb);
+        let rt = c.lie_flat(gg.bx, gg.by);
         if rt != t::FAIRWAY {
             gg.flags &= !flag::WASHED;
         }
@@ -3495,7 +3501,7 @@ impl Club {
                 gg.facing = (gg.facing - 2) & 7;
                 self.event(c, rng, g, 2, rt as i32);
             }
-            let st = Self::ty_flat(c, self.g[g].ox >> 10, self.g[g].oy >> 10);
+            let st = c.lie_flat(self.g[g].ox, self.g[g].oy);
             if c.h(st) > 0 && c.h(st) <= hz && !scenic {
                 if self.g[g].anim != anim::UPSET {
                     self.g[g].anim = anim::UPSET;
@@ -4330,6 +4336,34 @@ mod soak {
         // and the course's place (which the game sets before every tick) changes nothing while Weather that matters is off
         let s = season(2024, |club| club.place = crate::weather::Place { force_rain: Some(1.0), ..wet_place("Glen") });
         assert_eq!(s.hash, 10038109221828143059);
+    }
+
+    /// Curved ground: the same season is played to the end, rounds finished and fees taken as without it, and the same
+    /// twice over.
+    #[test]
+    fn a_season_on_curved_ground_is_played() {
+        let off = season(2024, |_| {});
+        let on = season(2024, |club| club.extras.curves = true);
+        println!("off {off:?}\non  {on:?}");
+        assert_ne!(on.hash, off.hash);
+        assert_eq!(on.hash, season(2024, |club| club.extras.curves = true).hash);
+        assert!(on.holes * 10 > off.holes * 7 && on.holes * 7 < off.holes * 10);
+    }
+
+    /// Curved ground: a ball lies on the ground of the curve it is on, in the middle of a tile always the tile's own.
+    #[test]
+    fn a_ball_lies_on_the_ground_drawn() {
+        use crate::course::n;
+        let (mut c, _) = test_course();
+        let plain: Vec<u8> = (0..n() * n()).map(|i| c.lie((i / n()) * 1024 + 512, (i % n()) * 1024 + 512)).collect();
+        c.curved = true;
+        let mut moved = 0;
+        for i in 0..n() * n() {
+            let (x, y) = ((i / n()) * 1024, (i % n()) * 1024);
+            assert_eq!(c.lie(x + 512, y + 512), plain[i as usize], "tile {}, {}", i / n(), i % n());
+            moved += [(20, 20), (1000, 20), (20, 1000), (1000, 1000)].iter().filter(|p| c.lie(x + p.0, y + p.1) != plain[i as usize]).count();
+        }
+        assert!(moved > 0, "no corner is rounded");
     }
 
     /// An Irish links course (wet, a snowy late winter now and then) and a Las Vegas desert course.

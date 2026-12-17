@@ -451,7 +451,7 @@ impl App {
         let gg = &self.club.g[g];
         let (bx, by) = (gg.bx, gg.by);
         let lie = if sg_core::course::inside(bx >> 10, by >> 10) {
-            self.course.ty[sg_core::course::idx(bx >> 10, by >> 10)]
+            self.course.lie(bx, by)
         } else {
             sg_core::course::t::OUT
         };

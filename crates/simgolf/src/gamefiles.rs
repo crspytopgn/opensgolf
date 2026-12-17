@@ -219,6 +219,7 @@ pub fn usual_places() -> Vec<PathBuf> {
             for vendor in ["Maxis", "EA GAMES", "Electronic Arts"] {
                 v.push(r.join(vendor).join("SimGolf"));
             }
+            v.push(r.join("EA Games").join("Firaxis Games").join("Sid Meiers SimGolf"));
         }
         v.push(PathBuf::from("C:\\SimGolf"));
     } else if cfg!(target_os = "macos") {

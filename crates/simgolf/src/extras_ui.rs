@@ -269,9 +269,9 @@ const PAGE_LINES: [&[ExtrasLine]; 8] = {
             G(x::SECOND_COURSE),
             G(2), // hardcore
         ],
-        // the staff, the land and the buildings: higher staff limits, the staff's reach on bigger maps, animals, keeping
+        // the staff, the land and the buildings: curved ground, higher staff limits, the staff's reach on bigger maps, animals, keeping
         // the commissioner's approval, eyesore demolition, moving the clubhouse, the cut content
-        &[G(3), G(x::STAFF_REACH), G(4), G(x::KEEP_LAND), G(x::DEMOLISH), G(x::MOVE_CLUBHOUSE), G(CUT)],
+        &[G(x::CURVES), G(3), G(x::STAFF_REACH), G(4), G(x::KEEP_LAND), G(x::DEMOLISH), G(x::MOVE_CLUBHOUSE), G(CUT)],
         // unlock all, no new dandelions, freeze moods, the calendar (slower seasons, pause)
         &[G(9), G(x::NO_WEEDS), G(8), Calendar],
         // the interface at the edges, path styles and lamps, random trees, Tab turns buildings (only the picture turns),
@@ -346,7 +346,8 @@ pub fn tag(l: ExtrasLine) -> Option<Tag> {
                 || i == sg_core::extras::DEMOLISH
                 || i == sg_core::extras::MOVE_CLUBHOUSE
                 || i == sg_core::extras::STAFF_REACH
-                || i == sg_core::extras::WALK_INS =>
+                || i == sg_core::extras::WALK_INS
+                || i == sg_core::extras::CURVES =>
         {
             Tag::Light
         }
@@ -385,6 +386,7 @@ const GAME_DESC: [&str; sg_core::extras::OPTION_KEYS.len()] = [
     "STR_EXTRAS_DESC_WALK_INS",
     "STR_EXTRAS_DESC_BOUNDS",
     "STR_EXTRAS_DESC_COMEBACKS",
+    "STR_EXTRAS_DESC_CURVES",
 ];
 const UI_DESC: [&str; crate::extras::UI_KEYS.len()] = [
     "STR_EXTRAS_DESC_PEOPLE",
@@ -844,6 +846,10 @@ impl App {
         }
         // a new path style redraws the paths (paths_lamps.rs)
         self.dirty |= self.club.extras.path_material() != e.path_material();
+        // Curved ground redraws all of it (curved.rs)
+        let curves = self.club.extras.curves != e.curves;
+        self.dirty |= curves;
+        self.course.curved = e.curves;
         self.club.extras = e;
         self.econ.extras = e;
         if !e.cut_content && !e.animals && !e.lamps() {

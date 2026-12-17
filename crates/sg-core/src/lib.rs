@@ -19,6 +19,8 @@ pub mod championship;
 pub mod cheats;
 pub mod clubhouse;
 pub mod course;
+pub mod curves;
+pub mod steps;
 pub mod data;
 pub mod decor;
 pub mod economy;

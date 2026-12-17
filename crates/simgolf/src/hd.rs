@@ -216,6 +216,7 @@ impl App {
             g.ctx.delete_texture(t);
         }
         // terrain: drop the textures and rebuild the meshes, which load them again
+        self.curved.forget(g);
         for t in self.textures.drain().filter_map(|(_, t)| t) {
             g.ctx.delete_texture(t);
         }
@@ -241,6 +242,9 @@ impl App {
         for (_, t) in self.red_tex.drain() {
             g.ctx.delete_texture(t);
         }
+        // the bent flower beds are made again from the new pictures
+        self.beds.forget();
+        self.beds_again(g);
         true
     }
 }
@@ -502,6 +506,11 @@ pub(crate) fn pieces_in_rects(label: &[u32], w: usize, h: usize, rects: &[(f32, 
         .collect()
 }
 
+/// A terrain picture from the pack, for the Curved ground extra's own (curved.rs).
+pub fn picture(path: &Path) -> Option<Rgba> {
+    Some(pack()?.image(&key_of(path)?)?.0)
+}
+
 /// A terrain texture (BMP or TGA under Data/Textures) from the pack, mipmapped like the classic one.
 pub fn texture(g: &mut Gfx, path: &Path) -> Option<TextureId> {
     let (img, _, _) = pack()?.image(&key_of(path)?)?;
@@ -519,6 +528,8 @@ pub struct HdSprite {
     /// For a sprite drawn in another palette than its file's (colour variants of trees, buildings...): per frame, the colour
     /// change of each source pixel (variant palette minus the file's palette), spread smoothly over the HD pixels.
     delta: Option<Vec<Vec<[i16; 3]>>>,
+    /// A picture the game made itself (curved_beds.rs), in place of the files.
+    made: Option<Rgba>,
 }
 
 /// The pack's frames for a sprite loaded from `flc` (in the palette of `pal` when given), or None when the pack has no
@@ -535,7 +546,7 @@ pub fn sprite(flc: &Path, pal: Option<&Path>, s: &sg_core::sprites::Sprite) -> O
         Some(pal) => Some(palette_delta(flc, pal)?),
         None => None,
     };
-    Some(HdSprite { files, w: e.w, h: e.h, scale: p.scale, delta })
+    Some(HdSprite { files, w: e.w, h: e.h, scale: p.scale, delta, made: None })
 }
 
 fn palette_delta(flc: &Path, pal: &Path) -> Option<Vec<Vec<[i16; 3]>>> {
@@ -575,8 +586,16 @@ fn palette_delta(flc: &Path, pal: &Path) -> Option<Vec<Vec<[i16; 3]>>> {
 }
 
 impl HdSprite {
+    /// A picture made by the game for a sprite of one frame, `w` x `h` in the sprite's pixels.
+    pub fn of(img: Rgba, w: u32, h: u32) -> HdSprite {
+        HdSprite { files: Vec::new(), w, h, scale: img.w / w.max(1), delta: None, made: Some(img) }
+    }
+
     /// Frame `i` at the pack's resolution.
     pub fn frame(&self, i: usize) -> Option<Rgba> {
+        if let Some(m) = &self.made {
+            return Some(m.clone());
+        }
         let mut img = decode_png(&read_picture(self.files.get(i)?)?)?;
         if img.w != self.w * self.scale || img.h != self.h * self.scale {
             return None;

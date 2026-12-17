@@ -643,6 +643,10 @@ On the **Gameplay** page:
   member comes anyway, plays and pays the usual green fee (and may apply for membership afterwards, as any visitor may).
   The odds are `WALK_IN_ODDS` in sg-core's golfer.rs. With the extra off no draw is made, so a game plays exactly as
   before.
+- **Curved ground.** *(Light change)* Fairways, greens, bunkers, woods, water and flower beds with flowing edges, rounded
+  tees, and creeks and paths as smooth lines, in Classic, HD and Enhanced graphics. You build on the same tiles; a ball plays from the ground you see
+  it on. The first-person view still shows the tiles' own edges.
+  The stone walls follow the shores and stand round a raised tee's pad; a building's lot and its walls stay square.
 - **Golfers who quit come back.** *(Medium change; in the OpenSGolf preset)* The town has a pool of 75 golfers. In the
   original, a golfer who quits (storms off mid round, or leaves fed up with waiting, or is dropped on the clubhouse) is
   struck off for good: a member resigns, and neither ever comes to play again. Nothing but a new game brings them back,

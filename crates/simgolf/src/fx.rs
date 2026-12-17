@@ -897,6 +897,8 @@ struct PostTargets {
 #[derive(Default)]
 pub struct FxWorld {
     water: Vec<crate::app::Batch>,
+    /// The water in the Curved ground extra's pictures (curved.rs), blended over them.
+    water_edge: Vec<crate::app::Batch>,
     lightmap: Option<TextureId>,
     lightmap_key: u64,
     lm_rect: [f32; 4],
@@ -950,13 +952,19 @@ pub struct FxWorld {
 impl FxWorld {
     /// Whether water batches are kept (to drop when the effects are switched off).
     pub fn has_water(&self) -> bool {
-        !self.water.is_empty()
+        !self.water.is_empty() || !self.water_edge.is_empty()
     }
 }
 
 /// Terrain texture types that are water (Terrain.dll's WaterShallow, WaterMiddle, WaterDeep, WaterShallowDesert).
 pub fn is_water_tex(tex_type: i32) -> bool {
     matches!(tex_type, 17 | 23 | 24 | 25)
+}
+
+/// Whether the mowing stripes are drawn (fx_mow.rs).
+pub fn mowing_on() -> bool {
+    let s = settings();
+    s.enabled && s.mowing
 }
 
 /// Whether rebuild_batches should set the water apart for the water shader.
@@ -991,8 +999,8 @@ pub(crate) fn to_eye(m: &[f32; 16], w: [f32; 3]) -> [f32; 3] {
 impl App {
     /// After the terrain's batches are built (rebuild_batches, while the effects are on or have water batches to drop): keeps
     /// the water batches it set apart and makes the light map when the ground changed.
-    pub fn fx_terrain_built(&mut self, g: &mut Gfx, water: Vec<crate::app::Batch>) {
-        for b in std::mem::replace(&mut self.fx.water, water) {
+    pub fn fx_terrain_built(&mut self, g: &mut Gfx, water: Vec<crate::app::Batch>, edge: Vec<crate::app::Batch>) {
+        for b in std::mem::replace(&mut self.fx.water, water).into_iter().chain(std::mem::replace(&mut self.fx.water_edge, edge)) {
             g.delete_mesh(b.mesh);
         }
         let s = settings();
@@ -1175,7 +1183,7 @@ impl App {
         }
         let detail = self.fx.detail.unwrap_or_else(|| gpu(g).no_detail);
         // what stands round the water, drawn mirrored for the water shader (fx_reflect.rs)
-        let reflt = if s.reflections && !self.fx.water.is_empty() { self.fx_reflections(g, proj, mv) } else { None };
+        let reflt = if s.reflections && self.fx.has_water() { self.fx_reflections(g, proj, mv) } else { None };
         let upp = 2.0 / (proj.0[0] * self.draw_w).max(1e-6);
         let u = GroundUniforms {
             mvp: proj.mul(mv).0,
@@ -1246,15 +1254,24 @@ impl App {
         uw.water[3] = wu.haze;
         g.flush();
         let p = *gpu(g);
+        // the Curved ground extra's pictures have the mown art's own stripes evened out already
+        let mut uc = u;
+        uc.water[3] = 1.0;
         for b in self.batches.iter().chain(&self.wall_batches) {
             if terrain_fx {
-                g.draw_mesh_with(&p.ground_solid, &b.mesh, &ground_imgs(b.tex), UniformsSource::table(&u));
+                let own = if self.curved.is_page(b.tex) { &uc } else { &u };
+                g.draw_mesh_with(&p.ground_solid, &b.mesh, &ground_imgs(b.tex), UniformsSource::table(own));
             } else {
                 g.draw_mesh(Mode::Solid, &b.mesh, b.tex, lit);
             }
         }
         for b in &self.fx.water {
             g.draw_mesh_with(&p.water, &b.mesh, &imgs(b.tex), UniformsSource::table(&uw));
+        }
+        let mut ue = uw;
+        ue.fx4[0] = 1.0;
+        for b in &self.fx.water_edge {
+            g.draw_mesh_with(&p.water_overlay, &b.mesh, &imgs(b.tex), UniformsSource::table(&ue));
         }
         if crate::extras::land_beyond() {
             // its water wears the theme's plain open water: a course water tile's own picture may be a shore piece, its
@@ -1475,6 +1492,10 @@ fn lightmap_key(t: &Terrain, n: usize, rot: i32, s: FxSettings) -> u64 {
     use std::hash::{Hash, Hasher};
     let mut h = std::collections::hash_map::DefaultHasher::new();
     (t.w, t.h, n, rot, s.shadows, s.occlusion).hash(&mut h);
+    if t.curved {
+        // a border runs by the ground on both sides of it
+        t.ty.hash(&mut h);
+    }
     for y in 0..=t.h {
         for x in 0..=t.w {
             t.corner_at(x, y).hash(&mut h);
@@ -1617,9 +1638,11 @@ fn build_lightmap(t: &Terrain, n: usize, light_w: [f32; 3], shadows: bool, occlu
     }
     // water, and the signed distance to the shore in texels (a chamfer transform each way)
     // the land outside the property (type 20, not drawn) is neither: no foam along the property's edge
-    let class: Vec<u8> = (0..w * h)
-        .map(|k| match t.type_at((k % w / n) as i32, (k / w / n) as i32) {
-            x if x == sg_core::course::t::WATER as i32 => 1,
+    let class: Vec<u8> = t
+        .type_map(n)
+        .into_iter()
+        .map(|x| match x {
+            sg_core::course::t::WATER => 1,
             20 => 2,
             _ => 0,
         })
