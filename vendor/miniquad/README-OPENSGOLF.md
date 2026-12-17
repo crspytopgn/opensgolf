@@ -39,4 +39,7 @@ game `focus(false)` again when it already thinks the window is out of focus (a b
 can leave, or a page that started without the focus), so the Autosave extra's save on leaving the window is never
 skipped. The game takes a second one in a row as only that save (crates/simgolf/src/main.rs `window_minimized_event`).
 
+In `src/graphics/gl.rs`: `buffer_update` gives a `Stream` buffer fresh memory first (`glBufferData` with no data), so the
+driver does not wait for the draws that still read the old contents.
+
 Drop this copy when an upstream release carries the fixes.
