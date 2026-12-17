@@ -1,0 +1,1 @@
+New: Curved ground, an optional extra that gives fairways, greens, bunkers, woods, water and flower beds flowing edges. Also faster drawing and a graphics.txt speed log.

@@ -8,6 +8,16 @@ Almost everything OpenSGolf adds to the original game is **off until you switch 
 unless you choose otherwise. Most of it is in Preferences: *Extras* holds the extras and presets (also on the title menu), *Graphics* holds
 Enhanced graphics and HD.
 
+## 0.9.21 (17 December 2026)
+
+- **Curved ground** (new extra, off by default, Extras > Looks): fairways, greens, bunkers, woods, water and flower beds
+  get flowing edges instead of square ones, tees are rounded, and creeks and paths run as smooth lines. You build on the
+  same tiles as ever, and a ball plays from the ground you see it on. The first-person view still shows square edges.
+  Contributed by Sqwilly730.
+- **Graphics:** on Windows laptops with two graphics chips the game asks for the faster one; the light map is made in
+  the background; water and paths no longer show through hills in front of them; HD menu pictures use less graphics
+  memory. A `graphics.txt` file in the save folder notes the graphics chip and frame rate, to send along if the game is slow.
+
 ## 0.9.20 (14 December 2026)
 
 - **Set par:** ticking Set par in the launcher (or the title menu's Extras...) only reaches new games, because a saved
