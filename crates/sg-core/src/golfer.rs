@@ -3253,7 +3253,8 @@ impl Club {
             if self.planner.drag != 0 && row.class <= 2 {
                 gg.speed -= gg.speed * self.planner.drag / 1000;
             }
-            if bt == t::GREEN {
+            // (without Curved ground the type as the exe reads it, an index off the map's side included)
+            if (if c.curved { bt } else { Self::ty_flat(c, a, b) }) == t::GREEN {
                 gg.heading = gg.heading.wrapping_add((gg.curve / 2) as u32);
                 if tick & 7 == 0 && rng.below(8) == 0 {
                     gg.curve = -gg.curve;
@@ -4371,6 +4372,22 @@ mod soak {
                 [(20, 20), (1000, 20), (20, 1000), (1000, 1000)].iter().filter(|p| c.lie(x + p.0, y + p.1) != plain[i as usize]).count();
         }
         assert!(moved > 0, "no corner is rounded");
+    }
+
+    /// Curved ground: a lone tile (a one-tile green, pond or flower bed) keeps about half its area, not a speck.
+    #[test]
+    fn a_lone_tile_keeps_a_patch_of_its_ground() {
+        for (own, around) in [(t::GREEN, t::ROUGH), (t::GREEN, t::FAIRWAY), (t::WATER, t::ROUGH), (t::FAIRWAY, t::ROUGH)] {
+            let at = |x: i32, y: i32| Some(if (x, y) == (5, 5) { own } else { around });
+            let n = 40;
+            let kept = (0..n * n)
+                .filter(|k| {
+                    crate::curves::type_at(at, 5, 5, (k % n) as f32 / n as f32 + 0.5 / n as f32, (k / n) as f32 / n as f32 + 0.5 / n as f32)
+                        == own
+                })
+                .count();
+            assert!(kept * 100 >= n * n * 40, "type {own} in {around}: {kept} of {}", n * n);
+        }
     }
 
     /// An Irish links course (wet, a snowy late winter now and then) and a Las Vegas desert course.

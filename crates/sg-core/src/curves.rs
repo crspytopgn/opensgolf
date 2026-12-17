@@ -72,8 +72,10 @@ const N: usize = 2 * R + 1;
 pub const STEPS: usize = 80;
 const SIGMA: f32 = 0.62;
 const SAND_SIGMA: f32 = 0.36;
-const BUMP: f32 = 0.60;
-const BUMP_R: f32 = 0.42;
+// strong enough that a lone tile (a one-tile green, pond or flower bed) keeps about half its area as a round patch, not a
+// speck; it fades to nothing at the tile's sides, so the border stays smooth across them
+const BUMP: f32 = 4.0;
+const BUMP_R: f32 = 0.5;
 const RIDGE: f32 = 0.62;
 const RIDGE_R: f32 = 0.46;
 
