@@ -259,9 +259,48 @@ impl X11Display {
         }
     }
 
-    // TODO: right now it just exits early if fullscreen is false.
-    // should be able to able to go back from fullscreen to windowed instead
+    /// OpenSGolf: switching full screen on a window already showing asks the window manager to add or remove just the
+    /// full-screen state (EWMH), so a maximized window comes back maximized; upstream rewrote the whole state list (the
+    /// maximized flags too) and could not leave full screen at all. Starting full screen keeps upstream's way.
     unsafe fn set_fullscreen(&mut self, window: Window, fullscreen: bool) {
+        let wm_state = (self.libx11.XInternAtom)(
+            self.display,
+            b"_NET_WM_STATE\x00" as *const u8 as *const _,
+            false as _,
+        );
+        let wm_fullscreen = (self.libx11.XInternAtom)(
+            self.display,
+            b"_NET_WM_STATE_FULLSCREEN\x00" as *const u8 as *const _,
+            false as _,
+        );
+        let mut data = [0isize; 5];
+        data[0] = fullscreen as isize; // _NET_WM_STATE_REMOVE = 0, _NET_WM_STATE_ADD = 1
+        data[1] = wm_fullscreen as isize;
+        data[3] = 1; // from a normal application
+        let mut ev = XClientMessageEvent {
+            type_0: 33,
+            serial: 0,
+            send_event: true as _,
+            message_type: wm_state,
+            window,
+            display: self.display,
+            format: 32,
+            data: ClientMessageData {
+                l: std::mem::transmute(data),
+            },
+        };
+        (self.libx11.XSendEvent)(
+            self.display as _,
+            self.root,
+            false as _,
+            (1048576 | 131072) as _,
+            &mut ev as *mut XClientMessageEvent as *mut _,
+        );
+        (self.libx11.XFlush)(self.display);
+    }
+
+    // upstream's way, kept for starting full screen
+    unsafe fn set_fullscreen_at_start(&mut self, window: Window, fullscreen: bool) {
         let wm_state = (self.libx11.XInternAtom)(
             self.display,
             b"_NET_WM_STATE\x00" as *const u8 as *const _,
@@ -491,7 +530,7 @@ where
         ..NativeDisplayData::new(w, h, tx, clipboard)
     });
     if conf.fullscreen {
-        display.set_fullscreen(display.window, true);
+        display.set_fullscreen_at_start(display.window, true);
     }
 
     let mut event_handler = (f.take().unwrap())();
@@ -601,7 +640,7 @@ where
         ..NativeDisplayData::new(w, h, tx, clipboard)
     });
     if conf.fullscreen {
-        display.set_fullscreen(display.window, true)
+        display.set_fullscreen_at_start(display.window, true)
     }
 
     (display.libx11.XFlush)(display.display);
