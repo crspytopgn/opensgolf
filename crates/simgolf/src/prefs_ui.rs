@@ -18,6 +18,9 @@ pub enum Line {
     Animals,
     Sound,
     // the port's lines of Preferences
+    /// Title music (the port's own, extras.rs `no_title_music`): the tune of the title menu, the launcher and the
+    /// Customise screen; unticked, they are silent and every other sound plays as before
+    TitleMusic,
     GameOptions,
     Graphics,
     Controls,
@@ -102,7 +105,9 @@ pub fn is_prefs_box(kind: PopupKind) -> bool {
 pub fn items(kind: PopupKind, c: &Ctx) -> Vec<Line> {
     use Line::*;
     match kind {
-        PopupKind::Prefs => vec![Thoughts, Advisor, Animals, Sound, GameOptions, Graphics, Controls, TextSize, GameFiles, Mods, More],
+        PopupKind::Prefs => {
+            vec![Thoughts, Advisor, Animals, Sound, TitleMusic, GameOptions, Graphics, Controls, TextSize, GameFiles, Mods, More]
+        }
         PopupKind::PrefsGraphics => [Hd]
             .into_iter()
             .chain(c.make_hd.map(|_| MakeHd))
@@ -139,6 +144,7 @@ pub fn label(l: Line, c: &Ctx, text: u32) -> String {
         Advisor => "STR_MENU_PREFS_ADVISOR",
         Animals => "STR_MENU_PREFS_ANIMALS",
         Sound => "STR_MENU_PREFS_SOUND",
+        TitleMusic => "STR_MENU_PREFS_TITLE_MUSIC",
         GameOptions => "STR_PREFS_GAME_OPTIONS",
         Graphics => "STR_PREFS_GRAPHICS",
         Controls => "STR_PREFS_CONTROLS",
@@ -187,7 +193,7 @@ pub fn label(l: Line, c: &Ctx, text: u32) -> String {
 pub fn lines(kind: PopupKind, c: &Ctx, text: u32) -> Vec<String> {
     let mut v = vec![tr(title_key(kind)).to_string()];
     for l in items(kind, c) {
-        if l == Line::GameOptions {
+        if l == Line::TitleMusic {
             v.push(format!("{DIVIDER}{}", tr("STR_PREFS_DIVIDER")));
         }
         v.push(label(l, c, text));
@@ -205,7 +211,10 @@ pub fn lines(kind: PopupKind, c: &Ctx, text: u32) -> Vec<String> {
 /// A tick (kept in the box until its OK) rather than a line that does something at once.
 pub fn is_tick(l: Line) -> bool {
     use Line::*;
-    matches!(l, Thoughts | Advisor | Animals | Sound | Hd | Enhanced | PixelPerfect | FixBugs | UpdateCheck | PlayCount | Multiplayer)
+    matches!(
+        l,
+        Thoughts | Advisor | Animals | Sound | TitleMusic | Hd | Enhanced | PixelPerfect | FixBugs | UpdateCheck | PlayCount | Multiplayer
+    )
 }
 
 /// A line that opens a box or screen, or does something there is no stepping back from (the files line, the update check):
@@ -224,6 +233,7 @@ pub fn desc_key(l: Line, c: &Ctx) -> Option<&'static str> {
     use Line::*;
     Some(match l {
         Thoughts | Advisor | Animals | Sound => return None,
+        TitleMusic => "STR_PREFS_DESC_TITLE_MUSIC",
         GameOptions => "STR_PREFS_DESC_GAME_OPTIONS",
         Graphics => "STR_PREFS_DESC_GRAPHICS",
         Controls => "STR_PREFS_DESC_CONTROLS",
@@ -311,6 +321,7 @@ impl crate::app::App {
             Advisor => self.show_advisor,
             Animals => self.club.wildlife.enabled,
             Sound => !self.mute,
+            TitleMusic => crate::extras::title_music(),
             Hd => self.hd.enabled,
             Enhanced => crate::enhanced::settings().enabled,
             PixelPerfect => crate::enhanced::settings().pixel_perfect,
@@ -357,7 +368,7 @@ mod tests {
     fn preferences_keeps_the_originals_four_first_then_the_divider() {
         let it = items(PopupKind::Prefs, &ALL);
         assert_eq!(it[..4], [Thoughts, Advisor, Animals, Sound]);
-        assert_eq!(it[4..], [GameOptions, Graphics, Controls, TextSize, GameFiles, Mods, More]);
+        assert_eq!(it[4..], [TitleMusic, GameOptions, Graphics, Controls, TextSize, GameFiles, Mods, More]);
         let l = lines(PopupKind::Prefs, &ALL, 100);
         assert_eq!(l[0], tr("STR_MENU_PREFS_TITLE"));
         assert_eq!(
@@ -369,8 +380,8 @@ mod tests {
         let opts: Vec<&String> = l.iter().filter(|s| s.starts_with(' ')).collect();
         assert_eq!(opts.len(), it.len());
         assert!(l[l.len() - FOOT_LINES..].iter().all(|s| s.is_empty()));
-        // the original's four are the only ticks, each with no description of the port's
-        assert_eq!(plain_bits(&it), 0b111_1111_0000);
+        // the original's four and the port's Title music are the ticks, the original's with no description of the port's
+        assert_eq!(plain_bits(&it), 0b1111_1110_0000);
         assert!(it[..4].iter().all(|&l| desc_key(l, &ALL).is_none()));
         assert!(it[4..].iter().all(|&l| desc_key(l, &ALL).is_some()));
     }
@@ -413,14 +424,14 @@ mod tests {
 
     #[test]
     fn the_foot_says_what_the_lit_line_does() {
-        let (t, desc) = foot_text(PopupKind::Prefs, &ALL, Some(5), false);
+        let (t, desc) = foot_text(PopupKind::Prefs, &ALL, Some(6), false);
         assert!(desc && t == tr("STR_PREFS_DESC_GRAPHICS"));
         // the original's lines and none lit: the hint
         assert!(!foot_text(PopupKind::Prefs, &ALL, Some(0), false).1);
         assert!(!foot_text(PopupKind::Prefs, &ALL, None, false).1);
         assert_eq!(foot_text(PopupKind::PrefsGraphics, &ALL, None, false).0, tr("STR_PREFS_HINT_GRAPHICS"));
         // waiting for the second tap
-        assert!(foot_text(PopupKind::Prefs, &ALL, Some(5), true).0.starts_with(tr("STR_PREFS_DESC_GRAPHICS")));
+        assert!(foot_text(PopupKind::Prefs, &ALL, Some(6), true).0.starts_with(tr("STR_PREFS_DESC_GRAPHICS")));
         // ticks and steppers act on the first tap, the rest on the second
         assert!(!opens(Hd) && !opens(TextSize) && !opens(Language) && opens(Graphics) && opens(Files) && opens(UpdateNow));
     }

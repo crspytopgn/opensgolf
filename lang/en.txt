@@ -4068,3 +4068,8 @@ STR_HISTO_ORD_TH                        :{N}th
 STR_HISTO_ZOOMED                        :Zoomed in: right click, or pick a range at the top, to go back.
 STR_EXTRAS_FAST_PLAY_ON                 : Nothing stops fast play
 STR_EXTRAS_DESC_FAST_PLAY_ON            :While the game runs faster than normal, nothing stops it: the County commissioner's land question and the year-end report wait until you are back at normal speed, and great-shot SimFotos are told on the ticker instead of holding the game.
+STR_MENU_PREFS_TITLE_MUSIC              : Title music
+STR_PREFS_DESC_TITLE_MUSIC              :Untick for no tune on the title menu, the launcher or the Customise screen. Sound effects still play.
+STR_LAUNCHER_TITLE_MUSIC                :Title music
+STR_EXTRAS_NO_TITLE_MUSIC               : No title music
+STR_EXTRAS_DESC_NO_TITLE_MUSIC          :No tune on the title menu, the launcher or the Customise screen. Sound effects play as before.

@@ -117,6 +117,7 @@ fn prefs_rows(out: &mut String) {
                 Line::PixelPerfect => on_off(e.pixel_perfect),
                 Line::FixBugs => on_off(e.fix_original_bugs),
                 Line::UpdateCheck => on_off(new_player_ui().update_check),
+                Line::TitleMusic => on_off(!new_player_ui().no_title_music),
                 Line::PlayCount => on_off(true),
                 Line::Multiplayer => on_off(false),
                 Line::TextSize => pill(false, tr(crate::textsize::name_key(100))),

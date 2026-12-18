@@ -135,6 +135,8 @@ pub enum Hit {
     Graphics(Look),
     TextSize(i32),
     Sound(bool),
+    /// The title tune on or off (extras.rs `no_title_music`): every other sound as before.
+    TitleMusic(bool),
     Language(i32),
     Update,
     Changelog,
@@ -287,6 +289,8 @@ pub struct Model {
     pub enhanced_on: bool,
     pub text_size: String,
     pub sound: bool,
+    /// The title tune plays (extras.rs `title_music`).
+    pub title_music: bool,
     pub language: String,
     pub languages: usize,
     pub version: String,
@@ -323,6 +327,7 @@ impl Model {
             enhanced_on: false,
             text_size: "Normal".into(),
             sound: true,
+            title_music: true,
             language: "English".into(),
             languages: 3,
             version: "OpenSGolf 0.7.3".into(),
@@ -1766,6 +1771,13 @@ fn display_tab(m: &Model, r: Rect, compact: bool, out: &mut Out) {
             (tr("STR_LAUNCHER_OFF").into(), Hit::Sound(false), !m.sound),
         ]),
     ));
+    rows.push((
+        "STR_LAUNCHER_TITLE_MUSIC",
+        Ctl::Seg(vec![
+            (tr("STR_LAUNCHER_ON").into(), Hit::TitleMusic(true), m.title_music),
+            (tr("STR_LAUNCHER_OFF").into(), Hit::TitleMusic(false), !m.title_music),
+        ]),
+    ));
     rows.push(("STR_LAUNCHER_LANGUAGE", Ctl::Step(m.language.clone(), Hit::Language(-1), Hit::Language(1), m.languages > 1)));
     if m.desktop {
         rows.push(("STR_LAUNCHER_SHORTCUT", Ctl::Seg(vec![(tr("STR_LAUNCHER_SHORTCUT_MAKE").into(), Hit::Shortcut, false)])));
@@ -1958,6 +1970,7 @@ pub fn feature_rows(p: &crate::prefs_search::Prefs, original_files: bool) -> Vec
     let (g, gb) = (tr("STR_FEATURES_GENERAL"), tr("STR_FEATURES_GENERAL_BANNER"));
     push(H::Pref(false), g, gb, "STR_PREFS_DESC_FIX_BUGS", None);
     push(H::Pref(true), g, gb, "STR_EXTRAS_DESC_UPDATE_CHECK", None);
+    push(H::TitleMusic, g, gb, "STR_PREFS_DESC_TITLE_MUSIC", None);
     for page in 0..xu::PAGES.len() as u8 {
         let lines = xu::page_lines(page);
         let group = tr(xu::PAGES[page as usize]);
@@ -2278,6 +2291,7 @@ impl App {
             enhanced_on: enh.enabled,
             text_size: capital(tr(crate::textsize::name_key(crate::textsize::pct()))),
             sound: !self.mute,
+            title_music: crate::extras::title_music(),
             language: crate::language::current_name(),
             languages: langs.len(),
             version: trf("STR_TITLE_VERSION", &[("VERSION", &crate::update::VERSION)]),

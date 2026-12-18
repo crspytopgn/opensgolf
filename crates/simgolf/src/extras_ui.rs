@@ -237,6 +237,11 @@ const CUT: usize = 1;
 #[cfg(test)]
 const UPDATE_CHECK: usize = 12;
 
+/// The interface extra that turns the title tune off: a tick of Preferences and of the launcher's Display & sound, not in
+/// the box.
+#[cfg(test)]
+const NO_TITLE_MUSIC: usize = 53;
+
 /// The interface extra that was the desert's Ravine and Brush art (0.5.6 to 0.5.13, issue #89): retired in 0.6, when the
 /// desert's two tiles took the theme's own names (issue #117), so it is on no page; its `settings.json` key is still read
 /// and ignored (extras.rs `from_json`).
@@ -442,6 +447,7 @@ const UI_DESC: [&str; crate::extras::UI_KEYS.len()] = [
     "STR_EXTRAS_DESC_BEYOND",
     "STR_EXTRAS_DESC_CLEAR_HISTOGRAPH",
     "STR_EXTRAS_DESC_FAST_PLAY_ON",
+    "STR_EXTRAS_DESC_NO_TITLE_MUSIC",
 ];
 
 /// A line's description (what ticking it changes; for the preset line, what the preset in use is).
@@ -1298,12 +1304,12 @@ mod tests {
             assert_eq!(shown, i != 6 && i != 7, "option {i}");
         }
         assert!(all.contains(&ExtrasLine::Calendar));
-        // every interface tick: on a page, in exactly one group, or (the update check) on Preferences itself; the retired
+        // every interface tick: on a page, in exactly one group, or (the update check, the title tune) on Preferences itself; the retired
         // desert art tick nowhere
         for b in 0..crate::extras::UI_KEYS.len() {
             let places = all.contains(&ExtrasLine::Ui(b)) as usize
                 + GROUPS.iter().filter(|g| g.2.contains(&b)).count()
-                + (b == UPDATE_CHECK || b == RETIRED_DESERT_ART) as usize
+                + (b == UPDATE_CHECK || b == NO_TITLE_MUSIC || b == RETIRED_DESERT_ART) as usize
                 + (b == SKY_BEYOND || b == LAND_BEYOND) as usize;
             assert_eq!(places, 1, "interface extra {b}");
         }
@@ -1355,6 +1361,7 @@ mod tests {
         assert_eq!(page_lines(1).last(), Some(&ExtrasLine::Game(CUT)));
         assert_eq!((page_of(ExtrasLine::Preset), tag(ExtrasLine::Preset)), (None, None));
         assert_eq!(page_of(ExtrasLine::Ui(UPDATE_CHECK)), None);
+        assert_eq!(page_of(ExtrasLine::Ui(NO_TITLE_MUSIC)), None);
     }
 
     #[test]

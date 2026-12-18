@@ -2306,6 +2306,8 @@ impl Stage {
                 Line::Advisor => self.app.show_advisor = on,
                 Line::Animals => self.app.club.wildlife.enabled = on,
                 Line::Sound => self.set_sound(on),
+                // the port's own Title music tick (kept with the interface extras' ticks)
+                Line::TitleMusic => self.app.set_title_music(on),
                 Line::Hd => {
                     if self.app.switch_hd(&mut self.g, on) {
                         self.app.ui_ok &= load_art(&mut self.app, &mut self.g);
@@ -2434,6 +2436,7 @@ impl Stage {
                 }
             }
             Hit::Sound(on) => self.set_sound(on),
+            Hit::TitleMusic(on) => self.app.set_title_music(on),
             _ => {}
         }
     }
@@ -2537,6 +2540,8 @@ impl Stage {
         if self.app.apply_enhanced(&mut self.g, p.enh) {
             self.app.ui_ok &= load_art(&mut self.app, &mut self.g);
         }
+        // the title tune first, so that it stops (or starts) at once
+        self.app.set_title_music(!p.ui.no_title_music);
         self.apply_extras(p.ex, p.ui);
         if p.keys != controls::settings() {
             controls::save(p.keys.clone());

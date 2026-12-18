@@ -1554,7 +1554,8 @@ impl App {
 
     /// Music and ambience by screen, as the exe's main loop has them: the title tune (Music Idea, slot 0x80) plays once when
     /// the title menu opens and fades over a second when a game starts; the course ambience (slot 0x2d) loops during a game
-    /// and fades when the player goes back to the title. There is no music during play.
+    /// and fades when the player goes back to the title. There is no music during play. With the title tune turned off
+    /// (extras.rs `no_title_music`) the title menu is silent and the rest is as before.
     pub fn screen_audio(&mut self) {
         if let Some((id, sc)) = self.jingle {
             if sc != self.screen {
@@ -1578,7 +1579,8 @@ impl App {
                 m.fade_out(self.ambience, 1000);
                 self.ambience = -1;
             }
-            if self.screen == Screen::Menu && !m.playing(self.title_music) {
+            // the player may have turned the tune off (Preferences, the launcher's Display & sound: extras.rs no_title_music)
+            if self.screen == Screen::Menu && crate::extras::title_music() && !m.playing(self.title_music) {
                 self.title_music = sg_core::sounds::slot_file(0x80).map(|f| m.play(f, 0.8, false)).unwrap_or(-1);
             }
         } else {
@@ -1590,6 +1592,27 @@ impl App {
                 self.start_ambience();
             }
         }
+    }
+
+    /// The title tune turned on or off (Preferences' Title music tick, the launcher's Display & sound; extras.rs
+    /// `no_title_music`), kept in settings.json: off fades the tune if it is playing, on starts it again on the title menu.
+    /// Nothing else that sounds changes.
+    pub fn set_title_music(&mut self, on: bool) {
+        let mut ui = crate::extras::settings();
+        if ui.no_title_music != on {
+            return;
+        }
+        ui.no_title_music = !on;
+        crate::extras::set(ui);
+        crate::extras::save(&ui);
+        if !on {
+            if let (Some(m), true) = (&self.mixer, self.title_music >= 0) {
+                m.fade_out(self.title_music, 500);
+            }
+            self.title_music = -1;
+        }
+        // the next frame's screen_audio starts the tune where it plays
+        self.music_screen = None;
     }
 
     /// The title menu and the screens it leads to before a game (the title tune's screens in `screen_audio`), as against a

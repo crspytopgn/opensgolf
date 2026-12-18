@@ -281,11 +281,16 @@ impl App {
     }
 
     /// The Customise screen's music (0x43864a on entry, 0x43a2f3 on leaving, EXACT): the course ambience stops and Music
-    /// Idea (slot 0x80) plays once, or New Age (0x7d) for a woman; leaving stops it and starts the ambience again.
+    /// Idea (slot 0x80) plays once, or New Age (0x7d) for a woman; leaving stops it and starts the ambience again. With the
+    /// title tune turned off (extras.rs `no_title_music`) neither plays and the ambience goes on.
     fn cust_music(&mut self, enter: bool) {
         let slot = if self.cust_person().female() { 0x7d } else { 0x80 };
         let Some(m) = self.mixer.clone() else { return };
         if enter {
+            // the title tune turned off (extras.rs no_title_music): the course's ambience goes on instead
+            if !crate::extras::title_music() {
+                return;
+            }
             if self.ambience >= 0 {
                 m.stop(self.ambience);
                 self.ambience = -1;
