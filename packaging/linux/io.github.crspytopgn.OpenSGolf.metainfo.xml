@@ -107,6 +107,11 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="0.9.22" date="2026-12-18">
+      <description>
+        <p>Title music can be turned off in Preferences or the launcher. Print Screen and Shift+F6 save exactly what is on screen, each shot to its own file. Leaving full screen keeps a maximized window maximized.</p>
+      </description>
+    </release>
     <release version="0.9.21" date="2026-12-17">
       <description>
         <p>New Curved ground extra (off by default): fairways, greens, bunkers, woods, water and flower beds with flowing edges. Faster drawing, water and paths no longer show through hills, and a graphics.txt speed log.</p>

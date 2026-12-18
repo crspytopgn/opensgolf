@@ -8,6 +8,14 @@ Almost everything OpenSGolf adds to the original game is **off until you switch 
 unless you choose otherwise. Most of it is in Preferences: *Extras* holds the extras and presets (also on the title menu), *Graphics* holds
 Enhanced graphics and HD.
 
+## 0.9.22 (18 December 2026)
+
+- **Title music:** a new Title music tick in Preferences and the launcher's Display & sound turns off the title tune
+  (also heard on the pro's Customise screen). All other sound and music plays as before. On by default, as in the original.
+- **Screenshots:** Print Screen and Shift+F6 now save exactly the picture on screen, on every screen, and each shot goes
+  to its own file in the Photos folder instead of replacing the last one.
+- **Full screen:** leaving full screen puts a window that was maximized back maximized, on Windows and Linux.
+
 ## 0.9.21 (17 December 2026)
 
 - **Curved ground** (new extra, off by default, Extras > Looks): fairways, greens, bunkers, woods, water and flower beds
