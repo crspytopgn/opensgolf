@@ -1,0 +1,1 @@
+New: a Title music on/off option. Screenshots now save exactly what is on screen, each to its own file, and a maximized window stays maximized after full screen.
