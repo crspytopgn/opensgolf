@@ -98,6 +98,10 @@ use libopengl32::LibOpengl32;
 
 pub(crate) struct WindowsDisplay {
     fullscreen: bool,
+    // OpenSGolf: where the window was (and whether it was maximized) before it went full screen, put back on leaving
+    windowed_placement: Option<WINDOWPLACEMENT>,
+    // OpenSGolf: the window size asked for at start, used on leaving full screen when the game started full screen
+    start_size: (i32, i32),
     dpi_aware: bool,
     window_resizable: bool,
     cursor_grabbed: bool,
@@ -265,12 +269,25 @@ impl WindowsDisplay {
         }
     }
 
+    // OpenSGolf: full screen covers the monitor the window is on, and leaving it puts the window back exactly as it was,
+    // maximized or not (Raymond Chen's GetWindowPlacement/SetWindowPlacement way); upstream put a screen-sized window at
+    // the top-left corner, so a maximized window came back as a loose, floating one
     fn set_fullscreen(&mut self, fullscreen: bool) {
-        self.fullscreen = fullscreen as _;
+        if fullscreen == self.fullscreen {
+            return;
+        }
+        self.fullscreen = fullscreen;
 
         let win_style: DWORD = get_win_style(self.fullscreen, self.window_resizable);
 
         unsafe {
+            if self.fullscreen {
+                let mut placement: WINDOWPLACEMENT = std::mem::zeroed();
+                placement.length = std::mem::size_of::<WINDOWPLACEMENT>() as _;
+                self.windowed_placement =
+                    (GetWindowPlacement(self.wnd, &mut placement) != 0).then_some(placement);
+            }
+
             // OpenSGolf: by pointer width, not by architecture, so 64-bit ARM Windows (aarch64) is covered too
             #[cfg(target_pointer_width = "64")]
             SetWindowLongPtrA(self.wnd, GWL_STYLE, win_style as _);
@@ -278,35 +295,76 @@ impl WindowsDisplay {
             SetWindowLong(self.wnd, GWL_STYLE, win_style as _);
 
             if self.fullscreen {
+                let r = monitor_rect(self.wnd, false);
                 SetWindowPos(
                     self.wnd,
                     HWND_TOP,
-                    0,
-                    0,
-                    GetSystemMetrics(SM_CXSCREEN),
-                    GetSystemMetrics(SM_CYSCREEN),
-                    SWP_FRAMECHANGED,
+                    r.left,
+                    r.top,
+                    r.right - r.left,
+                    r.bottom - r.top,
+                    SWP_NOOWNERZORDER | SWP_FRAMECHANGED,
                 );
+                ShowWindow(self.wnd, SW_SHOW);
+            } else if let Some(placement) = self.windowed_placement.take() {
+                SetWindowPlacement(self.wnd, &placement);
+                SetWindowPos(
+                    self.wnd,
+                    NULL as _,
+                    0,
+                    0,
+                    0,
+                    0,
+                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_FRAMECHANGED,
+                );
+                if placement.showCmd as i32 == SW_SHOWMAXIMIZED {
+                    ShowWindow(self.wnd, SW_SHOWMAXIMIZED);
+                }
             } else {
-                let (w, h) = {
-                    let d = crate::native_display().lock().unwrap();
-                    (d.screen_width, d.screen_height)
+                // started full screen, so there is no earlier window: the size asked for at start, centred
+                let mut rect = RECT {
+                    left: 0,
+                    top: 0,
+                    right: self.start_size.0,
+                    bottom: self.start_size.1,
                 };
-
+                AdjustWindowRectEx(&mut rect, win_style, false as _, WS_EX_APPWINDOW | WS_EX_WINDOWEDGE);
+                let (w, h) = (rect.right - rect.left, rect.bottom - rect.top);
+                let area = monitor_rect(self.wnd, true);
+                let x = area.left + ((area.right - area.left - w) / 2).max(0);
+                let y = area.top + ((area.bottom - area.top - h) / 2).max(0);
                 SetWindowPos(
                     self.wnd,
                     HWND_TOP,
-                    0,
-                    0,
-                    // this is probably not correct: with high dpi content_width and window_width are actually different..
+                    x,
+                    y,
                     w,
                     h,
-                    SWP_FRAMECHANGED,
+                    SWP_NOOWNERZORDER | SWP_FRAMECHANGED,
                 );
+                ShowWindow(self.wnd, SW_SHOW);
             }
-
-            ShowWindow(self.wnd, SW_SHOW);
         };
+    }
+}
+
+/// OpenSGolf: the whole monitor the window is on (`work_area`: less the taskbar).
+unsafe fn monitor_rect(wnd: HWND, work_area: bool) -> RECT {
+    let mut info: MONITORINFO = std::mem::zeroed();
+    info.cbSize = std::mem::size_of::<MONITORINFO>() as _;
+    if GetMonitorInfoW(MonitorFromWindow(wnd, MONITOR_DEFAULTTONEAREST), &mut info) != 0 {
+        if work_area {
+            info.rcWork
+        } else {
+            info.rcMonitor
+        }
+    } else {
+        RECT {
+            left: 0,
+            top: 0,
+            right: GetSystemMetrics(SM_CXSCREEN),
+            bottom: GetSystemMetrics(SM_CYSCREEN),
+        }
     }
 }
 
@@ -1174,7 +1232,9 @@ where
 
         let (msg_wnd, msg_dc) = create_msg_window();
         let mut display = WindowsDisplay {
-            fullscreen: false,
+            fullscreen: conf.fullscreen,
+            windowed_placement: None,
+            start_size: (conf.window_width as _, conf.window_height as _),
             dpi_aware: false,
             window_resizable: conf.window_resizable,
             cursor_grabbed: false,
