@@ -82,7 +82,7 @@ start up (`SG_PICK_FOLDER=free` chooses the free graphics; with `--png` the stil
 (`adb shell am start -n org.opensgolf.game/.MainActivity --es sg_pick PATH`).
 
 A Windows release build is a windowed program (no console window); started from a console with options it writes its
-messages to that console. Screenshots (Shift+F6) go to the save folder as `opensgolf-shot.png`.
+messages to that console. Screenshots (Shift+F6, or the keyboard's Print Screen) work on every screen, over any box, and are exactly the frame shown; each goes to `Photos` in the save folder with the course's name and the date and time in its name (none is written over), and a note on screen says where.
 
 ## The launcher
 

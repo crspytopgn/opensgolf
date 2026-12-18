@@ -174,7 +174,7 @@ use gfx::Gfx;
 use miniquad::*;
 use render::*;
 use sg_core::formats::{atoi, parse_pro_golfers};
-use sg_core::lang::tr;
+use sg_core::lang::{tr, trf};
 use sg_core::mixer::{Mixer, Shortfall};
 use sg_core::terrain::{Terrain, TT_FAIRWAY, TT_PUTTING_GREEN, TT_ROUGH, TT_SAND, TT_TEE, TT_WATER_SHALLOW};
 use std::path::PathBuf;
@@ -459,6 +459,9 @@ fn parse_args() -> Options {
 }
 
 struct Stage {
+    /// A screenshot was asked for (Shift+F6 or Print Screen): the next frame is drawn offscreen, saved and then shown, so
+    /// the picture is exactly the frame on the screen, whatever screen or box is open.
+    shot_due: bool,
     /// SG_ACTION_CHECK=1 (replay.rs): the game's state after the last drawn frame and the actions logged by then.
     action_check: Option<(Vec<(&'static str, u64)>, usize)>,
     /// A controller (gamepad.rs).
@@ -2046,6 +2049,7 @@ impl Stage {
             alt: false,
             ctrl_click: false,
             swallow_char: false,
+            shot_due: false,
             showcase_up: false,
             wheel: (0.0, 0.0),
             pause_toggle: false,
@@ -3157,11 +3161,8 @@ impl Stage {
                     app.tool = 4;
                     app.build_idx = sg_core::land::K_HOME_SITE as usize;
                 }
-                // into the save folder: an app started from the Finder or a desktop icon has "/" or a read-only folder
-                // as its working directory
-                KeyCode::F6 if self.screenshot(&save_dir().join("opensgolf-shot.png")) => {
-                    println!("saved {}", save_dir().join("opensgolf-shot.png").display())
-                }
+                // the screenshot (key_down_event takes its key first; a touch button's action comes in here)
+                KeyCode::F6 => self.shot_due = true,
                 _ => {}
             }
             return;
@@ -3647,6 +3648,44 @@ impl Stage {
     }
 
     fn grab(&mut self) -> sg_core::assets::Rgba {
+        let (img, color) = self.grab_keep();
+        self.g.ctx.delete_texture(color);
+        img
+    }
+
+    /// A screenshot (Shift+F6 or Print Screen): this frame drawn offscreen, copied to the window as it is shown, and
+    /// saved as a PNG with the date and time in its name (photo.rs `save_picture`: Photos in the save folder, a download
+    /// in the browser), so a second one never writes over the first; a note says where it went.
+    fn take_screenshot(&mut self) {
+        let (img, color) = self.grab_keep();
+        hd::present_texture(&mut self.g, color, img.w as f32, img.h as f32);
+        self.g.ctx.delete_texture(color);
+        let (ok, path) = photo::save_picture(&self.app.course_name, &img);
+        let file = path.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();
+        let msg = if !ok {
+            tr("STR_SCREENSHOT_FAILED").to_string()
+        } else if cfg!(target_arch = "wasm32") {
+            trf("STR_SCREENSHOT_DOWNLOADED", &[("FILE", &file)])
+        } else {
+            trf("STR_SCREENSHOT_SAVED", &[("FILE", &path.display())])
+        };
+        println!("screenshot: {} {}x{}: {}", if ok { "saved" } else { "could not save" }, img.w, img.h, path.display());
+        if ok {
+            self.app.ui_sound(0x95);
+        }
+        self.app.show_toast(&msg);
+    }
+
+    /// The key (with its modifiers) is the screenshot's.
+    fn is_screenshot_key(&self, k: KeyCode, mods: KeyMods) -> bool {
+        // Alt or Ctrl with 6 stands for F6, as for the other function keys (key_down_event)
+        let f = if mods.alt || mods.ctrl { fkey_of_digit(k) } else { None };
+        let b = controls::Binding { key: f.unwrap_or(k), shift: mods.shift, ctrl: mods.ctrl && f.is_none() };
+        controls::settings().keys_of(controls::action("screenshot")).any(|c| c == b)
+    }
+
+    /// `grab`, keeping the frame's texture for the caller to show or delete.
+    fn grab_keep(&mut self) -> (sg_core::assets::Rgba, TextureId) {
         let (w, h) = (self.app.draw_w as u32, self.app.draw_h as u32);
         let params = |format| TextureParams { width: w, height: h, format, ..Default::default() };
         let color = self.g.ctx.new_render_texture(params(TextureFormat::RGBA8));
@@ -3663,7 +3702,6 @@ impl Stage {
         let mut raw = vec![0u8; (w * h * 4) as usize];
         self.g.ctx.texture_read_pixels(color, &mut raw);
         self.g.ctx.delete_render_pass(pass);
-        self.g.ctx.delete_texture(color);
         if let Some(d) = depth {
             self.g.ctx.delete_texture(d);
         }
@@ -3674,7 +3712,7 @@ impl Stage {
             img.px[y * stride..(y + 1) * stride].copy_from_slice(&raw[(h as usize - 1 - y) * stride..(h as usize - y) * stride]);
         }
         img.px.as_chunks_mut::<4>().0.iter_mut().for_each(|p| p[3] = 255);
-        img
+        (img, color)
     }
 
     /// Draws `n` frames into an offscreen target and prints the mean time a frame took (the last read waits for the GPU).
@@ -3992,12 +4030,16 @@ impl EventHandler for Stage {
                 self.app.show_toast(sg_core::lang::tr(what));
             }
         }
-        match self.app.hd_frame_pass(&mut self.g) {
-            Some(pass) => {
-                self.draw_frame(Some(pass));
-                self.app.hd_present(&mut self.g);
+        if std::mem::take(&mut self.shot_due) {
+            self.take_screenshot();
+        } else {
+            match self.app.hd_frame_pass(&mut self.g) {
+                Some(pass) => {
+                    self.draw_frame(Some(pass));
+                    self.app.hd_present(&mut self.g);
+                }
+                None => self.draw_frame(None),
             }
-            None => self.draw_frame(None),
         }
         sysdiag::part(Some(1));
         self.g.ctx.commit_frame();
@@ -4641,6 +4683,12 @@ impl EventHandler for Stage {
         // Android's back button (miniquad hands it over as Back): Esc, which closes a screen, goes back to the menu and
         // on the menu quits, as the back button does in Android apps
         let k = if k == KeyCode::Back { KeyCode::Escape } else { k };
+        // the screenshot (Shift+F6 unless moved; Alt or Ctrl with 6 for F6 on keyboards whose function keys need Fn) on
+        // every screen, over any box, in the walk camera and photo mode too: taken as the next frame is drawn
+        if self.is_screenshot_key(k, mods) {
+            self.shot_due = true;
+            return;
+        }
         // Compare with the original (compare.rs): Shift+F7 unless moved, on the course, before the walk camera's keys
         if self.app.screen == Screen::Play && self.app.popup.is_none() && !self.editing {
             let b = controls::Binding { key: k, shift: mods.shift, ctrl: mods.ctrl };
@@ -4754,6 +4802,11 @@ impl EventHandler for Stage {
     }
 
     fn key_up_event(&mut self, k: KeyCode, mods: KeyMods) {
+        // the keyboard's Print Screen takes the game's own screenshot too, when it is let go (Windows tells a window only
+        // of its release, and the system's own capture of a full-screen OpenGL window is often black or an old frame)
+        if k == KeyCode::PrintScreen {
+            self.shot_due = true;
+        }
         self.walk_key_up(k);
         self.shift = mods.shift && k != KeyCode::LeftShift && k != KeyCode::RightShift;
         self.app.shift_held = self.shift;

@@ -1760,6 +1760,9 @@ STR_PHOTO_SIZE_4K                       :4K
 STR_PHOTO_SAVED                         :Photo saved ({WIDTH} x {HEIGHT}): {FILE}
 STR_PHOTO_DOWNLOADED                    :Photo downloaded ({WIDTH} x {HEIGHT}): {FILE}
 STR_PHOTO_FAILED                        :The photo could not be saved
+STR_SCREENSHOT_SAVED                    :Screenshot saved: {FILE}
+STR_SCREENSHOT_DOWNLOADED               :Screenshot downloaded: {FILE}
+STR_SCREENSHOT_FAILED                   :The screenshot could not be saved
 
 # The quit question (main loop 0x420b4e): the heading by the career's length, or after a championship
 STR_RETIRE_HIS                          :his
@@ -2663,7 +2666,7 @@ STR_KEYS_K_EXPORT                       :Tab
 STR_KEYS_EXPORT                         :Save box: export as a scenario pack
 STR_KEYS_HEAD_PICTURES                  :Pictures
 STR_KEYS_K_SCREENSHOT                   :Shift+F6
-STR_KEYS_SCREENSHOT                     :Screenshot into the save folder (the browser downloads it)
+STR_KEYS_SCREENSHOT                     :Screenshot of the screen as shown (Print Screen too), into Photos in the save folder (the browser downloads it)
 STR_KEYS_K_PHOTO                        :F10
 STR_KEYS_PHOTO                          :On a SimFoto: keep the photo
 STR_KEYS_HEAD_OTHER                     :Everywhere
