@@ -247,6 +247,12 @@ pub struct Settings {
     /// player has it, as the pauses (it changes when the game runs).
     #[serde(default)]
     pub fast_play_on: bool,
+    /// No title tune: the title menu and the launcher open in silence, and so does the pro's Customise screen, which plays
+    /// the same tune (`App::screen_audio`, cust_ui.rs `cust_music`). The sound effects, the course ambience, the credits'
+    /// music and the M key's music play as before. Off by default: the original plays the tune. A plain tick of
+    /// Preferences and the launcher's Display & sound, not in the Extras box; a preset leaves it as the player has it.
+    #[serde(default)]
+    pub no_title_music: bool,
 }
 
 impl Settings {
@@ -309,6 +315,7 @@ impl Settings {
         land_beyond: false,
         clear_histograph: true,
         fast_play_on: false,
+        no_title_music: false,
     };
     pub const ALL_OFF: Settings = Settings {
         people: false,
@@ -364,6 +371,7 @@ impl Settings {
         land_beyond: false,
         clear_histograph: false,
         fast_play_on: false,
+        no_title_music: false,
     };
 
     /// The ticks as the Extras box's checkbox bits (in `UI_KEYS` order).
@@ -422,6 +430,7 @@ impl Settings {
             self.land_beyond,
             self.clear_histograph,
             self.fast_play_on,
+            self.no_title_music,
         ]
         .iter()
         .enumerate()
@@ -484,6 +493,7 @@ impl Settings {
             land_beyond: on(50),
             clear_histograph: on(51),
             fast_play_on: on(52),
+            no_title_music: on(53),
         }
     }
 
@@ -516,6 +526,7 @@ impl Settings {
             sky_beyond: from.sky_beyond,
             land_beyond: from.land_beyond,
             fast_play_on: from.fast_play_on,
+            no_title_music: from.no_title_music,
             ..*self
         }
     }
@@ -530,7 +541,7 @@ impl Default for Settings {
 
 /// The interface extras' lines on the Extras box's Interface page (extras_ui.rs), one tick per extra in `Settings::bits`
 /// order (text keys in lang/en.txt).
-pub const UI_KEYS: [&str; 53] = [
+pub const UI_KEYS: [&str; 54] = [
     "STR_EXTRAS_PEOPLE",
     "STR_EXTRAS_HISTORY",
     "STR_EXTRAS_NAME_TAGS",
@@ -584,6 +595,7 @@ pub const UI_KEYS: [&str; 53] = [
     "STR_EXTRAS_LAND_BEYOND",
     "STR_EXTRAS_CLEAR_HISTOGRAPH",
     "STR_EXTRAS_FAST_PLAY_ON",
+    "STR_EXTRAS_NO_TITLE_MUSIC",
 ];
 
 /// The update check's value when settings.json has none (`Settings::update_check`).
@@ -651,6 +663,11 @@ pub fn pause_background() -> bool {
 }
 pub fn pause_events() -> bool {
     settings().pause_events
+}
+/// Whether the title tune plays (on the title menu, the launcher and the Customise screen): the player has not turned it
+/// off (`Settings::no_title_music`).
+pub fn title_music() -> bool {
+    !settings().no_title_music
 }
 /// Whether nothing stops the game while it runs faster than normal (`App::fast_play_on`).
 pub fn fast_play_on() -> bool {
@@ -1479,6 +1496,19 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_title_music_plays_unless_turned_off_and_the_presets_leave_it() {
+        // a new player, and ticks saved before the tick existed, hear the tune as in the original
+        assert!(!from_json(&serde_json::Value::Null).no_title_music);
+        assert!(!from_json(&serde_json::json!({ "people": true })).no_title_music);
+        let off = Settings { no_title_music: true, ..Settings::ALL_OFF };
+        assert_eq!(off.bits(), 1 << 53);
+        assert_eq!(Settings::from_bits(off.bits()), off);
+        // a preset keeps the player's choice
+        assert!(Settings::HELPERS.with_kept(&off).no_title_music);
+        assert!(!Settings::HELPERS.preset_part().no_title_music);
+    }
+
+    #[test]
     fn bits_round_trip_and_missing_ticks_read_as_off() {
         for m in 0..1024 {
             assert_eq!(Settings::from_bits(m).bits(), m);
@@ -1652,7 +1682,7 @@ mod tests {
         let f = Settings { save_files: true, ..Settings::ALL_OFF };
         assert_eq!(f.bits(), 1 << 22);
         assert_eq!(Settings::from_bits(f.bits()), f);
-        assert_eq!(UI_KEYS.len(), 53);
+        assert_eq!(UI_KEYS.len(), 54);
     }
 
     #[test]

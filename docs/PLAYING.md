@@ -114,7 +114,8 @@ finger (a tap is a click) and a controller (the stick moves the pointer, A click
 - **Display & sound**: *Window* or *Full screen* and the window's size (on a computer: kept for the next start, as F11
   and Alt+Enter now are too), *Classic*, *Enhanced* and *HD* graphics (HD only once you have made an HD pack; as
   Preferences > Graphics, Enhanced and HD can be on together, Classic is both off), the text size, *Sound* on or off
-  (the original's own Sound tick) and the language (each translation the game finds). These are the same settings as in
+  (the original's own Sound tick), *Title music* on or off (Preferences' *Title music* tick: off, the launcher and the
+  title menu open in silence, every other sound as before) and the language (each translation the game finds). These are the same settings as in
   Preferences, saved the same way. On a computer, **Make a desktop shortcut** puts a shortcut on the desktop that starts
   this copy straight on the title menu, with these settings and without the launcher (Windows: a shortcut; Linux: a
   desktop entry; Mac: an alias of the app, which starts as the app does). The same works from a command line with
@@ -479,6 +480,10 @@ System Functions > Preferences starts with the original's own four ticks, exactl
 golfers' thoughts**, **Advisor and first-time messages**, **Ambient animals** and **Sound**. Under a divider headed
 *OpenSGolf* come the port's own lines, one per group, each opening a box of its own (the port's, drawn for reading):
 
+- **Title music** (a tick, on as in the original): unticked, no tune plays on the launcher, the title menu or the
+  Customise screen (which plays the same tune), and the course's ambience goes on there instead. Only the music goes:
+  the clicks, the course, the golfers and the credits' music play as before. Kept for the next start; the launcher's
+  *Display & sound* has it too, as *Title music: On / Off*.
 - **Extras...**: the OpenSGolf extras box (presets, gameplay, sandbox, looks, info, helpers; see the next section).
 - **Graphics...**: *HD graphics* and *Enhanced graphics* (two ticks, each off by default; with both off you play in
   Classic, the original's own graphics; they can be on together), *Make HD graphics from my SimGolf files...* (with the

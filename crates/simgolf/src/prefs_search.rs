@@ -51,6 +51,8 @@ pub enum Hit {
     Extra(ExtrasLine),
     /// The port's tick on Preferences itself: the bug fixes (false) or the update check (true).
     Pref(bool),
+    /// Preferences' Title music tick (extras.rs `no_title_music`, ticked when the tune plays).
+    TitleMusic,
     /// controls::ACTIONS[i]'s key.
     Key(usize),
     /// The Preferences' text size line (textsize.rs).
@@ -67,7 +69,7 @@ pub const LINE_W: f32 = 600.0;
 
 /// Every option: the text size, More's ticks, Graphics (HD, Enhanced graphics and its pages), the extras' pages, the keys.
 pub fn all() -> Vec<Hit> {
-    let mut v = vec![Hit::TextSize, Hit::Pref(false), Hit::Pref(true), Hit::Hd, Hit::EnhancedOn];
+    let mut v = vec![Hit::TextSize, Hit::TitleMusic, Hit::Pref(false), Hit::Pref(true), Hit::Hd, Hit::EnhancedOn];
     for page in 0..enhanced::PAGES.len() as u8 {
         v.extend(enhanced::OPTIONS.iter().enumerate().filter(|(_, o)| o.page == page).map(|(i, _)| Hit::Enhanced(i)));
     }
@@ -99,6 +101,7 @@ pub fn place(h: Hit) -> String {
         }
         Hit::Pref(false) => tr(place_key(Line::FixBugs)).to_string(),
         Hit::Pref(true) => tr(place_key(Line::UpdateCheck)).to_string(),
+        Hit::TitleMusic => tr(place_key(Line::TitleMusic)).to_string(),
         Hit::Key(_) => tr("STR_SEARCH_PLACE_KEYS").to_string(),
         Hit::TextSize => tr(place_key(Line::TextSize)).to_string(),
     }
@@ -118,6 +121,7 @@ pub fn text(h: Hit, p: &Prefs) -> (String, bool) {
         }
         Hit::Pref(false) => (tr("STR_MENU_PREFS_FIX_BUGS").trim().to_string(), p.enh.fix_original_bugs),
         Hit::Pref(true) => (tr("STR_MENU_PREFS_UPDATE_CHECK").trim().to_string(), p.ui.update_check),
+        Hit::TitleMusic => (tr("STR_MENU_PREFS_TITLE_MUSIC").trim().to_string(), !p.ui.no_title_music),
         Hit::Key(i) => {
             let key = p.keys.binding(i).map(controls::Binding::label).unwrap_or_else(|| "-".into());
             (trf("STR_SEARCH_KEY", &[("ACTION", &tr(controls::ACTIONS[i].text)), ("KEY", &key)]), false)
@@ -137,7 +141,7 @@ pub fn changed(h: Hit, p: &Prefs) -> bool {
         Hit::EnhancedOn => p.enh.enabled != o.enh.enabled,
         Hit::Enhanced(i) => (enhanced::OPTIONS[i].get)(&p.enh) != (enhanced::OPTIONS[i].get)(&o.enh),
         Hit::Extra(l) => crate::extras_ui::line_value(l, &p.ex, &p.ui) != crate::extras_ui::line_value(l, &o.ex, &o.ui),
-        Hit::Pref(_) => text(h, p).1 != text(h, &o).1,
+        Hit::Pref(_) | Hit::TitleMusic => text(h, p).1 != text(h, &o).1,
         Hit::Key(i) => p.keys.keys_of(i).collect::<Vec<_>>() != o.keys.keys_of(i).collect::<Vec<_>>(),
         Hit::TextSize => p.text != o.text,
         Hit::Hd => p.hd != o.hd,
@@ -151,7 +155,7 @@ pub fn plain(h: Hit) -> bool {
         Hit::EnhancedOn => false,
         Hit::Enhanced(i) => !enhanced::OPTIONS[i].choices.is_empty(),
         Hit::Extra(l) => crate::extras_ui::is_plain(l),
-        Hit::Pref(_) | Hit::Hd => false,
+        Hit::Pref(_) | Hit::TitleMusic | Hit::Hd => false,
         Hit::Key(_) | Hit::TextSize => true,
     }
 }
@@ -182,6 +186,7 @@ pub fn toggle(h: Hit, p: &mut Prefs) {
         Hit::Extra(l) => crate::extras_ui::toggle_line(l, &mut p.ex, &mut p.ui),
         Hit::Pref(false) => p.enh.fix_original_bugs = !p.enh.fix_original_bugs,
         Hit::Pref(true) => p.ui.update_check = !p.ui.update_check,
+        Hit::TitleMusic => p.ui.no_title_music = !p.ui.no_title_music,
         Hit::Key(_) => {}
         Hit::TextSize => p.text = crate::textsize::next(p.text),
         Hit::Hd => p.hd = !p.hd,
