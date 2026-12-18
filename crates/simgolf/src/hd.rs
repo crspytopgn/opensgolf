@@ -313,22 +313,26 @@ impl App {
 
     /// Copies the resolved HD frame to the window, pixel for pixel.
     pub fn hd_present(&mut self, g: &mut Gfx) {
-        use crate::gfx::{Mat4, Mode, Uniforms, Vert};
         let Some(t) = &self.hd.msaa else { return };
-        let (w, h) = (t.size.0 as f32, t.size.1 as f32);
-        let u = Uniforms::flat(&Mat4::ortho(0.0, w, h, 0.0, -1.0, 1.0), &Mat4::identity());
-        g.ctx.begin_default_pass(miniquad::PassAction::clear_color(0.0, 0.0, 0.0, 1.0));
-        // render textures have their first row at the bottom
-        let q = [
-            Vert::new(0.0, 0.0, 0.0, 0.0, 1.0),
-            Vert::new(w, 0.0, 0.0, 1.0, 1.0),
-            Vert::new(w, h, 0.0, 1.0, 0.0),
-            Vert::new(0.0, h, 0.0, 0.0, 0.0),
-        ];
-        g.quad(Mode::Solid, Some(t.resolved), &u, q);
-        g.flush();
-        g.ctx.end_render_pass();
+        present_texture(g, t.resolved, t.size.0 as f32, t.size.1 as f32);
     }
+}
+
+/// Copies a frame drawn offscreen (`w` x `h`, a render texture) to the window, pixel for pixel.
+pub fn present_texture(g: &mut Gfx, tex: miniquad::TextureId, w: f32, h: f32) {
+    use crate::gfx::{Mat4, Mode, Uniforms, Vert};
+    let u = Uniforms::flat(&Mat4::ortho(0.0, w, h, 0.0, -1.0, 1.0), &Mat4::identity());
+    g.ctx.begin_default_pass(miniquad::PassAction::clear_color(0.0, 0.0, 0.0, 1.0));
+    // render textures have their first row at the bottom
+    let q = [
+        Vert::new(0.0, 0.0, 0.0, 0.0, 1.0),
+        Vert::new(w, 0.0, 0.0, 1.0, 1.0),
+        Vert::new(w, h, 0.0, 1.0, 0.0),
+        Vert::new(0.0, h, 0.0, 0.0, 0.0),
+    ];
+    g.quad(Mode::Solid, Some(tex), &u, q);
+    g.flush();
+    g.ctx.end_render_pass();
 }
 
 fn free_target(g: &mut Gfx, t: MsaaTarget) {
