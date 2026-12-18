@@ -401,8 +401,10 @@ impl App {
             };
             let ground = if soft { app.beyond_height(p.x, p.z) } else { app.terrain.height_at(p.x, p.z) };
             let y = ground + if shadow { 0.0 } else { p.lift };
-            // the exe's screen offset, in world units along the eye's axes
-            let (ox, oy) = (p.shift.0 * px, -p.shift.1 * px);
+            // the exe's screen offset, in world units along the eye's axes; a flat picture's (a waterfall's) is a step along
+            // the ground, so tilted (views.rs Warp) it is stretched as the ground is
+            let up = if p.flat { app.sprite_warp().ground } else { 1.0 };
+            let (ox, oy) = (p.shift.0 * px, -p.shift.1 * px * up);
             let p = Prop { x: p.x + rx * ox + ux * oy, z: p.z + rz * ox + uz * oy, ..p };
             let y = y + ry * ox + uy * oy;
             let y0 = y;
