@@ -120,6 +120,12 @@ pub struct FxSettings {
     pub wild_weather: bool,
     /// Cars, a train and town lights past the land, with Beyond your land (fx_beyond_life.rs; the port's own).
     pub life_beyond: bool,
+    /// Trees, buildings and golfers mirrored in the puddles after rain (fx_puddles.rs; the port's own).
+    pub puddle_reflections: bool,
+    /// Soft beams of light through the trees at dawn and golden hour (fx_shafts.rs; the port's own).
+    pub sun_shafts: bool,
+    /// A wet sheen on buildings, rocks and carts in and after rain (fx_wet.rs; the port's own).
+    pub wet_shine: bool,
 }
 
 impl Default for FxSettings {
@@ -180,6 +186,9 @@ impl Default for FxSettings {
             tracks: false,
             wild_weather: false,
             life_beyond: false,
+            puddle_reflections: false,
+            sun_shafts: false,
+            wet_shine: false,
         }
     }
 }
@@ -243,7 +252,7 @@ macro_rules! flag {
     };
 }
 
-static OPTIONS: [FxOption; 52] = [
+static OPTIONS: [FxOption; 55] = [
     FxOption { key: "effects", label: "STR_FX_EFFECTS", choices: ON_OFF, get: |s| s.enabled as usize, set: |s, v| s.enabled = v != 0 },
     FxOption {
         key: "scaler",
@@ -314,6 +323,9 @@ static OPTIONS: [FxOption; 52] = [
     flag!("tracks", "STR_FX_TRACKS", tracks),
     flag!("wild-weather", "STR_FX_WILD_WEATHER", wild_weather),
     flag!("life-beyond", "STR_FX_LIFE_BEYOND", life_beyond),
+    flag!("puddle-reflections", "STR_FX_PUDDLE_REFLECTIONS", puddle_reflections),
+    flag!("sun-shafts", "STR_FX_SUN_SHAFTS", sun_shafts),
+    flag!("wet-shine", "STR_FX_WET_SHINE", wet_shine),
 ];
 
 /// The options in the order a preferences screen lists them; the first is the master switch.
@@ -441,6 +453,9 @@ pub fn from_enhanced(e: &crate::enhanced::Settings) -> FxSettings {
     s.tracks = e.fx_tracks;
     s.wild_weather = e.fx_wild_weather;
     s.life_beyond = e.fx_life_beyond;
+    s.puddle_reflections = e.fx_puddle_reflections;
+    s.sun_shafts = e.fx_sun_shafts;
+    s.wet_shine = e.fx_wet_shine;
     s
 }
 
@@ -709,7 +724,7 @@ impl FxGpu {
             ("fx3", Float4),
             ("fx4", Float4),
         ];
-        let ground_images = ["tex", "lmap", "clouds", "fxmap", "reflt"];
+        let ground_images = ["tex", "lmap", "clouds", "fxmap", "reflt", "prefl"];
         let terrain_sh = shader(ctx, glsl::GROUND_VS, &glsl::terrain_fs(), &ground_images, &ground_uniforms);
         let water_sh = shader(ctx, glsl::GROUND_VS, &glsl::water_fs(), &ground_images, &ground_uniforms);
         let shade_sh = shader(ctx, glsl::SHADE_VS, &glsl::shade_fs(), &["mask"], &[("tint", Float4)]);
@@ -942,6 +957,8 @@ pub struct FxWorld {
     pub(crate) mow_key: u64,
     /// The reflections' target (fx_reflect.rs), its pass and size, and whether it was drawn this frame.
     pub(crate) reflect: Option<(TextureId, RenderPass, (u32, u32))>,
+    /// The puddles' reflections' target (fx_reflect.rs with `puddles`), its pass and size.
+    pub(crate) puddle_reflect: Option<(TextureId, RenderPass, (u32, u32))>,
     /// Near-water tiles (fx_reflect.rs): per tile, the water's height when water is within a few tiles.
     pub(crate) water_near: Vec<Option<f32>>,
     pub(crate) water_near_key: u64,
@@ -1240,7 +1257,9 @@ impl App {
         }
         let detail = self.fx.detail.unwrap_or_else(|| gpu(g).no_detail);
         // what stands round the water, drawn mirrored for the water shader (fx_reflect.rs)
-        let reflt = if s.reflections && self.fx.has_water() { self.fx_reflections(g, proj, mv) } else { None };
+        let reflt = if s.reflections && self.fx.has_water() { self.fx_reflections(g, proj, mv, false) } else { None };
+        // and everything on the screen mirrored about its own feet, for the puddles (fx_reflect.rs, fx_glsl.rs `wetted`)
+        let prefl = if s.puddle_reflections && atm.wet > 0.02 && atm.puddles > 0.0 { self.fx_reflections(g, proj, mv, true) } else { None };
         let upp = 2.0 / (proj.0[0] * self.draw_w).max(1e-6);
         let u = GroundUniforms {
             mvp: proj.mul(mv).0,
@@ -1279,8 +1298,9 @@ impl App {
                 if atm.snow > 0.0 { 1.0 + 2.0 * atm.snow.min(1.0) } else { atm.season.frost.min(1.0) },
                 atm.season.dew,
             ],
+            // (the terrain's fx3.x: the puddles' reflections are drawn; the water's: its own, set below)
             fx3: [
-                if reflt.is_some() { 1.0 } else { 0.0 },
+                if prefl.is_some() { 1.0 } else { 0.0 },
                 // the smooth ground normals (SG_FX_FACETED=1: the tiles' flat faces, as before, for comparisons)
                 if s.lighting && self.fx.detail.is_some() && std::env::var_os("SG_FX_FACETED").is_none() { 1.0 } else { 0.0 },
                 if s.reflections { 1.0 } else { 0.0 },
@@ -1288,11 +1308,13 @@ impl App {
             ],
             fx4: [0.0; 4],
         };
+        let has_reflt = reflt.is_some();
         let reflt = reflt.unwrap_or_else(|| gpu(g).no_reflection);
-        let imgs = |t: TextureId| [t, lm, clouds, detail, reflt];
+        let prefl = prefl.unwrap_or_else(|| gpu(g).no_reflection);
+        let imgs = |t: TextureId| [t, lm, clouds, detail, reflt, prefl];
         // the mowing stripes (fx_mow.rs): the terrain shader does not read the reflections, so their map takes that slot
         let mow = if s.mowing { self.fx_mow_map(g) } else { None };
-        let ground_imgs = |t: TextureId| [t, lm, clouds, detail, mow.unwrap_or(reflt)];
+        let ground_imgs = |t: TextureId| [t, lm, clouds, detail, mow.unwrap_or(reflt), prefl];
         let mut u = u;
         if mow.is_some() {
             u.fx4 = self.fx_mow_uniform(upp);
@@ -1300,6 +1322,7 @@ impl App {
         // the water's own options (fx_water.rs): in slots the water shader does not otherwise use (fx_glsl.rs water_fs)
         let mut uw = u;
         uw.fx4 = [0.0; 4];
+        uw.fx3[0] = if has_reflt { 1.0 } else { 0.0 };
         if s.shoreline {
             u.fx3[2] = 2.0;
             uw.fx3[2] = 2.0;
@@ -1356,7 +1379,7 @@ impl App {
             ubw.params[2] = 0.0;
             ubw.fx3[0] = 0.0;
             ubw.fx3[2] = 0.0;
-            let land = |t: TextureId| [t, p.no_lightmap, clouds, detail, reflt];
+            let land = |t: TextureId| [t, p.no_lightmap, clouds, detail, reflt, prefl];
             let white = g.white;
             let b = &self.beyond;
             if let Some(m) = &b.far {
@@ -1369,7 +1392,7 @@ impl App {
                 g.draw_mesh_with(&p.ground_overlay, m, &land(white), UniformsSource::table(&ub));
             }
             if let (Some(m), Some(wt)) = (&b.water, open_water) {
-                g.draw_mesh_with(&p.water_overlay, m, &[wt, p.sea_lightmap, clouds, detail, reflt], UniformsSource::table(&ubw));
+                g.draw_mesh_with(&p.water_overlay, m, &[wt, p.sea_lightmap, clouds, detail, reflt, prefl], UniformsSource::table(&ubw));
             }
             self.draw_beyond_haze_tint(g, lit, atm.tinted.then_some(atm.sky_low));
             // the cars, the train and the night's lights out there (fx_beyond_life.rs)

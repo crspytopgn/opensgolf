@@ -80,7 +80,12 @@ impl App {
 
     /// Draws the reflections into their target (made or resized as needed) and returns it; the frame's own pass is
     /// resumed afterwards. None when nothing stands near the water on the screen.
-    pub(crate) fn fx_reflections(&mut self, g: &mut Gfx, proj: &Mat4, mv: &Mat4) -> Option<TextureId> {
+    ///
+    /// With `puddles` (Reflections in the puddles, the port's own) it draws the puddles' target instead: everything standing
+    /// on the screen, each mirrored about the ground at its own feet, which the terrain shader shows only in the puddles
+    /// (fx_glsl.rs `wetted`). A puddle is a level patch of water lying on the ground, so the ground's height under a thing
+    /// is the puddle's surface where its reflection falls.
+    pub(crate) fn fx_reflections(&mut self, g: &mut Gfx, proj: &Mat4, mv: &Mat4, puddles: bool) -> Option<TextureId> {
         if !self.show_props || self.props.is_empty() {
             return None;
         }
@@ -105,10 +110,15 @@ impl App {
             if !self.terrain.inside(tx, ty) || self.terrain.type_at(tx, ty) == water {
                 continue;
             }
-            let Some(level) = self.fx.water_near.get(ty as usize * tw + tx as usize).copied().flatten() else { continue };
-            if self.fx.water_mixed.get(ty as usize * tw + tx as usize).copied().unwrap_or(false) {
-                continue;
-            }
+            let level = if puddles {
+                self.terrain.height_at(x, z)
+            } else {
+                let Some(level) = self.fx.water_near.get(ty as usize * tw + tx as usize).copied().flatten() else { continue };
+                if self.fx.water_mixed.get(ty as usize * tw + tx as usize).copied().unwrap_or(false) {
+                    continue;
+                }
+                level
+            };
             let gy = self.terrain.height_at(x, z) + lift;
             if gy < level - 1.0 {
                 continue;
@@ -129,13 +139,14 @@ impl App {
         let s = crate::fx::settings();
         let div = [3.0, 2.0, 1.0][s.quality.min(2) as usize];
         let size = ((self.draw_w / div).ceil().max(1.0) as u32, (self.draw_h / div).ceil().max(1.0) as u32);
-        if self.fx.reflect.is_some_and(|r| r.2 != size) {
-            if let Some((t, p, _)) = self.fx.reflect.take() {
+        let slot = if puddles { &mut self.fx.puddle_reflect } else { &mut self.fx.reflect };
+        if slot.is_some_and(|r| r.2 != size) {
+            if let Some((t, p, _)) = slot.take() {
                 g.ctx.delete_render_pass(p);
                 g.ctx.delete_texture(t);
             }
         }
-        let (tex, pass) = match self.fx.reflect {
+        let (tex, pass) = match *slot {
             Some((t, p, _)) => (t, p),
             None => {
                 let t = g.ctx.new_render_texture(TextureParams {
@@ -145,7 +156,7 @@ impl App {
                     ..Default::default()
                 });
                 let p = g.ctx.new_render_pass(t, None);
-                self.fx.reflect = Some((t, p, size));
+                *slot = Some((t, p, size));
                 (t, p)
             }
         };

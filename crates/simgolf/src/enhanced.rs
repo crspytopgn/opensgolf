@@ -163,6 +163,12 @@ pub struct Settings {
     /// With Beyond your land's blurred land: cars on the road, a train past the land and the lights of homes and a town
     /// after dark (fx_beyond_life.rs; the port's own). Off by default.
     pub fx_life_beyond: bool,
+    /// Trees, buildings and golfers mirrored in the puddles after rain, rippled by the rain (fx_puddles.rs; the port's own). Off by default.
+    pub fx_puddle_reflections: bool,
+    /// Soft beams of light slanting through the trees and the morning mist at dawn and golden hour (fx_shafts.rs; the port's own). Off by default.
+    pub fx_sun_shafts: bool,
+    /// A wet sheen and drips on buildings, rocks and carts in and after rain (fx_wet.rs; the port's own). Off by default.
+    pub fx_wet_shine: bool,
 }
 
 impl Settings {
@@ -238,6 +244,9 @@ impl Settings {
         fx_tracks: false,
         fx_wild_weather: false,
         fx_life_beyond: false,
+        fx_puddle_reflections: false,
+        fx_sun_shafts: false,
+        fx_wet_shine: false,
     };
 }
 
@@ -527,6 +536,9 @@ pub const OPTIONS: &[OptionEntry] = &[
     tick!("fx_tracks", "STR_ENHANCED_FX_TRACKS", EFFECTS, fx_tracks),
     tick!("fx_wild_weather", "STR_ENHANCED_FX_WILD_WEATHER", WEATHER, fx_wild_weather),
     tick!("fx_life_beyond", "STR_ENHANCED_FX_LIFE_BEYOND", EFFECTS, fx_life_beyond),
+    tick!("fx_puddle_reflections", "STR_ENHANCED_FX_PUDDLE_REFLECTIONS", WEATHER, fx_puddle_reflections),
+    tick!("fx_sun_shafts", "STR_ENHANCED_FX_SUN_SHAFTS", ATMOSPHERE, fx_sun_shafts),
+    tick!("fx_wet_shine", "STR_ENHANCED_FX_WET_SHINE", WEATHER, fx_wet_shine),
     tick!("pixel_perfect", "STR_ENHANCED_PIXEL_PERFECT", DISPLAY, pixel_perfect, Reload::Art),
 ];
 
@@ -857,6 +869,9 @@ pub fn desc_key(key: &str) -> Option<&'static str> {
         "fx_tracks" => "STR_ENHANCED_DESC_FX_TRACKS",
         "fx_wild_weather" => "STR_ENHANCED_DESC_FX_WILD_WEATHER",
         "fx_life_beyond" => "STR_ENHANCED_DESC_FX_LIFE_BEYOND",
+        "fx_puddle_reflections" => "STR_ENHANCED_DESC_FX_PUDDLE_REFLECTIONS",
+        "fx_sun_shafts" => "STR_ENHANCED_DESC_FX_SUN_SHAFTS",
+        "fx_wet_shine" => "STR_ENHANCED_DESC_FX_WET_SHINE",
         "fx_mist" => "STR_ENHANCED_DESC_FX_MIST",
         "fx_wind" => "STR_ENHANCED_DESC_FX_WIND",
         "fx_seasons" => "STR_ENHANCED_DESC_FX_SEASONS",

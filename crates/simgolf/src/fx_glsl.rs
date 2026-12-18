@@ -208,6 +208,7 @@ uniform vec4 mist;
 uniform vec3 mist_col;
 uniform sampler2D fxmap;
 uniform sampler2D reflt;
+uniform sampler2D prefl;
 uniform vec4 fx1;
 uniform vec4 fx2;
 uniform vec4 fx3;
@@ -349,6 +350,12 @@ vec3 wetted(vec3 c, float pot, vec4 lm) {
     float rim = smoothstep(fx1.y - 0.08, fx1.y, pot) * (1.0 - pud) * land;
     c *= 1.0 - 0.18 * rim * min(fx1.x * 2.0, 1.0);
     vec3 pc = mix(c * 0.42, sky * 0.78, 0.42 + 0.3 * fres);
+    if (fx3.x > 0.5 && pud > 0.0) {
+        // Reflections in the puddles (fx_reflect.rs): what stands by the puddle, mirrored about its feet, rippled by the
+        // rain rings and the surface's slight unevenness, a little darker than itself
+        vec4 rf = texture2D(prefl, gl_FragCoord.xy * cover.zw + n.xz * vec2(0.06, 0.04));
+        pc = mix(pc, rf.rgb * 0.7 + sky * 0.22, rf.a * 0.62);
+    }
     vec3 hv = normalize(light_w + eye_w);
     pc += light_spec * pow(max(dot(n, hv), 0.0), 60.0) * 0.8 * cloud_sun();
     return mix(c, pc, pud);
