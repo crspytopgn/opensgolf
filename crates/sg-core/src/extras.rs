@@ -2,7 +2,8 @@
 //! off by default, and a game with all of them off plays exactly as before. The choice is kept with each saved game (in the
 //! club record, only when something is on, so saves made with everything off are unchanged).
 //!
-//! * `rotate`: Tab turns a placed building under the pointer a quarter, the clubhouse and putting greens included.
+//! * `rotate`: Tab turns a placed building under the pointer a quarter, the clubhouse included; a putting green or driving
+//!   range turns its whole lot (`Land::turn_lot`), when placed with Tab as well.
 //! * `cut_content`: content the game files hold but the shipped game never offers (docs/CUT_CONTENT.md) can be placed.
 //! * `hardcore`: tighter money and more demanding golfers, by the `hardcore_*` numbers of data/economy.toml.
 //! * `more_staff`: the employee limit is data/economy.toml's `staff_limit_high` instead of `staff_limit`.
@@ -75,7 +76,7 @@
 //! *Calendar: normal / half speed / quarter speed / stopped* (`Extras::calendar`), over the same two stored fields, so
 //! saves and settings keep their format and older versions read a newer save's calendar as it was meant.
 //!
-//! Of these, `rotate` (only the picture turns) and `path_style` (only the look of paths, and lamps for decoration) change
+//! Of these, `rotate` (only the picture turns, or for the practice lots where their tiles lie) and `path_style` (only the look of paths, and lamps for decoration) change
 //! how the game looks, not how it plays: the Extras box lists them on its Looks page and the presets treat them as looks.
 
 use serde::{Deserialize, Serialize};

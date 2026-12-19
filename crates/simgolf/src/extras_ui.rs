@@ -783,10 +783,10 @@ pub const PAGE_ANIMALS: u8 = 2;
 /// The Path styles and lamps extra's page: the lamp post (paths_lamps.rs).
 pub const PAGE_LAMPS: u8 = 3;
 
-/// Building kinds Tab may turn once placed: landmarks and the buildings drawn as one object (the driving range is drawn
-/// tile by tile and home sites by their lot, so they keep their way).
+/// Building kinds Tab may turn once placed: landmarks and the buildings, the putting green and driving range turning their
+/// whole lot (Land::turn_lot); home sites are drawn by their lot and keep their way.
 fn turnable(kind: i32) -> bool {
-    kind == land::K_LANDMARK || (6..=15).contains(&kind) && kind != land::K_DRIVING_RANGE
+    kind == land::K_LANDMARK || (6..=15).contains(&kind)
 }
 
 impl App {
@@ -1123,6 +1123,13 @@ impl App {
         };
         let Some(i) = l.objects.iter().position(|o| o.kind >= 0 && turnable(o.kind) && on(o)) else { return false };
         l.objects[i].dir = (l.objects[i].dir + 1) & 3;
+        // a putting green or driving range turns its whole lot: the hut or shop moves to the next corner
+        if l.objects[i].kind == land::K_PUTTING_GREEN || l.objects[i].kind == land::K_DRIVING_RANGE {
+            let o = l.objects[i];
+            let s = l.footprint_size(&o);
+            l.turn_lot(i, 1);
+            l.write_area(&mut self.terrain, o.a, o.b, o.a + s - 1, o.b + s - 1);
+        }
         self.after_object_change();
         self.snd("Interface/Building.wav", 0.5, false);
         true

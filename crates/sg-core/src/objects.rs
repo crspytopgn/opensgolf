@@ -599,6 +599,18 @@ pub fn driving_range(level: u16, theme: u8, green: &dyn Fn(i32, i32) -> bool) ->
     v
 }
 
+/// A place `at` in a lot `size` tiles square (map units, 1024 a tile, from its anchor corner) turned `quarters` quarter
+/// turns about the lot's middle: the Rotate extra's turned putting green or driving range (`Land::turn_lot`).
+pub fn turn_in_lot(at: (i32, i32), size: i32, quarters: u8) -> (i32, i32) {
+    let e = size * 1024;
+    (0..quarters & 3).fold(at, |p, _| (p.1, e - p.0))
+}
+
+/// Tile (i, j) of a lot `size` tiles square turned as `turn_in_lot` turns a place.
+pub fn turn_tile(t: (i32, i32), size: i32, quarters: u8) -> (i32, i32) {
+    (0..quarters & 3).fold(t, |p, _| (p.1, size - 1 - p.0))
+}
+
 /// The preview sprite the exe shows under the pointer while placing a putting green or driving range (0x41a36a, 0x41a3b5):
 /// 0x17c (0x17e) plus the number already built, frame = exe theme, palette `PREVIEW_PALETTE`. One picture of the whole lot,
 /// flags, hut and (upgraded) bridge included.

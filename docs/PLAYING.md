@@ -838,9 +838,11 @@ On the **Looks** page:
   posts are not drawn (they are kept with the game and come back when it is switched on). The style and the lamp posts
   are saved with the game; a game without them saves as before.
 - **Tab turns placed buildings and the clubhouse.** With no building tool in hand, Tab turns the building under the
-  pointer a quarter: the clubhouse, putting greens, the other amenities and landmarks (the driving range and home sites
-  keep their way; the range is drawn tile by tile). Only the picture turns: footprints are square, so paths, golfer
-  routes, putting, the clubhouse door and the ratings do not change. With a garden item or the landmark tool in hand, Tab
+  pointer a quarter: the clubhouse, the other amenities and landmarks (home sites keep their way). The putting green and
+  driving range turn their whole lot: the hut or shop moves to the next corner and the range's practice ground turns
+  with it, and Tab while placing one lays it turned (the original keeps the hut or shop in the same corner whatever the
+  turn, and its build picture shows the lot that way; with this extra the picture turns too). Otherwise only the picture
+  turns: footprints are square, so paths, golfer routes, putting, the clubhouse door and the ratings do not change. With a garden item or the landmark tool in hand, Tab
   steps through its designs (benches, flower beds, scenic trees, bridges, landmarks) as the strip of pictures over the
   panel shows them. The original already turns a putting green or building you are about to place with Tab, and picks a
   random design when you pick a flower bed, scenic tree or bridge (and the first bench); you then choose from the strip.

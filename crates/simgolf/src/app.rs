@@ -4772,6 +4772,11 @@ impl App {
         }
         land.objects[n].sub = level;
         land.objects[n].dir = (self.turn & 3) as u8;
+        // the Rotate extra lays a putting green or driving range turned as well (the original keeps the hut or shop on the
+        // anchor tile whatever the turn, only the hut's picture turning)
+        if self.club.extras.rotate {
+            land.turn_lot(n, (self.turn & 3) as u8);
+        }
         if kind == land::K_LANDMARK {
             let t = landmark.unwrap_or(0);
             land.objects[n].sub = t;
@@ -5709,7 +5714,12 @@ impl App {
                 // the range is drawn tile by tile (0x463180 case 10): shop, platforms, fences, flags on its target greens;
                 // the putting green (case 6) as its hut on the anchor tile, flags round the lot's middle and, upgraded,
                 // the bridge
+                // (the Rotate extra may have turned the lot: Land::turn_lot; its pieces turn with it, and the range's face
+                // its way, as the putting green's hut and bridge face the object's)
+                let turn = land.lot_turn(o);
+                let s = land.footprint_size(o);
                 let green = |i: i32, j: i32| {
+                    let (i, j) = sg_core::objects::turn_tile((i, j), s, turn);
                     let (ta, tb) = (o.a + i, o.b + j);
                     (0..land::mn()).contains(&ta)
                         && (0..land::mn()).contains(&tb)
@@ -5723,7 +5733,8 @@ impl App {
                 for pc in pieces {
                     let Some(body) = self.sprite_for(&format!("{}.flc", pc.file), false, None) else { continue };
                     let shadow = if pc.flat { None } else { self.sprite_for(&format!("{}Shadow.flc", pc.file), true, None) };
-                    let (x, z) = self.units_to_world(o.a * 1024 + pc.at.0, o.b * 1024 + pc.at.1);
+                    let at = sg_core::objects::turn_in_lot(pc.at, s, turn);
+                    let (x, z) = self.units_to_world(o.a * 1024 + at.0, o.b * 1024 + at.1);
                     self.props.push(Prop {
                         x,
                         z,
@@ -5733,7 +5744,13 @@ impl App {
                         animated: pc.animated,
                         phase: pc.phase,
                         view: pc.view,
-                        facing: if pc.turns { o.dir as i32 } else { 0 },
+                        facing: if pc.turns {
+                            o.dir as i32
+                        } else if o.kind == land::K_DRIVING_RANGE {
+                            turn as i32
+                        } else {
+                            0
+                        },
                         object: true,
                         ..Default::default()
                     });
