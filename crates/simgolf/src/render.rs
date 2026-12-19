@@ -108,6 +108,8 @@ impl App {
         self.draw_beyond_line(g, &Uniforms::flat(&proj, &mv));
         self.draw_props(g, &Uniforms::flat(&proj, &mv));
         if crate::fx::active() {
+            // the low sun's beams through the trees (fx_shafts.rs), over the sprites and under the haze
+            self.fx_sun_shafts(g, &Uniforms::flat(&proj, &mv));
             // Enhanced graphics (fx_light.rs): the haze in the distance and the rain, over the course
             self.fx_overlay(g);
         }
@@ -401,8 +403,10 @@ impl App {
             };
             let ground = if soft { app.beyond_height(p.x, p.z) } else { app.terrain.height_at(p.x, p.z) };
             let y = ground + if shadow { 0.0 } else { p.lift };
-            // the exe's screen offset, in world units along the eye's axes
-            let (ox, oy) = (p.shift.0 * px, -p.shift.1 * px);
+            // the exe's screen offset, in world units along the eye's axes; a flat picture's (a waterfall's) is a step along
+            // the ground, so tilted (views.rs Warp) it is stretched as the ground is
+            let up = if p.flat { app.sprite_warp().ground } else { 1.0 };
+            let (ox, oy) = (p.shift.0 * px, -p.shift.1 * px * up);
             let p = Prop { x: p.x + rx * ox + ux * oy, z: p.z + rz * ox + uz * oy, ..p };
             let y = y + ry * ox + uy * oy;
             let y0 = y;
@@ -471,10 +475,40 @@ impl App {
             } else {
                 None
             };
-            // what this pass draws: the picture and its colour, or the mist's silhouette (true)
-            let pass = std::cell::Cell::new((uv, tint, false));
+            // Enhanced graphics' Wet shine (the port's own): in and after rain what stands on the course (not the people or
+            // the animals) is a little darker, and a pale sheen of the sky lies along its tops, drying as the ground dries
+            let wet = app.fx.atmos.wet;
+            let t_top = t.max(1e-3);
+            let shine = if crate::fx::active()
+                && crate::fx::settings().wet_shine
+                && wet > 0.02
+                && !shadow
+                && !soft
+                && !ground_only
+                && !figure
+                && !p.ambient
+            {
+                let fi = app.sprites[si].s.frame_index(view, p.frame);
+                let c = app.fx.atmos.sky_low;
+                let k = wet.min(1.0);
+                // (leaves only glisten: a tree's crown takes less of the sheen than a roof or a rock)
+                let most = if p.tree { 0.08 } else { 0.18 };
+                Some((app.fx_silhouette(g, si, fi, plain), [0.72 + 0.28 * c[0], 0.74 + 0.26 * c[1], 0.78 + 0.22 * c[2], most * k]))
+            } else {
+                None
+            };
+            let tint = match shine {
+                Some(_) => {
+                    let t = tint.unwrap_or([1.0; 4]);
+                    let d = 1.0 - 0.12 * wet.min(1.0);
+                    Some([t[0] * d, t[1] * d, t[2] * (d + 0.02), t[3]])
+                }
+                None => tint,
+            };
+            // what this pass draws: the picture and its colour (0), the mist's silhouette (1), or the wet sheen's (2)
+            let pass = std::cell::Cell::new((uv, tint, 0u8));
             let c = |cx: f32, cy: f32, tu: f32, tv: f32| {
-                let (uv, tint, misty) = pass.get();
+                let (uv, tint, layer) = pass.get();
                 let up = cy;
                 let cy = reshape(cx, cy);
                 let cx = cx * flip;
@@ -482,7 +516,9 @@ impl App {
                 let v = Vert::new(p.x + rx * cx + ux * cy, y + ry * cx + uy * cy, p.z + rz * cx + uz * cy, tu, tv);
                 match tint {
                     // the mist lies low: full at the ground, a little less than half as thick at the top of a tall sprite
-                    Some(t) if misty => v.col([t[0], t[1], t[2], t[3] * (1.0 - 0.55 * (up / (64.0 * s)).clamp(0.0, 1.0))]),
+                    Some(t) if layer == 1 => v.col([t[0], t[1], t[2], t[3] * (1.0 - 0.55 * (up / (64.0 * s)).clamp(0.0, 1.0))]),
+                    // the sheen on what faces the sky: strongest along the top, none at the foot
+                    Some(t) if layer == 2 => v.col([t[0], t[1], t[2], t[3] * (up / t_top).clamp(0.0, 1.0).powf(2.5)]),
                     Some(t) => v.col(t),
                     None => v,
                 }
@@ -533,8 +569,12 @@ impl App {
                 None => g.quad(Mode::Flat, Some(tex), u, [c(l, t, 0.0, 0.0), c(r, t, 1.0, 0.0), c(r, b, 1.0, 1.0), c(l, b, 0.0, 1.0)]),
             };
             draw(g, tex);
+            if let Some((sil, col)) = shine {
+                pass.set((STex::whole(sil), Some(col), 2));
+                draw(g, sil);
+            }
             if let Some((sil, col)) = veil {
-                pass.set((STex::whole(sil), Some(col), true));
+                pass.set((STex::whole(sil), Some(col), 1));
                 draw(g, sil);
             }
             if let Some((gt, alpha)) = glow {

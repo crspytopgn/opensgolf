@@ -112,6 +112,9 @@ decoded terrain light (`sg_core::terrain::Lighting`, `light_direction`) and the 
 | Buggy tracks (`tracks`) | off | Faint wheel lines behind the buggies on the grass (see *Buggy tracks*). |
 | Wilder weather (`wild-weather`) | off | Storm clouds on the heaviest rain days, fog banks drifting across on some mornings, short bursts of hail in some spring and summer showers, dust devils on desert afternoons (see *Wilder weather*). |
 | Life beyond your land (`life-beyond`) | off | With the *Beyond your land* extra's blurred land: cars on the road to the club, a train now and then, and after dark lit windows, street lamps and a town's lights (see *Life beyond your land*). |
+| Reflections in the puddles (`puddle-reflections`) | off | After rain, the trees, buildings and golfers standing by a puddle mirrored in it, rippled by the rain rings (see *Puddle reflections, sun shafts and wet shine*). |
+| Sun shafts (`sun-shafts`) | off | With the time of day: soft beams of warm light slanting through the trees at dawn and golden hour, along the cast shadows, stronger in the morning mist (see *Puddle reflections, sun shafts and wet shine*). |
+| Wet shine (`wet-shine`) | off | In and after rain, buildings, rocks and trees a little darker with a pale sheen of the sky along their tops, drying as the ground dries (see *Puddle reflections, sun shafts and wet shine*). |
 | Fireworks (`fireworks`) | off | Fireworks over the green after a hole-in-one (with confetti), over the last green at a tournament's end and over the clubhouse at the year's end (see *Night sky and fireworks*). |
 | Life on the course (`life`) | on | Flocks of birds crossing the sky with their shadows, butterflies over flower beds in summer, leaves falling from the trees in autumn (see *Life on the course*). |
 | Truer water colour (`water-colour`) | on | The theme's own water colour kept as the base and tinted by the distance from the shore: lighter (and, where the art is a deep blue, more turquoise) in the shallows, a deeper blue out in the middle, a little brighter and richer. The sky is mirrored as a brighter wash of the water's own colour, weaker, so the water no longer goes grey, and part of the distance haze is made up for so a lake keeps its blue at the top of the screen (see *Water*). |
@@ -652,6 +655,27 @@ shadow at its end goes to the other side of it; fx_nature.rs `mirror_flag_shadow
 flips with it; and the *Mist* veils the sprites standing in it: each is drawn again as its white silhouette in the mist's
 colour (fx_nature.rs `fx_silhouette`), as thick as the ground's mist at its foot (`fx_mist_at`) and a little under half as
 thick at the top of a tall sprite.
+
+### Puddle reflections, sun shafts and wet shine (0.9.23)
+
+Three more of the port's own, off by default and drawing only:
+
+- **Reflections in the puddles** (`puddle-reflections`, Weather; `fx_reflect.rs` with `puddles`, `fx_glsl.rs` `wetted`):
+  while the ground is wet and has puddles, everything standing on the screen is drawn mirrored about the ground at its
+  own feet into a second target, as the water reflections are about the water's surface. The terrain shader shows it
+  only inside the puddles, moved by the rain rings and the surface's unevenness, a little darker than the thing itself
+  and mixed with the sky. Its own target, so the water's reflections are unchanged; the cost is one more sprite pass on
+  wet days only.
+- **Sun shafts** (`sun-shafts`, Atmosphere; `fx_shafts.rs`): with the time of day, while the sun is low (below about 35
+  degrees, or the golden hour's warm light), not in rain and less under cloud, about three trees in ten (picked by their
+  place) send two soft beams of warm light down from their crowns along the cast shadows' way, longer the lower the sun.
+  Stronger in the morning mist, shimmering slowly. Drawn over the sprites and under the haze, at most 160 beams a frame.
+- **Wet shine** (`wet-shine`, Weather; `render.rs`): in and after rain (the ground's wetness, so it dries with it), what
+  stands on the course apart from the people and animals is drawn a little darker, then its white silhouette
+  (`fx_silhouette`) again in a pale sky colour, strongest along its top and none at its foot. Trees take less of it.
+
+Stills: `SG_FX_WET=1` with `--fx-set rain=on,puddle-reflections=on,wet-shine=on`; `SG_FX_HOUR=0.1` (dawn) or `0.86`
+(golden hour) with `--fx-set time-of-day=on,mist=on,sun-shafts=on`.
 
 ### Performance
 

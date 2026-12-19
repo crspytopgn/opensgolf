@@ -292,7 +292,9 @@ impl App {
             } else {
                 1
             };
-            let k = ez / z as f32;
+            // (by the camera's own zoom: the nearest level's put them off the water at the smooth camera's in-between zooms
+            // and past the original's closest)
+            let k = self.view_zoom() / ZOOM_UNIT / z as f32;
             for a in 0..sg_core::course::n() {
                 for b in 0..sg_core::course::n() {
                     for f in sg_core::decor::waterfalls(&self.course, a, b, rot, z) {
@@ -388,13 +390,19 @@ impl App {
         let mv = self.mv;
         let (rx, ry, rz, ux, uy, uz) = (mv[0], mv[4], mv[8], mv[1], mv[5], mv[9]);
         let vscale = crate::ui::view_scale(self.draw_w, self.draw_h);
-        // world units per 800 x 600 pixel, times the queue's scale
-        let k = self.upp * vscale * self.exe_zoom() / 4.0;
+        // world units per 800 x 600 pixel, times the queue's scale. The zoom is the camera's own, not the nearest of the
+        // original's levels (exe_zoom): with the smooth camera's in-between zooms, or past the original's closest with More
+        // zoom and tilt, the rocks were drawn at another level's size and stood off the banks, over the grass or the water
+        let k = self.upp * vscale * (self.view_zoom() / ZOOM_UNIT) / 4.0;
+        // tilted (More zoom and tilt, views.rs Warp): the rock's place by the tile's centre moves with the ground, the rock
+        // stands up from it like a wall
+        let warp = self.sprite_warp();
+        let fx = crate::fx::active();
         // a step along the ground towards the viewer: how far it moves the depth key per unit it moves the point down the
         // screen (the props' key is the eye depth of their ground point)
-        let (fx, fz) = (mv[2], mv[10]);
-        let down = -(mv[1] * fx + mv[9] * fz);
-        let key_per_down = if down.abs() > 1e-6 { (fx * fx + fz * fz) / down } else { 0.0 };
+        let (gx, gz) = (mv[2], mv[10]);
+        let down = -(mv[1] * gx + mv[9] * gz);
+        let key_per_down = if down.abs() > 1e-6 { (gx * gx + gz * gz) / down } else { 0.0 };
         for a in 0..sg_core::course::n() {
             for b in 0..sg_core::course::n() {
                 let i = idx(a, b);
@@ -405,12 +413,15 @@ impl App {
                 let cy = self.terrain.height_at(cx, cz);
                 let centre_key = mv[2] * cx + mv[6] * cy + mv[10] * cz;
                 let hidden = self.behind_land(a, b);
+                // Enhanced graphics only: the time of day, rain and clouds tint them like the other pre-lit pictures
+                // (fx_light.rs); untinted they shone white in a storm or at dusk
+                let tint = if fx { self.fx_sprite_tint(cx, cz, false) } else { None };
                 for r in sg_core::decor::bank_rocks(&self.course, a, b, rot, theme) {
                     let (x, y, w, h) = r.sheet;
                     // behind a cliff's top, more than half of it hidden
                     let hidden = if hidden > 0.0 && down.abs() > 1e-6 {
                         let (ox, oy) = (r.dx as f32 * k, r.dy as f32 * k / down);
-                        hidden.max(self.behind_from([cx + rx * ox + fx * oy, cy, cz + rz * ox + fz * oy])) * uy
+                        hidden.max(self.behind_from([cx + rx * ox + gx * oy, cy, cz + rz * ox + gz * oy])) * uy
                     } else {
                         0.0
                     };
@@ -419,8 +430,15 @@ impl App {
                     }
                     let (l, t) = ((r.dx - r.ax) as f32, (r.dy - r.ay) as f32);
                     let corner = |px: f32, py: f32, tu: f32, tv: f32| {
-                        let (ox, oy) = (px * k, -py * k);
-                        Vert::new(cx + rx * ox + ux * oy, cy + ry * ox + uy * oy, cz + rz * ox + uz * oy, tu / sw, tv / sh)
+                        // up the screen: to the rock's foot as ground, from there as a height (below it as ground)
+                        let up = py - r.dy as f32;
+                        let up = if up < 0.0 { up * warp.height } else { up * warp.ground };
+                        let (ox, oy) = (px * k, -(r.dy as f32 * warp.ground + up) * k);
+                        let v = Vert::new(cx + rx * ox + ux * oy, cy + ry * ox + uy * oy, cz + rz * ox + uz * oy, tu / sw, tv / sh);
+                        match tint {
+                            Some(t) => v.col(t),
+                            None => v,
+                        }
                     };
                     // half a texel in, so the filtering does not reach the green frame round each cut
                     let (x0, y0, x1, y1) = (x as f32 + 0.5, y as f32 + 0.5, (x + w) as f32 - 0.5, (y + h) as f32 - 0.5);
