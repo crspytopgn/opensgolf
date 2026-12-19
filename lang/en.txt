@@ -4051,6 +4051,7 @@ STR_EXTRAS_BEYOND_SKY                   :sky
 STR_EXTRAS_BEYOND_LAND                  :blurred land
 STR_EXTRAS_DESC_BEYOND                  :What shows past the land you own. Black is the original. Sky shows a blue sky there, as Enhanced graphics does. Blurred land shows the real land you may buy later, blurred, and more land on past the map's edge into the haze, with a clear line round your own.
 STR_TOAST_HEIGHT_PICKED                 :Corner picked: Raise and Lower step it.
+STR_TOAST_HOLD_TO_LOWER                 :Tip: hold your finger still for a moment to lower the ground.
 STR_GPROFILE_LINES                      :Lines
 STR_GPROFILE_LINES_HEAD                 :What {GOLFER} says: click a line to write the golfer's own
 STR_GPROFILE_HELP_LINES                 :L locate, C card, B edit bio, R rounds, N rename, S lines, Up/Down scroll; Esc, Enter or a click outside goes back.
