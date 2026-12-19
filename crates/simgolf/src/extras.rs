@@ -1155,6 +1155,8 @@ pub struct State {
     pub fit_pending: Option<usize>,
     /// Fine elevation on a touch screen: the corner picked for the Raise and Lower buttons (touch.rs).
     pub height_pick: Option<(i32, i32)>,
+    /// The touch screen's "hold to lower" hint was looked at this run (App::hold_to_lower_hint).
+    pub lower_hint_done: bool,
 }
 
 // ---- drawing pieces shared by the extras' screens ---------------------------------------------------------------------------
