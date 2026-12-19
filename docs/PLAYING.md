@@ -1751,7 +1751,7 @@ Tap for a click; drag one finger to scroll the course (or to paint with the sele
 second for a right click (undo, remove, close a screen). While an employee (Move) or a golfer (the card's Move or Eject)
 waits for its new spot, dragging only scrolls the course and the next tap is the spot (issue #86). With no tool in hand a drag over the course only scrolls it too: it no longer picks up the employee, or opens the golfer's card or the flag's Hole Stats, under the finger where it starts (a tap still does). With the raise / lower tool (the Elevation panel, or =), a tap raises
 the ground and holding a finger still for half a second lowers it instead (the keyboard's Shift+click); keep the finger down
-and drag to go on lowering along the way. With two fingers: drag to scroll, pinch to step through the three
+and drag to go on lowering along the way (the first tap that raises the ground says so once, in a tip on the ticker). With two fingers: drag to scroll, pinch to step through the three
 zoom levels, twist to turn the view a quarter. Once the screen has been touched, small round buttons down the right edge
 (under the money, fun and rating gauges, drawn like the dock's own + and - buttons and see-through until pressed) stand in for
 keys that have no button in the game: **Speed** (], normal, x2, x4: its arrows show the speed), **Message** (?, the last

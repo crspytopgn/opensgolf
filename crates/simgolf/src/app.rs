@@ -1418,6 +1418,18 @@ impl App {
         self.show_toast(name);
     }
 
+    /// The touch screen's hint that a long press lowers the ground, shown the first time a tap raises it (and recorded in
+    /// settings.json, so only once).
+    pub fn hold_to_lower_hint(&mut self) {
+        if self.xs.lower_hint_done {
+            return;
+        }
+        self.xs.lower_hint_done = true;
+        if crate::gamefiles::take_once("hold_to_lower_hint_shown", "1") {
+            self.show_toast(tr("STR_TOAST_HOLD_TO_LOWER"));
+        }
+    }
+
     pub fn show_toast(&mut self, msg: &str) {
         self.toast = msg.to_string();
         self.toast_until = self.clock + 3.0;
@@ -4896,6 +4908,10 @@ impl App {
             _ => {
                 let down = lower != (self.raise_sign < 0);
                 let delta = if down { -1 } else { 1 };
+                // the first tap that raises the ground on a touch screen says how to lower it (a long press), once ever
+                if delta > 0 && !dragging && self.xs.touched {
+                    self.hold_to_lower_hint();
+                }
                 // the Elevation panel's tools edit as the exe does; the keyboard's raise tool keeps the round brush
                 if self.panel == 2 && self.pstate.alt && self.panel_art.ready() {
                     self.edit_elevation(a, b, delta)
