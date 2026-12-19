@@ -8,6 +8,15 @@ Almost everything OpenSGolf adds to the original game is **off until you switch 
 unless you choose otherwise. Most of it is in Preferences: *Extras* holds the extras and presets (also on the title menu), *Graphics* holds
 Enhanced graphics and HD.
 
+## 0.9.23 (19 December 2026)
+
+- **Water bank rocks:** the rocks along sunken water and the waterfalls now keep their size and place at every zoom,
+  including the smooth camera's in-between zooms and More zoom and tilt, and with Enhanced graphics they darken in rain,
+  under cloud and at dusk like everything round them.
+- **Three new Enhanced graphics options** (off by default, Preferences > Graphics): *Reflections in the puddles* mirrors
+  the course in rain puddles, *Sun shafts* sends soft beams through the trees at dawn and golden hour, and *Wet shine*
+  gives buildings, rocks and trees a damp sheen in and after rain.
+
 ## 0.9.22 (18 December 2026)
 
 - **Title music:** a new Title music tick in Preferences and the launcher's Display & sound turns off the title tune

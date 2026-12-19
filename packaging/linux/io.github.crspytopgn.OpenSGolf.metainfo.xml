@@ -107,6 +107,11 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="0.9.23" date="2026-12-19">
+      <description>
+        <p>Water bank rocks and waterfalls keep their size and place at every zoom and darken in rain. Three new Enhanced graphics options, off by default: reflections in the puddles, sun shafts and wet shine.</p>
+      </description>
+    </release>
     <release version="0.9.22" date="2026-12-18">
       <description>
         <p>Title music can be turned off in Preferences or the launcher. Print Screen and Shift+F6 save exactly what is on screen, each shot to its own file. Leaving full screen keeps a maximized window maximized.</p>

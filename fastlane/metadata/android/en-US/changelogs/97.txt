@@ -1,0 +1,1 @@
+Fixed: water bank rocks keep their size at every zoom and darken in rain. New Enhanced graphics options: puddle reflections, sun shafts and wet shine.
