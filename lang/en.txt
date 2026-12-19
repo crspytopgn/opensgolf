@@ -1429,7 +1429,7 @@ STR_EXTRAS_TAG_BIG                      :Big change
 STR_EXTRAS_HINT_TAGGED                  :Each tag says how much the game changes. Point at an option, or tap it, to read what it does.
 STR_EXTRAS_HINT_PLAIN                   :Point at an option, or tap it, to read what it does.
 # the foot of the box: what the option under the pointer (or last tapped) changes
-STR_EXTRAS_DESC_ROTATE                  :Press Tab to turn a placed building or the clubhouse a quarter turn, or to step through the designs of the item in hand. Only the picture turns.
+STR_EXTRAS_DESC_ROTATE                  :Press Tab to turn a placed building or the clubhouse a quarter turn, or to step through the designs of the item in hand. The putting green and driving range turn their whole lot, so the hut or shop can sit in any corner; for the rest only the picture turns.
 STR_EXTRAS_DESC_CUT_CONTENT             :Experimental: adds 14 landmarks the original never used to the landmark strip. Golfers like the view, but they have no landmark powers.
 STR_EXTRAS_DESC_HARDCORE                :Makes money harder: higher wages, upkeep, land prices and interest, lower fees, choosier golfers and at most 12 staff.
 STR_EXTRAS_DESC_MORE_STAFF              :Raises the employee limit from the original's 20 to 40, or to 100 for a big club. Click to switch. A bigger map allows more anyway.

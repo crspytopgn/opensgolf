@@ -1848,6 +1848,47 @@ impl Land {
         }
     }
 
+    /// The quarter turns a putting green's or driving range's lot is laid out turned by (`turn_lot`): which corner of its
+    /// footprint holds the building tile, from the anchor corner on as `crate::objects::turn_tile` turns it. The original
+    /// always lays these lots with the building on the anchor tile (0); only the Rotate extra turns them.
+    pub fn lot_turn(&self, o: &Object) -> u8 {
+        if o.kind != K_PUTTING_GREEN && o.kind != K_DRIVING_RANGE {
+            return 0;
+        }
+        let s = self.footprint_size(o);
+        (0..4u8)
+            .find(|&r| {
+                let (i, j) = crate::objects::turn_tile((0, 0), s, r);
+                let (ta, tb) = (o.a + i, o.b + j);
+                (0..mn()).contains(&ta) && (0..mn()).contains(&tb) && self.ty[(ta * mn() + tb) as usize] == T_BUILDING
+            })
+            .unwrap_or(0)
+    }
+
+    /// The Rotate extra's turn of a putting green's or driving range's lot `quarters` quarter turns about its middle: the
+    /// tiles of its footprint (their type and variant) move round, so the hut or shop stands in another corner and the range
+    /// plays the other way. The object keeps its anchor (the footprint's corner), so everything that finds it by its
+    /// footprint is unchanged; its drawing follows `lot_turn`.
+    pub fn turn_lot(&mut self, i: usize, quarters: u8) {
+        let Some(o) = self.objects.get(i).copied() else { return };
+        if (o.kind != K_PUTTING_GREEN && o.kind != K_DRIVING_RANGE) || quarters & 3 == 0 {
+            return;
+        }
+        let s = self.footprint_size(&o);
+        if o.a < 0 || o.b < 0 || o.a + s > mn() || o.b + s > mn() {
+            return;
+        }
+        let at = |i: i32, j: i32| ((o.a + i) * mn() + o.b + j) as usize;
+        let (ty, var) = (self.ty.clone(), self.var.clone());
+        for i in 0..s {
+            for j in 0..s {
+                let (ti, tj) = crate::objects::turn_tile((i, j), s, quarters);
+                self.ty[at(ti, tj)] = ty[at(i, j)];
+                self.var[at(ti, tj)] = var[at(i, j)];
+            }
+        }
+    }
+
     /// Removes an object as the exe does: its record is freed and its tiles go back to rough (deep rough on the dearer slots;
     /// water under a Marina in Parkland and Tropical), without paths.
     pub fn remove_object(&mut self, i: usize) {
@@ -2534,6 +2575,44 @@ mod tile_item_tests {
         l.mark_upgrade_rings();
         assert_eq!(l.var[idx(13, 13)], n as u8);
         assert_eq!(l.var[idx(10, 13)], n as u8);
+    }
+
+    /// The Rotate extra turns a driving range's or putting green's whole lot: the building tile goes round the corners,
+    /// the far edge of the range with it, and four turns bring the lot back as laid.
+    #[test]
+    fn turned_lots_go_round() {
+        let mut l = rough_land();
+        let mut rng = ExeRng::from_clock(1);
+        let n = l.place(&mut rng, 10, 10, K_DRIVING_RANGE, 0, 0);
+        let laid = l.ty.clone();
+        let o = l.objects[n];
+        assert_eq!(l.lot_turn(&o), 0);
+        assert_eq!(l.ty[idx(14, 12)], T_DEEP_ROUGH);
+        l.turn_lot(n, 1);
+        assert_eq!(l.lot_turn(&o), 1);
+        assert_eq!(l.ty[idx(10, 14)], T_BUILDING);
+        // the far edge (a = 14) is now the row b = 10
+        assert!((10..15).all(|a| l.ty[idx(a, 10)] == T_DEEP_ROUGH));
+        l.turn_lot(n, 2);
+        assert_eq!(l.lot_turn(&o), 3);
+        l.turn_lot(n, 1);
+        assert_eq!(l.ty, laid);
+        // the record keeps its anchor and its footprint
+        assert_eq!((l.objects[n].a, l.objects[n].b), (10, 10));
+        assert!((0..5).all(|k| l.var[idx(10 + k, 14 - k)] == n as u8));
+        // the pieces' places turn the same way as the tiles
+        for (t, s) in [((0, 0), 5), ((1, 3), 5), ((2, 1), 4)] {
+            for q in 0..4 {
+                let (i, j) = crate::objects::turn_tile(t, s, q);
+                let p = crate::objects::turn_in_lot((t.0 * 1024 + 512, t.1 * 1024 + 512), s, q);
+                assert_eq!(p, (i * 1024 + 512, j * 1024 + 512));
+            }
+        }
+        // other kinds never turn their tiles
+        let c = l.place(&mut rng, 20, 20, K_SNACK_BAR, 0, 0);
+        let before = l.ty.clone();
+        l.turn_lot(c, 1);
+        assert_eq!(l.ty, before);
     }
 
     /// #128: a green painted beside a putting green blends into it as in the exe; with "Fix original bugs" the putting
