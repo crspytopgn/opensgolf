@@ -8,6 +8,14 @@ Almost everything OpenSGolf adds to the original game is **off until you switch 
 unless you choose otherwise. Most of it is in Preferences: *Extras* holds the extras and presets (also on the title menu), *Graphics* holds
 Enhanced graphics and HD.
 
+## 0.9.24 (19 December 2026)
+
+- **Turn the putting green and driving range:** with *Tab turns placed buildings and the clubhouse* on (in both helper
+  presets), Tab now turns their whole lot, while placing and once built: the hut or shop moves to another corner, and
+  the range's far edge, target greens, signs and fences turn with it. With the extra off nothing changes.
+- **Lowering land on touch screens:** the first time a tap raises the ground, a one-time tip says to hold your finger
+  still for a moment to lower it.
+
 ## 0.9.23 (19 December 2026)
 
 - **Water bank rocks:** the rocks along sunken water and the waterfalls now keep their size and place at every zoom,

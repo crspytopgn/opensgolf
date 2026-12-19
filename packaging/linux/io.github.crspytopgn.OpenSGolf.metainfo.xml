@@ -107,6 +107,11 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="0.9.24" date="2026-12-19">
+      <description>
+        <p>With the Rotate extra, Tab turns the putting green's and driving range's whole lot. A one-time tip on touch screens shows how to lower land: hold your finger still.</p>
+      </description>
+    </release>
     <release version="0.9.23" date="2026-12-19">
       <description>
         <p>Water bank rocks and waterfalls keep their size and place at every zoom and darken in rain. Three new Enhanced graphics options, off by default: reflections in the puddles, sun shafts and wet shine.</p>
