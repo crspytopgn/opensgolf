@@ -646,8 +646,11 @@ const GUARD_SECS: f64 = 4.0;
 thread_local! {
     /// (start of the window, frames in it, last frame's time)
     static GUARD: Cell<(f64, u32, f64)> = const { Cell::new((-1.0, 0, -1.0)) };
-    /// No judging before this time: the start (art loading) and the seconds after a step settle first.
+    /// No judging before this time: the start (art loading), the seconds after a step and the seconds after the player
+    /// switches Enhanced on or changes an option (the art and shaders are made again) settle first.
     static GRACE: Cell<f64> = const { Cell::new(-1.0) };
+    /// The settings the last frame was judged with: a change starts the grace again.
+    static JUDGED: Cell<Option<Settings>> = const { Cell::new(None) };
 }
 
 const GUARD_GRACE: f64 = 8.0;
@@ -662,6 +665,13 @@ pub fn guard_restart() {
 /// ones in use, and what was turned off (a text key), else None.
 pub fn guard_frame(now: f64) -> Option<(Settings, &'static str)> {
     let s = settings();
+    // switched on again, or an option changed (by the player, or by the guard's own last step): the frames while the
+    // art and shaders are made again are slow for a moment, which says nothing about the new settings (a player switching
+    // Enhanced back on was put back in Classic straight away)
+    if JUDGED.with(|j| j.replace(Some(s))).is_some_and(|was| was != s) {
+        GUARD.with(|g| g.set((-1.0, 0, -1.0)));
+        GRACE.with(|g| g.set(now + GUARD_GRACE));
+    }
     if !s.enabled {
         GUARD.with(|g| g.set((-1.0, 0, -1.0)));
         return None;
@@ -1700,6 +1710,35 @@ mod guard_tests {
         let mut hit = None;
         for _ in 0..90 {
             t += 1.0 / 15.0;
+            hit = hit.or(guard_frame(t));
+        }
+        assert_eq!(hit.map(|h| h.1), Some("STR_ENHANCED_SLOW_SCALER_SHARP"));
+        set(Settings::default());
+    }
+
+    #[test]
+    fn switching_enhanced_on_again_gets_its_own_grace() {
+        set(Settings { enabled: true, fx_scaler: true, ..Default::default() });
+        // the start's grace, then a smooth game
+        let mut t = 100.0;
+        while t < 120.0 {
+            assert!(guard_frame(t).is_none());
+            t += 1.0 / 30.0;
+        }
+        // switched off, then on again: five frames a second for the next seven seconds while the art is made again
+        set(Settings { enabled: false, fx_scaler: true, ..Default::default() });
+        assert!(guard_frame(t).is_none());
+        t += 1.0 / 30.0;
+        set(Settings { enabled: true, fx_scaler: true, ..Default::default() });
+        let end = t + 7.0;
+        while t < end {
+            assert!(guard_frame(t).is_none());
+            t += 0.2;
+        }
+        // still slow once it has settled: the guard steps down as before
+        let mut hit = None;
+        for _ in 0..80 {
+            t += 0.2;
             hit = hit.or(guard_frame(t));
         }
         assert_eq!(hit.map(|h| h.1), Some("STR_ENHANCED_SLOW_SCALER_SHARP"));
