@@ -75,13 +75,13 @@ uniform float soft;
 uniform float pm;
 
 // a texel, premultiplied (pm 1: premultiplied already; pm 2: colour-keyed with the distance to its smoothed outline in
-// alpha, edges.rs, taken here as the original key)
+// alpha, edges.rs, taken here as the original key; pm 3: straight, as 0, but premultiplied out, for fx_bake.rs)
 vec4 P(vec4 c) {
-    if (pm > 1.5) {
+    if (pm > 1.5 && pm < 2.5) {
         float k = step(0.5, c.a);
         return vec4(c.rgb * k, k);
     }
-    return pm > 0.5 ? c : vec4(c.rgb * c.a, c.a);
+    return pm > 0.5 && pm < 2.5 ? c : vec4(c.rgb * c.a, c.a);
 }
 float lum(vec4 c) { return dot(c.rgb, vec3(0.299, 0.587, 0.114)) + 0.5 * c.a; }
 float ex(float e) { return exp(-min(e, 9.0)); }
@@ -185,7 +185,7 @@ void main() {
     }}
     // straight colours out for the classic blending; premultiplied ones (and the vertex colour premultiplied) for pm
     vec4 o2 = pm > 0.5 ? c : (c.a > 0.0 ? vec4(c.rgb / c.a, c.a) : vec4(0.0));
-    if (pm > 1.5) {{
+    if (pm > 1.5 && pm < 2.5) {{
         // the outline from the distance field, one output pixel wide (edges.rs: 8 texels over alpha 0..1); the colour
         // found here, else (just outside the keyed texels) the colour under them
         vec4 tt = texture2D(tex, uv);

@@ -551,12 +551,17 @@ pub(crate) fn theme_look(exe_theme: u8) -> &'static Look {
 // ---- GPU state (in Gfx) -------------------------------------------------------------------------------------------------------
 
 #[repr(C)]
-struct ScalerUniforms {
-    mvp: [f32; 16],
-    sp: [f32; 4],
-    alpha_ref: f32,
-    soft: f32,
-    pm: f32,
+pub(crate) struct ScalerUniforms {
+    pub(crate) mvp: [f32; 16],
+    pub(crate) sp: [f32; 4],
+    pub(crate) alpha_ref: f32,
+    pub(crate) soft: f32,
+    pub(crate) pm: f32,
+}
+
+/// The Smooth filter's blend between texels (fx_bake.rs makes its pictures with it).
+pub(crate) fn soft_edge() -> f32 {
+    SOFT_EDGE.with(|s| s.get())
 }
 
 #[repr(C)]
@@ -607,6 +612,8 @@ pub struct FxGpu {
     /// The Smooth scaler (fx_smooth.rs), straight and premultiplied.
     smooth: Pipeline,
     smooth_pm: Pipeline,
+    /// The Smooth scaler without blending, for its pictures made once (fx_bake.rs).
+    pub(crate) smooth_bake: Pipeline,
     ground_solid: Pipeline,
     ground_overlay: Pipeline,
     /// What lies on the course's ground (paths, mud), hidden where the land in front of it is higher; the water the same.
@@ -762,6 +769,7 @@ impl FxGpu {
         let scaler_pm = pm_pipe(ctx, scaler_sh);
         let smooth = pipe(ctx, smooth_sh, Comparison::Always, false, true);
         let smooth_pm = pm_pipe(ctx, smooth_sh);
+        let smooth_bake = pipe(ctx, smooth_sh, Comparison::Always, false, false);
         let ground_solid = pipe(ctx, terrain_sh, Comparison::Less, true, false);
         let ground_overlay = pipe(ctx, terrain_sh, Comparison::Less, false, true);
         let ground_lying = pipe(ctx, terrain_sh, Comparison::LessOrEqual, false, true);
@@ -799,6 +807,7 @@ impl FxGpu {
             scaler_pm,
             smooth,
             smooth_pm,
+            smooth_bake,
             ground_solid,
             ground_overlay,
             ground_lying,
@@ -852,6 +861,21 @@ pub(crate) fn pause_scaler(on: bool) {
     SCALER_PAUSED.with(|p| p.set(on));
 }
 
+/// The Smooth filter's picture of `tex` made once at about the batch's magnification (fx_bake.rs), premultiplied, when
+/// the scaler would draw the batch with the Smooth filter and that picture is ready; else None (and it is asked for).
+/// The caller draws the batch from it as any premultiplied picture, in the queue with the others.
+pub fn baked_for(ctx: &dyn RenderingBackend, batch: &[Vert], tex: TextureId, u: &Uniforms, colours: u8) -> Option<TextureId> {
+    if batch.len() < 6 || PLAIN.with(|p| p.borrow().contains(&tex)) {
+        return None;
+    }
+    let s = settings();
+    if s.scaler != SCALER_SMOOTH || s.quality == 0 {
+        return None;
+    }
+    let scale = crate::gfx::batch_scale(ctx, batch, tex, u)?;
+    crate::fx_bake::lookup(ctx, tex, scale, colours).map(|(t, _)| t)
+}
+
 /// Draw state for a batch of flat quads drawn with the scaler: sets the pipeline, bindings and uniforms and returns true, or
 /// returns false (the caller draws the classic way) when the picture is not magnified, is text, or the batch is not quads.
 /// The magnification is measured on the batch's first quad edge (its first two vertices). `colours`: how the texture holds
@@ -888,6 +912,7 @@ pub fn apply_scaler(
         *fx = Some(Box::new(FxGpu::new(&mut **ctx)));
     }
     let Some(f) = fx.as_deref() else { return false };
+    // the Smooth filter's picture made once at about this size (fx_bake.rs): drawn as a plain premultiplied picture
     let (straight, pm) = if mode == SCALER_SMOOTH { (&f.smooth, &f.smooth_pm) } else { (&f.scaler, &f.scaler_pm) };
     ctx.apply_pipeline(if colours != TEX_STRAIGHT { pm } else { straight });
     ctx.apply_bindings(&Bindings { vertex_buffers: vec![vb], index_buffer: ib, images: vec![tex] });

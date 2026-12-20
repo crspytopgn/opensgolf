@@ -907,9 +907,49 @@ and the marker's safe start also clears the cap.
 
 ## When the game is too slow for the options in use
 
-With Enhanced on, the game watches its own frame rate. Under 10 frames a second over four seconds (after eight seconds'
-grace at start and after each change; a tab the browser stopped drawing does not count) it turns off the costliest
-option that is still on, saves that, and says so in the ticker: first the pixel-art scaler (on a laptop's graphics chip
-in a browser it alone can cost five times the frame), then multisampling (not in a browser, which never multisamples), then the heaviest effects (cast shadows,
-reflections, bloom, grass, crowds, effects quality to low), and last Enhanced itself. Any of them can be switched on again
-in Preferences. Issue #55 was this: on some machines switching Enhanced on in the browser made the game hardly move.
+With Enhanced on, the game watches its own frame rate. Under 20 frames a second over four seconds (after eight seconds'
+grace at start, after each of its own steps and after any change of the settings, Enhanced switched on again included; a
+tab the browser stopped drawing does not count) it takes one step down, saves it, and says so in the ticker
+(enhanced.rs `slower`):
+
+1. the scaler's Smooth filter becomes the Sharp one;
+2. the course is drawn at 75% of the window's width and height (Render resolution, below), where that lowers it;
+3. the pixel-art scaler goes;
+4. multisampling goes (not in a browser, which never multisamples);
+5. the course is drawn at 50% (never below about 1280 × 720);
+6. the heaviest effects go (cast shadows, reflections, bloom, grass, the gallery, effects quality to low);
+7. the lighter ones that still work on every pixel go (grading, sharpening, tilt-shift, terrain light, the water shader,
+   haze, clouds, mist, softened shadows, the puddles' reflections, sun shafts, wet shine);
+8. Enhanced itself.
+
+Any of them can be switched on again in Preferences. Issue #55 was this: on some machines switching Enhanced on in the
+browser made the game hardly move. Each run's frame rates and steps are written to `graphics.txt` in the save folder
+(desktop), for a player to send along.
+
+## Render resolution
+
+`crates/simgolf/src/render_scale.rs`, the Display page's *Render resolution: Auto, 100%, 75%, 50%* (`render_scale`). The
+course is drawn at that part of the window's width and height and scaled up (bilinear) to fill it; the interface and its
+text are drawn over it at the window's own pixels, so they stay sharp. The view is unchanged: the camera works in the
+window's size and only the target has fewer pixels (miniquad's viewport is the target's), and `fx::set_render_size`
+tells the pixel-art scaler the real magnification. With the effects' post-processing the scene target is made smaller
+and the composite scales it up; without it (Classic, the browser, or every post effect off) the course is drawn into a
+target of its own and copied up. The terrain shader's screen-space lookups (`cover.zw`) use the target's pixels.
+
+*Auto* lowers it only with Enhanced on, on built-in graphics (Intel's, AMD's APUs, phones' chips, by the driver's name)
+and above about 1920 × 1200: 75%, or 50% from about 4K. A chosen percentage counts in Classic too (Auto is 100% there).
+Never below about 1280 × 720. Pixel-perfect scaling keeps every pixel. On llvmpipe at 2560 × 1600 with Enhanced's
+defaults: 669 ms a frame at 100%, 383 at 75%, 264 at 50%.
+
+## The Smooth filter's pictures made once
+
+`crates/simgolf/src/fx_bake.rs`. The Smooth filter's result depends only on the picture and its magnification, so each
+picture it draws is filtered once into a texture of its own at the nearest whole magnification (2, 3 or 4 times; drawn at
+0.75 to 1.3 times that, else the live filter), premultiplied (fx_smooth.rs `pm` 3 takes straight colours in and gives
+premultiplied ones out), and from then on drawn like any premultiplied picture, in the batch queue with the others.
+A picture seen for the first time is drawn with the live filter (the same look) and made at the start of the next
+frame, before any render pass, up to 4 million pixels a frame. The made pictures are kept within 160 MB of graphics
+memory (those drawn longest ago go first) and forgotten with their picture (gfx.rs `Deferred`: deleted or changed).
+`SG_FX_NO_BAKE=1` turns it off for comparing. The picture differs from the live filter's by under 0.25 of 255 on average
+(bilinear from the made picture instead of the filter at the exact magnification). On llvmpipe at 2560 × 1600 a frame
+with the Smooth filter went from about 620 ms to about 350 ms once the pictures were made, what the Sharp filter costs.
