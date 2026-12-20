@@ -8,6 +8,16 @@ Almost everything OpenSGolf adds to the original game is **off until you switch 
 unless you choose otherwise. Most of it is in Preferences: *Extras* holds the extras and presets (also on the title menu), *Graphics* holds
 Enhanced graphics and HD.
 
+## 0.9.25 (20 December 2026)
+
+- **Enhanced graphics on laptops:** much faster on built-in graphics (Intel, AMD's laptop chips). The Smooth pixel-art
+  scaler now works once per picture instead of every frame, so it costs about what the scaler off does.
+- **Render resolution** (Preferences › Graphics › Enhanced graphics, Display): Auto, 100%, 75% or 50%. The course is
+  drawn at fewer pixels and scaled up, while the interface and text stay sharp. Auto lowers it only with Enhanced on,
+  on built-in graphics and a screen bigger than about 1920 × 1200; a chosen percentage works in Classic too.
+- **When the game runs slowly** it now lowers the render resolution and turns off the lighter effects before falling
+  back to Classic, and switching Enhanced back on no longer turns it straight off again while the art reloads.
+
 ## 0.9.24 (19 December 2026)
 
 - **Turn the putting green and driving range:** with *Tab turns placed buildings and the clubhouse* on (in both helper

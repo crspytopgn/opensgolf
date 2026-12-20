@@ -1,0 +1,1 @@
+Enhanced graphics run much faster on laptops with built-in graphics: a new Render resolution option, the Smooth scaler works once per picture, and the game no longer switches Enhanced straight back off.
