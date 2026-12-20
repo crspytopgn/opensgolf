@@ -169,6 +169,9 @@ pub struct Settings {
     pub fx_sun_shafts: bool,
     /// A wet sheen and drips on buildings, rocks and carts in and after rain (fx_wet.rs; the port's own). Off by default.
     pub fx_wet_shine: bool,
+    /// The course's render resolution (the port's own, render_scale.rs): 0 Auto, 1 100%, 2 75%, 3 50% of the window's
+    /// pixels, scaled up to fill it; the interface stays at the window's own. Counts in Classic too, where Auto is 100%.
+    pub render_scale: u8,
 }
 
 impl Settings {
@@ -247,6 +250,7 @@ impl Settings {
         fx_puddle_reflections: false,
         fx_sun_shafts: false,
         fx_wet_shine: false,
+        render_scale: RENDER_AUTO,
     };
 }
 
@@ -356,6 +360,87 @@ pub fn photo_mode() -> bool {
 pub fn pixel_perfect() -> bool {
     settings().pixel_perfect
 }
+
+/// The render resolution settings (`Settings::render_scale`).
+pub const RENDER_AUTO: u8 = 0;
+pub const RENDER_100: u8 = 1;
+pub const RENDER_75: u8 = 2;
+pub const RENDER_50: u8 = 3;
+
+/// The course is never drawn at fewer pixels than this (about 1280 x 720) by Auto or by the frame rate guard: below it
+/// the picture turns soft for little gain.
+const RENDER_MIN_PIXELS: f32 = 1280.0 * 720.0;
+
+/// Auto lowers the resolution above this many pixels (a bit over 1920 x 1200) on built-in graphics.
+const AUTO_FROM_PIXELS: f32 = 2.4e6;
+
+/// The part of the window's width and height the course is drawn at, for a window of `w` x `h` pixels: 1 (all of it),
+/// 0.75 or 0.5. Auto: 1 in Classic and on a graphics card of its own; with Enhanced on built-in graphics (or a phone's)
+/// on a big screen, the largest of 0.75 and 0.5 that keeps the course at about 1920 x 1200 pixels or fewer. Pixel-perfect
+/// scaling keeps every pixel.
+pub fn world_scale(w: f32, h: f32) -> f32 {
+    let s = settings();
+    scale_for(&s, w * h, built_in_graphics())
+}
+
+fn scale_for(s: &Settings, pixels: f32, built_in: bool) -> f32 {
+    if s.pixel_perfect {
+        return 1.0;
+    }
+    let k = match s.render_scale {
+        RENDER_100 => 1.0,
+        RENDER_75 => 0.75,
+        RENDER_50 => 0.5,
+        _ if s.enabled && built_in && pixels > AUTO_FROM_PIXELS => {
+            if pixels * 0.5625 > AUTO_FROM_PIXELS {
+                0.5
+            } else {
+                0.75
+            }
+        }
+        _ => 1.0,
+    };
+    // never below about 720p (a small window keeps its pixels whatever the setting)
+    if k < 1.0 && pixels * k * k < RENDER_MIN_PIXELS {
+        (RENDER_MIN_PIXELS / pixels.max(1.0)).sqrt().min(1.0)
+    } else {
+        k
+    }
+}
+
+/// Whether the graphics chip is one built into the processor (Intel's, AMD's APUs) or a phone's, by the driver's name for it.
+fn built_in_graphics() -> bool {
+    thread_local! {
+        static BUILT_IN: Cell<Option<bool>> = const { Cell::new(None) };
+    }
+    if cfg!(test) {
+        return false;
+    }
+    BUILT_IN.with(|b| {
+        if let Some(v) = b.get() {
+            return v;
+        }
+        let [vendor, renderer, ..] = crate::sysdiag::gl_strings();
+        let v = is_built_in(&vendor, &renderer);
+        b.set(Some(v));
+        v
+    })
+}
+
+fn is_built_in(vendor: &str, renderer: &str) -> bool {
+    let r = renderer.to_ascii_lowercase();
+    let v = vendor.to_ascii_lowercase();
+    // Intel's own graphics cards (Arc A-series discrete) are not built in; everything else of Intel's is
+    let intel = (v.contains("intel") || r.contains("intel")) && !r.contains("arc(tm) a") && !r.contains("arc a");
+    // AMD's APUs report "AMD Radeon(TM) Graphics", "Radeon Vega 8 Graphics", "Radeon 780M" and the like; its cards have a
+    // model number ("RX 6600")
+    let amd_apu = (r.contains("radeon(tm) graphics") || r.contains("radeon graphics") || r.contains("vega"))
+        || (r.contains("radeon")
+            && (r.contains("680m") || r.contains("760m") || r.contains("780m") || r.contains("880m") || r.contains("890m")));
+    // phones and tablets
+    let mobile = r.contains("mali") || r.contains("adreno") || r.contains("powervr") || r.contains("videocore");
+    intel || amd_apu || mobile
+}
 /// "Fix original bugs" (docs/FIXES.md): not under the master switch, so Classic gets the fixes too unless it is turned off.
 pub fn fix_bugs() -> bool {
     settings().fix_original_bugs
@@ -454,6 +539,15 @@ pub const OPTIONS: &[OptionEntry] = &[
         get: |s| s.vsync as u8,
         // a browser always draws on the display's refresh
         set: |s, v| s.vsync = v != 0 || cfg!(target_arch = "wasm32"),
+        reload: Reload::Nothing,
+    },
+    OptionEntry {
+        key: "render_scale",
+        label: "STR_ENHANCED_RENDER_SCALE",
+        page: DISPLAY,
+        choices: &["STR_RENDER_SCALE_AUTO", "STR_RENDER_SCALE_100", "STR_RENDER_SCALE_75", "STR_RENDER_SCALE_50"],
+        get: |s| s.render_scale.min(RENDER_50),
+        set: |s, v| s.render_scale = v.min(RENDER_50),
         reload: Reload::Nothing,
     },
     tick!("fx_scaler", "STR_ENHANCED_FX_SCALER", EFFECTS, fx_scaler),
@@ -638,7 +732,8 @@ pub fn trial_clean_exit() {
 /// The frame rate guard (issue #55): with Enhanced on, a graphics chip too slow for an option shows a game that hardly
 /// moves (on a laptop's chip in a browser the pixel-art scaler alone costs five times the frame), and one that only just
 /// keeps up stutters. When the game draws fewer than [`GUARD_FPS`] frames a second (below the lowest frame rate cap, 30) over [`GUARD_SECS`] seconds, the costliest options go, one step at a time
-/// (the scaler's quicker filter, the scaler, multisampling, the heavier effects, then Enhanced itself), saved and said in the ticker. Not in a window
+/// (the scaler's quicker filter, the course at 75% of the pixels, the scaler, multisampling, the course at 50%, the
+/// heavier effects, the lighter ones, then Enhanced itself: see [`slower`]), saved and said in the ticker. Not in a window
 /// the browser stopped drawing (a hidden tab): a gap of over two seconds between frames starts the count again.
 const GUARD_FPS: f64 = 20.0;
 const GUARD_SECS: f64 = 4.0;
@@ -661,9 +756,9 @@ pub fn guard_restart() {
     GUARD.with(|g| g.set((-1.0, 0, -1.0)));
 }
 
-/// Called once per drawn frame with the time in seconds: the settings to change to when the game is too slow for the
-/// ones in use, and what was turned off (a text key), else None.
-pub fn guard_frame(now: f64) -> Option<(Settings, &'static str)> {
+/// Called once per drawn frame with the time in seconds and the drawing's size in pixels: the settings to change to when
+/// the game is too slow for the ones in use, and what was turned off (a text key), else None.
+pub fn guard_frame(now: f64, size: (f32, f32)) -> Option<(Settings, &'static str)> {
     let s = settings();
     // switched on again, or an option changed (by the player, or by the guard's own last step): the frames while the
     // art and shaders are made again are slow for a moment, which says nothing about the new settings (a player switching
@@ -708,20 +803,31 @@ pub fn guard_frame(now: f64) -> Option<(Settings, &'static str)> {
         return None;
     }
     GRACE.with(|g| g.set(now + GUARD_GRACE));
-    slower(s, MSAA_COUNTS)
+    slower(s, MSAA_COUNTS, size.0 * size.1, built_in_graphics())
 }
 
 /// Whether the multisampling option changes anything here: a browser never multisamples (hd::msaa_pass), so the guard
 /// does not spend a step on it there.
 const MSAA_COUNTS: bool = !cfg!(target_arch = "wasm32");
 
-/// The next step down from these settings: what to turn off, or None when nothing is left but Classic itself.
-fn slower(mut s: Settings, msaa_counts: bool) -> Option<(Settings, &'static str)> {
-    // the Smooth filter reads sixteen texels for each pixel it draws; the sharp one, one
+/// The next step down from these settings on a drawing of `pixels` pixels: what to turn off, or Classic itself at the end.
+/// Cheapest loss of looks for the most speed first: the Smooth filter reads sixteen texels for each pixel it draws (on a
+/// big screen on built-in graphics it alone can cost three quarters of the frame) and its Sharp filter one; drawing the
+/// course at 75% of the pixels saves nearly half of the work and still looks sharp on a big screen; at 50% it turns soft,
+/// so that waits until the scaler and multisampling are gone.
+fn slower(mut s: Settings, msaa_counts: bool, pixels: f32, built_in: bool) -> Option<(Settings, &'static str)> {
     if s.fx_scaler && s.scaler_mode() != 0 {
         s.fx_scaler_mode = 0;
         s.fx_scaler_sharp = false;
         return Some((s, "STR_ENHANCED_SLOW_SCALER_SHARP"));
+    }
+    // a lower render resolution, when it lowers what is drawn now (a small window keeps its pixels)
+    let lower = |s: &Settings, to: u8| {
+        let t = Settings { render_scale: to, ..*s };
+        (scale_for(&t, pixels, built_in) < scale_for(s, pixels, built_in) - 0.01).then_some(t)
+    };
+    if let Some(t) = lower(&s, RENDER_75) {
+        return Some((t, "STR_ENHANCED_SLOW_RES_75"));
     }
     if s.fx_scaler {
         s.fx_scaler = false;
@@ -730,6 +836,9 @@ fn slower(mut s: Settings, msaa_counts: bool) -> Option<(Settings, &'static str)
     if s.msaa && msaa_counts {
         s.msaa = false;
         return Some((s, "STR_ENHANCED_SLOW_MSAA"));
+    }
+    if let Some(t) = lower(&s, RENDER_50) {
+        return Some((t, "STR_ENHANCED_SLOW_RES_50"));
     }
     let heavy = s.fx_cast_shadows || s.fx_reflections || s.fx_bloom || s.fx_grass || s.fx_gallery || s.fx_quality > 0;
     if heavy {
@@ -740,6 +849,36 @@ fn slower(mut s: Settings, msaa_counts: bool) -> Option<(Settings, &'static str)
         s.fx_gallery = false;
         s.fx_quality = 0;
         return Some((s, "STR_ENHANCED_SLOW_EFFECTS"));
+    }
+    // the lighter effects that still draw over every pixel: the post-processing's grading, sharpening and tilt-shift (with
+    // them all off the course is no longer drawn offscreen and composited), the per-pixel light, the water shader, the
+    // haze, clouds and mist, the puddles' and the night's extras. Smooth motion, the camera and the text stay.
+    let light = s.fx_grading
+        || s.fx_sharpen
+        || s.fx_tilt_shift
+        || s.fx_terrain_light
+        || s.fx_water
+        || s.fx_haze
+        || s.fx_clouds
+        || s.fx_mist
+        || s.fx_sprite_shadows
+        || s.fx_puddle_reflections
+        || s.fx_sun_shafts
+        || s.fx_wet_shine;
+    if light {
+        s.fx_grading = false;
+        s.fx_sharpen = false;
+        s.fx_tilt_shift = false;
+        s.fx_terrain_light = false;
+        s.fx_water = false;
+        s.fx_haze = false;
+        s.fx_clouds = false;
+        s.fx_mist = false;
+        s.fx_sprite_shadows = false;
+        s.fx_puddle_reflections = false;
+        s.fx_sun_shafts = false;
+        s.fx_wet_shine = false;
+        return Some((s, "STR_ENHANCED_SLOW_LIGHT"));
     }
     s.enabled = false;
     Some((s, "STR_ENHANCED_SLOW_OFF"))
@@ -840,6 +979,7 @@ pub fn desc_key(key: &str) -> Option<&'static str> {
         "photo_mode" => "STR_ENHANCED_DESC_PHOTO_MODE",
         "frame_cap" => "STR_ENHANCED_DESC_FRAME_CAP",
         "vsync" => "STR_ENHANCED_DESC_VSYNC",
+        "render_scale" => "STR_ENHANCED_DESC_RENDER_SCALE",
         "pixel_perfect" => "STR_ENHANCED_DESC_PIXEL_PERFECT",
         "fx_scaler" => "STR_ENHANCED_DESC_FX_SCALER",
         "fx_scaler_mode" => "STR_ENHANCED_DESC_FX_SCALER_MODE",
@@ -1623,36 +1763,92 @@ mod guard_tests {
 
     #[test]
     fn the_guard_steps_down_and_ends_in_classic() {
-        let mut s = Settings { enabled: true, ..Default::default() };
-        s.fx_scaler = true;
-        s.msaa = true;
-        s.fx_bloom = true;
-        let mut steps = Vec::new();
-        while let Some((n, what)) = slower(s, true) {
-            steps.push(what);
-            s = n;
-            if !s.enabled {
-                break;
+        let steps = |pixels: f32, built_in: bool| {
+            let mut s = Settings { enabled: true, ..Settings::DEFAULT };
+            let mut steps = Vec::new();
+            while let Some((n, what)) = slower(s, true, pixels, built_in) {
+                steps.push(what);
+                s = n;
+                if !s.enabled {
+                    break;
+                }
             }
-        }
+            steps
+        };
+        // a 1080p window: 75%, later about 720p (the lowest the course is drawn at) instead of 50%
         assert_eq!(
-            steps,
+            steps(1920.0 * 1080.0, false),
             [
                 "STR_ENHANCED_SLOW_SCALER_SHARP",
+                "STR_ENHANCED_SLOW_RES_75",
                 "STR_ENHANCED_SLOW_SCALER",
                 "STR_ENHANCED_SLOW_MSAA",
+                "STR_ENHANCED_SLOW_RES_50",
                 "STR_ENHANCED_SLOW_EFFECTS",
+                "STR_ENHANCED_SLOW_LIGHT",
                 "STR_ENHANCED_SLOW_OFF"
             ]
         );
+        // a 2560 x 1600 laptop screen: 75%, later 50%
+        assert_eq!(
+            steps(2560.0 * 1600.0, false),
+            [
+                "STR_ENHANCED_SLOW_SCALER_SHARP",
+                "STR_ENHANCED_SLOW_RES_75",
+                "STR_ENHANCED_SLOW_SCALER",
+                "STR_ENHANCED_SLOW_MSAA",
+                "STR_ENHANCED_SLOW_RES_50",
+                "STR_ENHANCED_SLOW_EFFECTS",
+                "STR_ENHANCED_SLOW_LIGHT",
+                "STR_ENHANCED_SLOW_OFF"
+            ]
+        );
+        // the same screen on built-in graphics: Auto already draws at 75%, so only 50% is left to step to
+        assert_eq!(steps(2560.0 * 1600.0, true)[1..3], ["STR_ENHANCED_SLOW_SCALER", "STR_ENHANCED_SLOW_MSAA"]);
+        assert!(steps(2560.0 * 1600.0, true).contains(&"STR_ENHANCED_SLOW_RES_50"));
+        // an 800 x 600 window: no resolution steps at all
+        assert!(!steps(800.0 * 600.0, false).iter().any(|s| s.contains("_RES_")));
+    }
+
+    #[test]
+    fn auto_lowers_the_resolution_only_on_big_screens_with_built_in_graphics() {
+        let on = Settings { enabled: true, ..Settings::DEFAULT };
+        let big = 2560.0 * 1600.0;
+        assert_eq!(scale_for(&on, big, true), 0.75);
+        assert_eq!(scale_for(&on, big, false), 1.0);
+        assert_eq!(scale_for(&on, 1920.0 * 1080.0, true), 1.0);
+        assert_eq!(scale_for(&on, 3840.0 * 2160.0, true), 0.5);
+        // Classic: Auto keeps every pixel; a chosen 75% counts there too
+        let classic = Settings { enabled: false, ..on };
+        assert_eq!(scale_for(&classic, big, true), 1.0);
+        assert_eq!(scale_for(&Settings { render_scale: RENDER_75, ..classic }, big, false), 0.75);
+        // never below about 720p
+        let k = scale_for(&Settings { render_scale: RENDER_50, ..on }, 1920.0 * 1080.0, false);
+        assert!((k * k * 1920.0 * 1080.0 - RENDER_MIN_PIXELS).abs() < 1.0);
+        // pixel-perfect scaling keeps every pixel
+        assert_eq!(scale_for(&Settings { render_scale: RENDER_50, pixel_perfect: true, ..on }, big, false), 1.0);
+    }
+
+    #[test]
+    fn built_in_graphics_by_name() {
+        assert!(is_built_in("Intel", "Intel(R) Iris(R) Xe Graphics"));
+        assert!(is_built_in("Intel", "Intel(R) UHD Graphics 620"));
+        assert!(!is_built_in("Intel", "Intel(R) Arc(TM) A770 Graphics"));
+        assert!(is_built_in("ATI Technologies Inc.", "AMD Radeon(TM) Graphics"));
+        assert!(is_built_in("ATI Technologies Inc.", "AMD Radeon 780M Graphics"));
+        assert!(!is_built_in("ATI Technologies Inc.", "AMD Radeon RX 6600"));
+        assert!(!is_built_in("NVIDIA Corporation", "NVIDIA GeForce RTX 3060 Laptop GPU/PCIe/SSE2"));
+        assert!(is_built_in("ARM", "Mali-G78"));
+        assert!(is_built_in("Qualcomm", "Adreno (TM) 650"));
     }
 
     #[test]
     fn the_guard_skips_multisampling_where_it_does_nothing() {
         // a browser never multisamples: the scaler, then the effects
         let s = Settings { enabled: true, fx_scaler: false, msaa: true, ..Default::default() };
-        assert_eq!(slower(s, false).map(|r| r.1), Some("STR_ENHANCED_SLOW_EFFECTS"));
-        assert_eq!(slower(s, true).map(|r| r.1), Some("STR_ENHANCED_SLOW_MSAA"));
+        let px = 800.0 * 600.0;
+        assert_eq!(slower(s, false, px, false).map(|r| r.1), Some("STR_ENHANCED_SLOW_EFFECTS"));
+        assert_eq!(slower(s, true, px, false).map(|r| r.1), Some("STR_ENHANCED_SLOW_MSAA"));
     }
 
     #[test]
@@ -1691,26 +1887,26 @@ mod guard_tests {
         // the start's grace: slow frames while the art loads count for nothing
         let mut t = 100.0;
         for _ in 0..7 {
-            assert!(guard_frame(t).is_none());
+            assert!(guard_frame(t, (800.0, 600.0)).is_none());
             t += 1.0;
         }
         // 30 frames a second for five seconds
         t += 2.0;
         for _ in 0..150 {
-            assert!(guard_frame(t).is_none());
+            assert!(guard_frame(t, (800.0, 600.0)).is_none());
             t += 1.0 / 30.0;
         }
         // a hidden tab: no frames for a minute, then smooth again
         t += 60.0;
         for _ in 0..150 {
-            assert!(guard_frame(t).is_none());
+            assert!(guard_frame(t, (800.0, 600.0)).is_none());
             t += 1.0 / 30.0;
         }
         // fifteen frames a second (under the guard's twenty): the scaler's quicker filter after the window
         let mut hit = None;
         for _ in 0..90 {
             t += 1.0 / 15.0;
-            hit = hit.or(guard_frame(t));
+            hit = hit.or(guard_frame(t, (800.0, 600.0)));
         }
         assert_eq!(hit.map(|h| h.1), Some("STR_ENHANCED_SLOW_SCALER_SHARP"));
         set(Settings::default());
@@ -1722,24 +1918,24 @@ mod guard_tests {
         // the start's grace, then a smooth game
         let mut t = 100.0;
         while t < 120.0 {
-            assert!(guard_frame(t).is_none());
+            assert!(guard_frame(t, (800.0, 600.0)).is_none());
             t += 1.0 / 30.0;
         }
         // switched off, then on again: five frames a second for the next seven seconds while the art is made again
         set(Settings { enabled: false, fx_scaler: true, ..Default::default() });
-        assert!(guard_frame(t).is_none());
+        assert!(guard_frame(t, (800.0, 600.0)).is_none());
         t += 1.0 / 30.0;
         set(Settings { enabled: true, fx_scaler: true, ..Default::default() });
         let end = t + 7.0;
         while t < end {
-            assert!(guard_frame(t).is_none());
+            assert!(guard_frame(t, (800.0, 600.0)).is_none());
             t += 0.2;
         }
         // still slow once it has settled: the guard steps down as before
         let mut hit = None;
         for _ in 0..80 {
             t += 0.2;
-            hit = hit.or(guard_frame(t));
+            hit = hit.or(guard_frame(t, (800.0, 600.0)));
         }
         assert_eq!(hit.map(|h| h.1), Some("STR_ENHANCED_SLOW_SCALER_SHARP"));
         set(Settings::default());

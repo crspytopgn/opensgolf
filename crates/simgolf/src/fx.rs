@@ -935,6 +935,8 @@ pub struct FxWorld {
     last_clock: f64,
     /// The course is being drawn offscreen this frame (fx_world_begin .. fx_world_end).
     post_on: bool,
+    /// ... at fewer pixels than the window's (render_scale.rs).
+    post_scaled: bool,
     /// The pass the course is being drawn into this frame (the frame's own, or the post-processing's scene).
     pub(crate) pass_now: Option<RenderPass>,
     /// This frame's sun, sky and weather (fx_light.rs).
@@ -1261,6 +1263,8 @@ impl App {
         // and everything on the screen mirrored about its own feet, for the puddles (fx_reflect.rs, fx_glsl.rs `wetted`)
         let prefl = if s.puddle_reflections && atm.wet > 0.02 && atm.puddles > 0.0 { self.fx_reflections(g, proj, mv, true) } else { None };
         let upp = 2.0 / (proj.0[0] * self.draw_w).max(1e-6);
+        // the target's own pixels, for gl_FragCoord (fewer than the window's with a lower render resolution, render_scale.rs)
+        let px = render_size().unwrap_or((self.draw_w, self.draw_h));
         let u = GroundUniforms {
             mvp: proj.mul(mv).0,
             mv: mv.0,
@@ -1286,7 +1290,7 @@ impl App {
             sky_top: atm.sky_top,
             sky_low: atm.sky_low,
             cloud: [atm.cloud, crate::fx_light::CLOUD_REPEAT, atm.cloud_off[0], atm.cloud_off[1]],
-            cover: [atm.cover, atm.cover + 0.22, 1.0 / self.draw_w.max(1.0), 1.0 / self.draw_h.max(1.0)],
+            cover: [atm.cover, atm.cover + 0.22, 1.0 / px.0.max(1.0), 1.0 / px.1.max(1.0)],
             mist: [atm.mist, self.fx.mist_level.0, 1.0 / self.fx.mist_level.1.max(1.0), self.fx.time.rem_euclid(10000.0)],
             mist_col: atm.mist_col,
             fx1: [atm.wet, 1.02 - 0.5 * atm.puddles, atm.rain, self.fx.time.rem_euclid(1000.0)],
@@ -1443,7 +1447,9 @@ impl App {
 
     /// Before the course is drawn: with post-processing on, moves the drawing to the offscreen scene target and returns true.
     /// `target` is the frame's own pass (where the course is drawn without post-processing).
-    pub fn fx_world_begin(&mut self, g: &mut Gfx, target: Option<RenderPass>) -> bool {
+    /// `scale`: the part of the window's width and height the course is drawn at (render_scale.rs; 1: all of it), the
+    /// composite scaling it up.
+    pub fn fx_world_begin(&mut self, g: &mut Gfx, target: Option<RenderPass>, scale: f32) -> bool {
         self.fx.pass_now = target;
         let s = settings();
         if !wants_post(&s) {
@@ -1451,7 +1457,15 @@ impl App {
         }
         g.flush();
         g.ctx.end_render_pass();
-        let size = (self.draw_w as u32, self.draw_h as u32);
+        let size = if scale < 0.999 {
+            crate::render_scale::scaled_size(self.draw_w, self.draw_h, scale)
+        } else {
+            (self.draw_w as u32, self.draw_h as u32)
+        };
+        self.fx.post_scaled = scale < 0.999;
+        if self.fx.post_scaled {
+            set_render_size(Some((size.0 as f32, size.1 as f32)));
+        }
         let div = if s.quality >= 2 { 2 } else { 4 };
         if self.fx.post.as_ref().is_some_and(|p| p.size != size || p.small != (size.0.div_ceil(div), size.1.div_ceil(div))) {
             if let Some(p) = self.fx.post.take() {
@@ -1475,6 +1489,9 @@ impl App {
     pub fn fx_world_end(&mut self, g: &mut Gfx, target: Option<RenderPass>) {
         if !std::mem::take(&mut self.fx.post_on) {
             return;
+        }
+        if std::mem::take(&mut self.fx.post_scaled) {
+            set_render_size(None);
         }
         g.flush();
         g.ctx.end_render_pass();

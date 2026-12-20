@@ -960,8 +960,11 @@ STR_TOUCH_MESSAGE                       :Message
 STR_ENHANCED_RECOVERED                  :The graphics settings were put back to safe ones (Classic, no frame rate cap): the game stopped while starting last time. You can change them again in Preferences.
 STR_ENHANCED_SLOW_SCALER_SHARP          :The game was running slowly: Enhanced graphics' pixel-art scaler now uses its quicker Sharp filter.
 STR_ENHANCED_SLOW_SCALER                :The game was running slowly: Enhanced graphics' pixel-art scaler is now off.
+STR_ENHANCED_SLOW_RES_75                :The game was running slowly: the course is now drawn at a lower resolution (Enhanced graphics' Render resolution: 75%).
+STR_ENHANCED_SLOW_RES_50                :The game was running slowly: the course is now drawn at a lower resolution still (Enhanced graphics' Render resolution: 50%).
 STR_ENHANCED_SLOW_MSAA                  :The game was running slowly: Enhanced graphics' multisampling is now off.
 STR_ENHANCED_SLOW_EFFECTS               :The game was running slowly: Enhanced graphics' heaviest effects are now off.
+STR_ENHANCED_SLOW_LIGHT                 :The game was running slowly: Enhanced graphics' lighter effects (lighting, water, haze, clouds, colour grading) are now off.
 STR_ENHANCED_SLOW_OFF                   :The game was running slowly: Enhanced graphics are now off (Classic). They can be switched on again in Preferences.
 # The on-screen keyboard (browser on a touch screen, while a name is typed)
 STR_OSK_SHIFT                           :Shift
@@ -1573,6 +1576,7 @@ STR_ENHANCED_DESC_SMOOTH_CAMERA         :Smooth wheel and pinch zoom, animated q
 STR_ENHANCED_DESC_SMOOTH_MOTION         :Golfers, staff, carts, animals and balls glide smoothly instead of jumping 11.5 times a second. Only the drawing changes.
 STR_ENHANCED_DESC_PHOTO_MODE            :Press C or the camera button for photo mode: hide the interface, frame the shot, add a look and a focus blur, and save a picture up to 4K.
 STR_ENHANCED_DESC_FRAME_CAP             :Limits how many frames a second the game draws: 30, 60, 120, 144, 240 or no limit. Works with Classic graphics too.
+STR_ENHANCED_DESC_RENDER_SCALE          :Draws the course at fewer pixels and scales it up to fill the screen, so the game runs faster on built-in graphics; the interface and text stay sharp. Auto lowers it only with Enhanced graphics on, on a very high-resolution screen with built-in graphics. A choice of 100%, 75% or 50% works with Classic graphics too.
 STR_ENHANCED_DESC_VSYNC                 :Syncs drawing to the display so the picture never tears. Takes effect at the next start; always on in a browser. Works with Classic graphics too.
 STR_ENHANCED_DESC_PIXEL_PERFECT         :Scales the 800 x 600 picture only by whole numbers, so every art pixel is the same size, with bars round it. Also in Preferences > Graphics; works in Classic too.
 STR_ENHANCED_DESC_FX_SCALER             :Enlarges sprites and pictures with a pixel-art scaler instead of a plain blur.
@@ -1656,6 +1660,7 @@ STR_ENHANCED_FX_DAY_LENGTH              : Day length: {VALUE}
 # Enhanced graphics > Display: the frame rate settings (the port's own, framerate.rs). They count with Enhanced graphics off
 # too. Browsers always draw on the display's refresh, so v-sync cannot be turned off there.
 STR_ENHANCED_FRAME_CAP                  : Frame rate cap: {VALUE}
+STR_ENHANCED_RENDER_SCALE               : Render resolution: {VALUE}
 STR_ENHANCED_VSYNC                      : V-sync: no tearing (from the next start)
 STR_ENHANCED_VSYNC_BROWSER              : V-sync: no tearing (always on in a browser)
 STR_ENHANCED_PAGE_DISPLAY               :Display
@@ -1724,6 +1729,10 @@ STR_FRAME_CAP_120                       :120 a second
 STR_FRAME_CAP_144                       :144 a second
 STR_FRAME_CAP_240                       :240 a second
 STR_FRAME_CAP_NONE                      :Uncapped
+STR_RENDER_SCALE_AUTO                   :Auto
+STR_RENDER_SCALE_100                    :100%
+STR_RENDER_SCALE_75                     :75%
+STR_RENDER_SCALE_50                     :50%
 STR_FX_OFF                              :Off
 STR_FX_ON                               :On
 STR_FX_SCALER_SHARP                     :Sharp bilinear
