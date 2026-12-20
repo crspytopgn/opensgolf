@@ -686,7 +686,7 @@ impl Stage {
     pub(crate) fn draw_photo(&mut self, target: Option<RenderPass>) {
         let post = self.app.photo_post_now();
         POST.with(|c| c.set(post));
-        let on = crate::fx::active() && self.app.fx_world_begin(&mut self.g, target);
+        let on = crate::fx::active() && self.app.fx_world_begin(&mut self.g, target, 1.0);
         self.app.render_world(&mut self.g);
         if on {
             self.app.fx_world_end(&mut self.g, target);

@@ -738,6 +738,36 @@ impl Gfx {
             return;
         };
         let sdf = self.is_sdf(tex);
+        let colours = if sdf {
+            crate::fx::TEX_SDF
+        } else if self.is_premul(tex) {
+            crate::fx::TEX_PREMUL
+        } else {
+            crate::fx::TEX_STRAIGHT
+        };
+        // Enhanced graphics' Smooth filter with its picture already made (fx_bake.rs): that picture, premultiplied, drawn
+        // like any other in the queue below (one upload for the frame's batches instead of one each)
+        let baked = (self.batch_mode == Mode::Flat && tex != self.white && crate::fx::scaler_wanted())
+            .then(|| crate::fx::baked_for(&*self.ctx, &self.batch, tex, &u, colours))
+            .flatten();
+        if let Some(made) = baked {
+            if colours == crate::fx::TEX_STRAIGHT {
+                for v in self.batch.iter_mut() {
+                    let a = v.color[3];
+                    v.color[0] *= a;
+                    v.color[1] *= a;
+                    v.color[2] *= a;
+                }
+            }
+            let pipeline = self.flat_pm;
+            let mut q = self.queue.borrow_mut();
+            let start = q.verts.len() as i32;
+            q.verts.extend_from_slice(&self.batch);
+            q.items.push(Item { pipeline, tex: made, uniforms: Queued::Plain(u), start, count: self.batch.len() as i32 });
+            drop(q);
+            self.batch.clear();
+            return;
+        }
         // Enhanced graphics only (fx.rs): magnified sprites and interface pictures through the pixel-art scaler, drawn at once
         if self.batch_mode == Mode::Flat && tex != self.white && crate::fx::scaler_wanted() {
             if self.batch.len() > self.stream_cap {
@@ -754,13 +784,6 @@ impl Gfx {
                     BufferSource::slice(&seq_indices(self.stream_cap)),
                 );
             }
-            let colours = if sdf {
-                crate::fx::TEX_SDF
-            } else if self.is_premul(tex) {
-                crate::fx::TEX_PREMUL
-            } else {
-                crate::fx::TEX_STRAIGHT
-            };
             if crate::fx::apply_scaler(&mut self.ctx, &mut self.fx, &self.batch, self.stream_vb, self.stream_ib, tex, &u, colours) {
                 // uploaded only once the batch is known to be scaled (the queue has nothing waiting here: the scaler's state
                 // has just drawn it)
@@ -951,6 +974,14 @@ impl<P: PartialEq, T: PartialEq> Doomed<P, T> {
 }
 
 impl Deferred {
+    /// A texture deleted or changed: the Smooth filter's pictures made from it go too (fx_bake.rs).
+    fn forget_made(&mut self, texture: TextureId) {
+        for (t, p) in crate::fx_bake::forget(texture) {
+            self.doomed.pass(p);
+            self.doomed.texture(t);
+        }
+    }
+
     fn new(mut inner: Box<dyn RenderingBackend>, queue: std::rc::Rc<std::cell::RefCell<Queue>>) -> Deferred {
         let cap = 16384;
         let vb = inner.new_buffer(BufferType::VertexBuffer, BufferUsage::Stream, BufferSource::empty::<Vert>(cap));
@@ -1027,6 +1058,7 @@ impl RenderingBackend for Deferred {
     }
     fn texture_resize(&mut self, texture: TextureId, width: u32, height: u32, bytes: Option<&[u8]>) {
         self.submit();
+        self.forget_made(texture);
         self.inner.texture_resize(texture, width, height, bytes)
     }
     fn texture_read_pixels(&mut self, texture: TextureId, bytes: &mut [u8]) {
@@ -1035,6 +1067,7 @@ impl RenderingBackend for Deferred {
     }
     fn texture_update_part(&mut self, texture: TextureId, x: i32, y: i32, w: i32, h: i32, bytes: &[u8]) {
         self.submit();
+        self.forget_made(texture);
         self.inner.texture_update_part(texture, x, y, w, h, bytes)
     }
     fn new_render_pass_mrt(&mut self, color: &[TextureId], resolve: Option<&[TextureId]>, depth: Option<TextureId>) -> RenderPass {
@@ -1080,8 +1113,9 @@ impl RenderingBackend for Deferred {
         if KEPT_TEX.with(|k| k.borrow_mut().deleted(texture)) {
             return;
         }
-        // at the frame's end (`doomed`)
+        // at the frame's end (`doomed`), with the Smooth filter's pictures made from it (fx_bake.rs)
         self.doomed.texture(texture);
+        self.forget_made(texture);
     }
     fn delete_shader(&mut self, program: ShaderId) {
         self.submit();

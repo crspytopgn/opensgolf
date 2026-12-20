@@ -56,6 +56,7 @@ mod fingerprint;
 mod fit;
 mod framerate;
 mod fx;
+mod fx_bake;
 mod fx_ball;
 mod fx_beyond_life;
 mod fx_crowd;
@@ -119,6 +120,7 @@ mod popup_ui;
 mod portrait;
 mod practice;
 mod prefs_search;
+mod render_scale;
 // the web site's feature guide's reference (web/guide.html), made and checked by its tests
 mod design_names;
 #[cfg(test)]
@@ -3311,11 +3313,11 @@ impl Stage {
         // land outside the property (type 20) is not drawn, so it shows black
         // (or the Beyond your land line's haze, beyond.rs, which then needs no layer of its own)
         app.beyond.cleared = app.beyond.clear.filter(|_| crate::extras::land_beyond());
-        let clear = match app.beyond.cleared {
-            Some(c) => PassAction::clear_color(c[0], c[1], c[2], 1.0),
-            None => PassAction::clear_color(0.0, 0.0, 0.0, 1.0),
-        };
-        self.g.ctx.begin_pass(target, clear);
+        let back = app.beyond.cleared.map_or([0.0; 3], |c| [c[0], c[1], c[2]]);
+        let clear = || PassAction::clear_color(back[0], back[1], back[2], 1.0);
+        // the Smooth filter's pictures asked for last frame, made before any pass begins (fx_bake.rs)
+        fx_bake::make_wanted(&mut self.g);
+        self.g.ctx.begin_pass(target, clear());
         self.g.atlas_frame();
         enhanced::begin_frame();
         // OpenSGolf extras: People > Follow keeps the camera on its target (extras.rs)
@@ -3403,7 +3405,24 @@ impl Stage {
             self.draw_photo(target);
         } else {
             // with the effects' post-processing the course is drawn offscreen and composited before the interface (fx.rs)
-            let post = fx::active() && app.fx_world_begin(&mut self.g, target);
+            // a lower render resolution (render_scale.rs): the course at fewer pixels, scaled up under the interface
+            let scale = enhanced::world_scale(app.draw_w, app.draw_h);
+            let post = fx::active() && app.fx_world_begin(&mut self.g, target, scale);
+            let mut scaled = false;
+            if !post && scale < 0.999 {
+                self.g.flush();
+                self.g.ctx.end_render_pass();
+                match render_scale::begin(&mut self.g, (app.draw_w, app.draw_h), scale, clear()) {
+                    Some(pass) => {
+                        // what the effects draw mid-course (the reflections) comes back to this pass
+                        app.fx.pass_now = Some(pass);
+                        scaled = true;
+                    }
+                    None => self.g.ctx.begin_pass(target, PassAction::Nothing),
+                }
+            } else if !post {
+                render_scale::free(&mut self.g);
+            }
             // the N: test hook's Show hole, once the window has its size
             if let Some(h) = app.xs.fit_pending.take() {
                 app.fit_hole(h);
@@ -3411,6 +3430,10 @@ impl Stage {
             app.render_world(&mut self.g);
             if post {
                 app.fx_world_end(&mut self.g, target);
+            }
+            if scaled {
+                render_scale::end(&mut self.g, target, (app.draw_w, app.draw_h));
+                app.fx.pass_now = target;
             }
             if app.showcase.is_some() {
                 // the showcase fly-over: the course alone, with the hole's caption (showcase.rs)
@@ -4022,7 +4045,7 @@ impl EventHandler for Stage {
         // too slow for the Enhanced options in use: the costliest go, a step at a time (enhanced.rs, issue #55)
         if self.png_out.is_none() {
             sysdiag::frame_note(self.app.clock, miniquad::window::screen_size());
-            if let Some((s, what)) = enhanced::guard_frame(self.app.clock) {
+            if let Some((s, what)) = enhanced::guard_frame(self.app.clock, (self.app.draw_w, self.app.draw_h)) {
                 enhanced::say(&format!("Enhanced graphics: the game is too slow, {what}"));
                 sysdiag::graphics_note(&format!("too slow: {what}"), false);
                 if self.app.apply_enhanced(&mut self.g, s) {
