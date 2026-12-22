@@ -296,7 +296,7 @@ impl App {
                     if sx.abs() > edge_x || sy.abs() > edge_y {
                         continue;
                     }
-                    let size = 0.75 + 0.45 * hash(hs, 80 + k);
+                    let size = 0.5 + 0.3 * hash(hs, 80 + k);
                     let sway = (a.wind.screen_x * 1.6 + 0.6 * (t * 2.3 + hash(hs, 40 + k) * 6.3).sin()) * a.wind.k * size;
                     let shade = 0.92 + 0.16 * hash(hs, 60 + k);
                     let tint = self.fx_sprite_tint(x, z, false).unwrap_or([1.0; 4]);
