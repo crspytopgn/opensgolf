@@ -127,7 +127,7 @@ impl App {
         let id = gg.roster.max(0) as usize;
         let person = self.club.roster.get(id).cloned().unwrap_or_default();
         let head = if owner { ball } else { (ball_x + 71.0, top - 42.0, -70.0, 70.0) };
-        self.art.halo_cell_in(g, s, person.female(), person.head_index(id), self.club.attitude(gi) as usize, head);
+        self.art.halo_cell_in(g, s, person.female(), person.head_index(id), self.golfer_face(gi), head);
     }
 
     /// Golfer names (0x462be0), with the "Display golfer names on screen" option at the closest zoom: centred on the golfer

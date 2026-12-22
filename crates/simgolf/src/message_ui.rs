@@ -424,7 +424,7 @@ impl App {
             if let Some(gg) = self.club.g.get(gi) {
                 let id = gg.roster.max(0) as usize;
                 let p = self.club.roster.get(id).cloned().unwrap_or_default();
-                self.art.ball_head(g, s, p.female(), p.head_index(id), self.club.attitude(gi) as usize, x - 50.0, y - 40.0);
+                self.art.ball_head(g, s, p.female(), p.head_index(id), self.golfer_face(gi), x - 50.0, y - 40.0);
             }
         } else if (-14..=-6).contains(&speaker) {
             // a building kind's picture (the sprite object 0x53df84 + 0xb0 * (kind - 6)): DERIVED to be the first cut of the

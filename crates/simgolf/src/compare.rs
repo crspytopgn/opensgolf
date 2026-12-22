@@ -46,6 +46,7 @@ fn original_ui(mut ui: crate::extras::Settings) -> crate::extras::Settings {
     ui.sky_beyond = false;
     ui.land_beyond = false;
     ui.clear_histograph = false;
+    ui.expressive_faces = false;
     ui
 }
 
@@ -70,6 +71,7 @@ const LOOK: &[&str] = &[
     "STR_EXTRAS_SKY_BEYOND",
     "STR_EXTRAS_LAND_BEYOND",
     "STR_EXTRAS_CLEAR_HISTOGRAPH",
+    "STR_EXTRAS_EXPRESSIVE_FACES",
 ];
 
 impl App {

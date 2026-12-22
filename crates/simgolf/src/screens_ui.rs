@@ -39,6 +39,8 @@ pub struct Art {
     pub halo: [Image; 2],
     pub expr: [Image; 2],
     pub heads: [Vec<Image>; 2],
+    /// The extra expressions of each custom head (`expressions`), in `heads` order; empty for most.
+    pub more: [Vec<Expressions>; 2],
     /// Where each custom head's 140 x 420 picture comes from: its file and the picture's offset in it (0 for Heads/*.pcx,
     /// after the *PCXFILE marker in a character file). Saving a character copies it (0x437910).
     pub head_src: [Vec<(std::path::PathBuf, usize)>; 2],
@@ -60,6 +62,40 @@ pub struct Art {
     bodies: HashMap<(usize, Outfit), Image>,
 }
 
+/// A custom head's strips after its own (the More golfer expressions extra, docs/MODDING.md): 140 x 420 each, three faces.
+pub type Expressions = [Option<Image>; 3];
+
+/// The extra strips of the custom head `file` (a name in Heads/): Heads/Expressions/<name>_2.pcx to _4.pcx. The original
+/// and older versions read only the .pcx files in Heads/ itself, so they see just the head.
+fn expressions(g: &mut Gfx, app: &App, file: &str) -> Expressions {
+    let stem = file.rsplit_once('.').map_or(file, |(s, _)| s);
+    [2, 3, 4].map(|n| {
+        let p = app.game_path(&format!("Heads/Expressions/{stem}_{n}.pcx"));
+        load_pcx(g, &p, true, None).filter(|i| i.w == 140.0 && i.h == 420.0)
+    })
+}
+
+/// The face a golfer pulls: the original's (0 happy, 1 neutral, 2 upset) and, with the More golfer expressions extra, the
+/// one of twelve (`Club::expression`) that a face with those pictures shows instead.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Look {
+    pub base: usize,
+    pub more: Option<usize>,
+}
+
+impl From<usize> for Look {
+    fn from(base: usize) -> Look {
+        Look { base, more: None }
+    }
+}
+
+impl App {
+    /// The face golfer `gi` pulls now.
+    pub fn golfer_face(&self, gi: usize) -> Look {
+        Look { base: self.club.attitude(gi) as usize, more: crate::extras::expressive_faces().then(|| self.club.expression(gi)) }
+    }
+}
+
 /// Body still files by the exe's body index (0..3 men, 5..8 women, docs/DECODE_CUSTOMISE.md 3.3).
 const BODY_FILES: [&str; 9] = ["MalePLS", "MaleKLS", "MalePSS", "MaleSSS", "", "FemalePLS", "FemaleSSS", "FemalePSS", "FemaleSkTT"];
 
@@ -71,6 +107,7 @@ impl Art {
         let alpha = |g: &mut Gfx, rel: &str, a: &str| load_pcx_alpha(g, &p(rel), &p(a)).unwrap_or_default();
         let mut heads: [Vec<Image>; 2] = [Vec::new(), Vec::new()];
         let mut head_src: [Vec<(std::path::PathBuf, usize)>; 2] = [Vec::new(), Vec::new()];
+        let mut more: [Vec<Expressions>; 2] = [Vec::new(), Vec::new()];
         let mut files = sg_core::fsutil::list_dir(app.game_path("Heads"));
         files.sort();
         for f in files {
@@ -87,6 +124,7 @@ impl Art {
             if let Some(img) = load_pcx(g, &f, true, None).filter(|i| i.w == 140.0 && i.h == 420.0) {
                 heads[gender].push(img);
                 head_src[gender].push((f.clone(), 0));
+                more[gender].push(expressions(g, app, &name));
             }
         }
         let mut body_pcx = Vec::new();
@@ -113,6 +151,7 @@ impl Art {
             halo: [keyed(g, "Heads/golfballhalopage_female.pcx"), keyed(g, "Heads/golfballhalopage_male .pcx")],
             expr: [keyed(g, "Heads/sim_FEMALE_all_expressionsflat.pcx"), keyed(g, "Heads/sim_MALE_all_expressionsflat.pcx")],
             heads,
+            more,
             head_src,
             cust_bg: [plain(g, "CustGolfBckgrnd.pcx"), plain(g, "CustGlfBckMale.pcx")],
             cg: keyed(g, "Interface/CGButtons.pcx"),
@@ -147,6 +186,7 @@ impl Art {
         }
         let im = Image { tex: Some(g.texture(&img, false)), w: 140.0, h: 420.0 };
         self.heads[gi].push(im);
+        self.more[gi].push(Default::default());
         self.head_src[gi].push((file.to_path_buf(), off));
         Some(18 + self.heads[gi].len() as u8)
     }
@@ -183,23 +223,36 @@ impl Art {
     }
 
     /// A ball portrait (0x45c200 in its ball mode): the golf ball piece of TransPopups with the head's 140 x 140 cell on top,
-    /// both at (x, y). `e` is the expression (0 happy, 1 neutral, 2 angry).
+    /// both at (x, y). `e` is the expression (0 happy, 1 neutral, 2 angry, or a `Look`).
     #[allow(clippy::too_many_arguments)]
-    pub fn ball_head(&self, g: &mut Gfx, s: &Ui, female: bool, head: u8, e: usize, x: f32, y: f32) {
+    pub fn ball_head(&self, g: &mut Gfx, s: &Ui, female: bool, head: u8, e: impl Into<Look>, x: f32, y: f32) {
         s.image_part(g, &self.trans, x, y, 0.0, 300.0, 140.0, 140.0);
         self.halo_cell(g, s, female, head, e, x, y);
     }
 
     /// The head's 140 x 140 cell alone: a stock head from the halo page, a custom one from its own portrait file.
     #[allow(clippy::too_many_arguments)]
-    pub fn halo_cell(&self, g: &mut Gfx, s: &Ui, female: bool, head: u8, e: usize, x: f32, y: f32) {
+    pub fn halo_cell(&self, g: &mut Gfx, s: &Ui, female: bool, head: u8, e: impl Into<Look>, x: f32, y: f32) {
         self.halo_cell_in(g, s, female, head, e, (x, y, 140.0, 140.0));
     }
 
     /// `halo_cell` stretched over `dst` (x, y, w, h); a negative width mirrors it about x.
-    pub fn halo_cell_in(&self, g: &mut Gfx, s: &Ui, female: bool, head: u8, e: usize, dst: (f32, f32, f32, f32)) {
+    #[allow(clippy::too_many_arguments)]
+    pub fn halo_cell_in(&self, g: &mut Gfx, s: &Ui, female: bool, head: u8, e: impl Into<Look>, dst: (f32, f32, f32, f32)) {
         let gi = (!female) as usize;
-        let e = e.min(2) as f32;
+        let look = e.into();
+        let e = look.base.min(2) as f32;
+        // a face pack's extra expression, when the look asks for one and the face has it
+        if let Some((strip, row)) = look.more.map(|m| (m / 3, m % 3)) {
+            if let Some(more) = (head as usize).checked_sub(19).and_then(|k| self.more[gi].get(k)) {
+                // the first strip is the face itself
+                let img = if strip == 0 { self.heads[gi].get(head as usize - 19) } else { more.get(strip - 1).and_then(|i| i.as_ref()) };
+                if let (true, Some(img)) = (more.iter().any(|i| i.is_some()), img) {
+                    s.image_scaled(g, img, dst, (0.0, row as f32 * 140.0, 140.0, 140.0));
+                    return;
+                }
+            }
+        }
         if head < 19 {
             let (sx, sy) = ((head / 2) as f32 * 140.0, (head & 1) as f32 * 420.0 + e * 140.0);
             s.image_scaled(g, &self.halo[gi], dst, (sx, sy, 140.0, 140.0));
@@ -775,7 +828,7 @@ impl App {
         } else {
             s.fill(g, 236.0, 26.0, 402.0, 244.0, rgba(0.92, 0.9, 0.82, 0.95));
         }
-        art.ball_head(g, s, p.female(), p.head_index(id), self.club.attitude(gi) as usize, 172.0, -2.0);
+        art.ball_head(g, s, p.female(), p.head_index(id), self.golfer_face(gi), 172.0, -2.0);
         // the identity lines, centred on x 420
         let teal = c15(0x0210);
         let name = if p.job.is_empty() {
@@ -930,7 +983,7 @@ impl App {
         let p = (gg.partner.clamp(0, SLOTS as i32 - 1)) as usize;
         let pid = self.club.g[p].roster.max(0) as usize;
         let pp = self.club.roster.get(pid).cloned().unwrap_or_default();
-        self.art.ball_head(g, s, pp.female(), pp.head_index(pid), self.club.attitude(p) as usize, 552.0, 176.0);
+        self.art.ball_head(g, s, pp.female(), pp.head_index(pid), self.golfer_face(p), 552.0, 176.0);
         let title = self.club.stories.title(gg.story);
         let title = title.strip_prefix(' ').unwrap_or(&title);
         let head = trf("STR_CARD_STORY_HEAD", &[("STORY", &title), ("GOLFER", &self.club.name(gi)), ("PARTNER", &self.club.name(p))]);

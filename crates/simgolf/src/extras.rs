@@ -253,6 +253,11 @@ pub struct Settings {
     /// Preferences and the launcher's Display & sound, not in the Extras box; a preset leaves it as the player has it.
     #[serde(default)]
     pub no_title_music: bool,
+    /// Golfers wearing a face pack's face with extra expressions (`Heads/Expressions/`, screens_ui.rs `Art`) show twelve
+    /// expressions, by their mood and needs (`Club::expression`), instead of the original's happy, neutral and upset. Off
+    /// by default; a preset leaves it as the player has it. Without such a face it changes nothing.
+    #[serde(default)]
+    pub expressive_faces: bool,
 }
 
 impl Settings {
@@ -316,6 +321,7 @@ impl Settings {
         clear_histograph: true,
         fast_play_on: false,
         no_title_music: false,
+        expressive_faces: false,
     };
     pub const ALL_OFF: Settings = Settings {
         people: false,
@@ -372,6 +378,7 @@ impl Settings {
         clear_histograph: false,
         fast_play_on: false,
         no_title_music: false,
+        expressive_faces: false,
     };
 
     /// The ticks as the Extras box's checkbox bits (in `UI_KEYS` order).
@@ -431,6 +438,7 @@ impl Settings {
             self.clear_histograph,
             self.fast_play_on,
             self.no_title_music,
+            self.expressive_faces,
         ]
         .iter()
         .enumerate()
@@ -494,6 +502,7 @@ impl Settings {
             clear_histograph: on(51),
             fast_play_on: on(52),
             no_title_music: on(53),
+            expressive_faces: on(54),
         }
     }
 
@@ -527,6 +536,7 @@ impl Settings {
             land_beyond: from.land_beyond,
             fast_play_on: from.fast_play_on,
             no_title_music: from.no_title_music,
+            expressive_faces: from.expressive_faces,
             ..*self
         }
     }
@@ -541,7 +551,7 @@ impl Default for Settings {
 
 /// The interface extras' lines on the Extras box's Interface page (extras_ui.rs), one tick per extra in `Settings::bits`
 /// order (text keys in lang/en.txt).
-pub const UI_KEYS: [&str; 54] = [
+pub const UI_KEYS: [&str; 55] = [
     "STR_EXTRAS_PEOPLE",
     "STR_EXTRAS_HISTORY",
     "STR_EXTRAS_NAME_TAGS",
@@ -596,6 +606,7 @@ pub const UI_KEYS: [&str; 54] = [
     "STR_EXTRAS_CLEAR_HISTOGRAPH",
     "STR_EXTRAS_FAST_PLAY_ON",
     "STR_EXTRAS_NO_TITLE_MUSIC",
+    "STR_EXTRAS_EXPRESSIVE_FACES",
 ];
 
 /// The update check's value when settings.json has none (`Settings::update_check`).
@@ -806,6 +817,10 @@ pub fn sky_beyond() -> bool {
 /// Whether the land beyond the property is drawn blurred (beyond.rs).
 pub fn land_beyond() -> bool {
     settings().land_beyond
+}
+/// Whether golfers show a face pack's extra expressions (`App::golfer_face`).
+pub fn expressive_faces() -> bool {
+    settings().expressive_faces
 }
 /// Whether the F3 Histograph is drawn the easier-to-read way (histo_view.rs).
 pub fn clear_histograph() -> bool {
@@ -1273,7 +1288,7 @@ pub fn date(tick: u32) -> String {
 impl crate::app::App {
     /// A golfer's ball portrait at any size (the ticker's 140 x 140 ball portrait scaled to `size`).
     #[allow(clippy::too_many_arguments)]
-    pub fn small_head(&self, g: &mut Gfx, s: &Ui, roster: i32, face: usize, x: f32, y: f32, size: f32) {
+    pub fn small_head(&self, g: &mut Gfx, s: &Ui, roster: i32, face: impl Into<crate::screens_ui::Look>, x: f32, y: f32, size: f32) {
         let art = &self.art;
         if art.trans.tex.is_none() || roster < 0 {
             return;
@@ -1282,14 +1297,7 @@ impl crate::app::App {
         let p = self.club.roster.get(id).cloned().unwrap_or_default();
         let (female, head) = (p.female(), p.head_index(id));
         s.image_scaled(g, &art.trans, (x, y, size, size), (0.0, 300.0, 140.0, 140.0));
-        let gi = (!female) as usize;
-        let e = face.min(2) as f32;
-        if head < 19 {
-            let (sx, sy) = ((head / 2) as f32 * 140.0, (head & 1) as f32 * 420.0 + e * 140.0);
-            s.image_scaled(g, &art.halo[gi], (x, y, size, size), (sx, sy, 140.0, 140.0));
-        } else if let Some(img) = art.heads[gi].get(head as usize - 19) {
-            s.image_scaled(g, img, (x, y, size, size), (0.0, e * 140.0, 140.0, 140.0));
-        }
+        art.halo_cell_in(g, s, female, head, face, (x, y, size, size));
     }
 
     /// Where a person record's golfer is now (on the course), with the slot.
@@ -1684,7 +1692,7 @@ mod tests {
         let f = Settings { save_files: true, ..Settings::ALL_OFF };
         assert_eq!(f.bits(), 1 << 22);
         assert_eq!(Settings::from_bits(f.bits()), f);
-        assert_eq!(UI_KEYS.len(), 54);
+        assert_eq!(UI_KEYS.len(), 55);
     }
 
     #[test]
@@ -1709,6 +1717,17 @@ mod tests {
         assert_eq!(Settings::from_bits(h.bits()), h);
         assert_eq!(h.preset_part(), Settings::ALL_OFF);
         assert!(Settings::HELPERS.with_kept(&h).home_labels_hover);
+    }
+
+    #[test]
+    fn expressive_faces_are_off_unless_ticked_and_the_presets_leave_them() {
+        assert!(!from_json(&serde_json::json!({ "people": true })).expressive_faces, "missing: off");
+        assert!(!Settings::ALL_OFF.expressive_faces && !Settings::HELPERS.expressive_faces);
+        let f = Settings { expressive_faces: true, ..Settings::ALL_OFF };
+        assert_eq!(f.bits(), 1 << 54, "after every older tick");
+        assert_eq!(Settings::from_bits(f.bits()), f);
+        assert_eq!(f.preset_part(), Settings::ALL_OFF);
+        assert!(Settings::HELPERS.with_kept(&f).expressive_faces);
     }
 
     #[test]
