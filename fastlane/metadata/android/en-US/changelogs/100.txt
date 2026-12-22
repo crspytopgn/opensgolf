@@ -1,0 +1,1 @@
+Customise Golfer: the background no longer moves when you pick a custom face, and nothing cuts into the face. The aim line and balls in flight keep their height at every zoom.

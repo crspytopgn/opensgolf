@@ -107,6 +107,11 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="0.9.26" date="2026-12-22">
+      <description>
+        <p>Customise Golfer: the sky and grass behind the golfer no longer move when you pick a custom face, and square patches no longer cut into the face. The aim line and balls in flight keep their height over the course at every zoom.</p>
+      </description>
+    </release>
     <release version="0.9.25" date="2026-12-20">
       <description>
         <p>Enhanced graphics run much faster on laptops with built-in graphics: a new Render resolution option (Auto, 100%, 75%, 50%), the Smooth scaler works once per picture instead of every frame, and switching Enhanced back on no longer turns it straight off again.</p>
