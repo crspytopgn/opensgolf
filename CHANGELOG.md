@@ -15,8 +15,10 @@ Enhanced graphics and HD.
   golf balls and their trails and splashes, butterflies, falling leaves and the ducks and reeds.
 - **Evening lamps stay on your land:** lamps beside buildings at the edge of the course, or by water, no longer stand past
   the edge or in the water, and their light no longer spills into the sky.
-- **Softer grass:** the tufts in the rough are now curved blades in darker shades of the rough's own colours, in place of the blocky
-  dark pixels.
+- **Softer grass:** the tufts in the rough are now curved blades in darker shades of the rough's own colours, in
+  place of the blocky dark pixels.
+- **Long golfer stories:** the *View Story* page now grows downwards to hold a long story, instead of running its last
+  lines under the round buttons and off the page, and its title no longer touches the page's top edge.
 
 ## 0.9.26 (22 December 2026)
 
