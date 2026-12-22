@@ -746,9 +746,9 @@ impl App {
         let p = self.cust_person();
         let gi = p.male_bit() as usize;
         s.image(g, &self.art.cust_bg[gi], 0.0, 0.0);
-        // the preview: sky and grass, the body still of the body type (a child's small twin), the head
-        let custom = p.head_index(c.record) >= 19;
-        s.image(g, &self.art.head_body, if custom { 316.0 } else { 336.0 }, 20.0);
+        // the preview, over the sky and grass window painted in the page itself: the body still of the body type (a child's
+        // small twin) and the head. The exe puts nothing under them (0x4388ab to 0x438927: the 336 and 316 there are a
+        // stock and a custom head's own x, `head_over_body`)
         let nibble = ((p.b23 >> 4) & 3) as usize;
         let still = if p.female() { 5 + nibble } else { nibble };
         let mut o = p.outfit(c.record as u32);
@@ -780,11 +780,6 @@ impl App {
                     s.image(g, &Image { tex: Some(tex), w, h }, x - ax, 239.0 - ay);
                 }
             }
-        }
-        // the round buttons that overlap the window, back on top of it
-        for k in 0..8 {
-            let (x, y) = if k < 3 { (309.0, 37.0 + 50.0 * k as f32) } else { (435.0, 11.0 + 50.0 * (k - 3) as f32) };
-            s.image_part(g, &self.art.cust_bg[gi], x, y, x, y, 39.0, 39.0);
         }
         let busy = c.picker.is_some() || c.typing.is_some() || c.dialog.is_some();
         let hit = if busy { -1 } else { self.cust_hit(mx, my) };

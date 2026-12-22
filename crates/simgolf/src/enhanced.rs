@@ -1366,7 +1366,7 @@ fn ease(dt: f32) -> f32 {
 
 impl App {
     /// Whether the camera eases: with the smooth camera, and always in photo mode (photo.rs).
-    fn smooth_cam(&self) -> bool {
+    pub(crate) fn smooth_cam(&self) -> bool {
         smooth_camera() || self.photo.is_some()
     }
 

@@ -141,7 +141,7 @@ impl App {
         let (bx, bz) = (x0 + x * k, z0 + y * k);
         let gy = self.terrain.height_at(bx, bz);
         let px = self.upp * crate::ui::view_scale(self.draw_w, self.draw_h);
-        let lift = sg_core::course::HEIGHT_STEP_PX as f32 * self.exe_zoom() * h / 5.0 / 16.0 * px;
+        let lift = self.ball_height_px(h) * px;
         let mv = self.mv;
         [bx + mv[1] * lift, gy + mv[5] * lift, bz + mv[9] * lift]
     }
