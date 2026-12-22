@@ -236,7 +236,7 @@ impl App {
         let p = self.club.roster.get(id).cloned().unwrap_or_default();
         let slot = self.golfer_of(r);
         // the portrait: the golfer's face now when on the course, else the neutral one
-        let face = slot.map(|g| self.club.attitude(g) as usize).unwrap_or(1);
+        let face = slot.map(|g| self.golfer_face(g)).unwrap_or(1.into());
         if self.art.trans.tex.is_some() {
             self.art.ball_head(g, &s, p.female(), p.head_index(id), face, BOX.x + 20.0, BOX.y + 16.0);
         }

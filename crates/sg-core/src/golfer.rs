@@ -808,6 +808,38 @@ impl Club {
         }
     }
 
+    /// Which of a face pack's twelve pictures suits golfer g (the port's own; docs/MODDING.md, "Golfer faces"): 3 *
+    /// strip + row, the strips being ecstatic, neutral, rage; excited, unimpressed, grumpy; content, bored, exhausted;
+    /// furious, queasy, nauseous. It refines `attitude` by the newest thought, the mood and the needs, and only reads the
+    /// golfer: play and saves are the same whatever it says.
+    pub fn expression(&self, g: usize) -> usize {
+        use crate::mood::ev;
+        let gg = &self.g[g];
+        // the levels at which the exe's golfers begin to complain (hunger and thirst past 15, fatigue past 0x9f)
+        let need = gg.hunger.max(gg.thirst);
+        let unwell = if need > 23 { 11 } else { 10 };
+        match (self.attitude(g), gg.thoughts[0] as u32) {
+            (0, _) => match gg.mood {
+                8.. => 0,
+                5..=7 => 3,
+                _ => 6,
+            },
+            // what the golfer is upset about, then how upset
+            (2, ev::NEEDS_BENCH) => 8,
+            (2, ev::THIRSTY | ev::HUNGRY) => unwell,
+            (2, ev::DULL_NEXT_SHOT | ev::SLOW_PLAY) => 7,
+            (2, _) => match gg.mood {
+                ..=0 => 2,
+                1..=2 => 9,
+                _ => 5,
+            },
+            _ if need > 15 => unwell,
+            _ if gg.fatigue > 0x9f => 8,
+            _ if gg.mood <= 2 => 4,
+            _ => 1,
+        }
+    }
+
     // ---- mood events (0x467a00) --------------------------------------------------------------------------------------------
 
     /// Raises mood event `id` for golfer g: the thought is shown, its history kept, the mood changed by the event's amount (with
@@ -4192,6 +4224,29 @@ pub(crate) mod tests {
         g.left = true;
         let back: Golfer = serde_json::from_str(&serde_json::to_string(&g).unwrap()).unwrap();
         assert!(back.left);
+    }
+
+    /// The face pack expressions (`Club::expression`) keep the sense of the original's three faces, and every one is used.
+    #[test]
+    fn expressions_follow_the_golfer() {
+        let (_, mut club) = test_course();
+        let mut seen = std::collections::BTreeSet::new();
+        for arg in [0x4000u16, 0, 0xc000] {
+            for thought in [1u8, 3, 4, 0xe, 0xf, 0x15, 0x1a] {
+                for mood in -10..=10 {
+                    for (thirst, fatigue) in [(0, 0), (16, 0), (24, 0), (0, 0xa0)] {
+                        let g = &mut club.g[0];
+                        (g.args[0], g.thoughts[0], g.mood, g.thirst, g.fatigue) = (arg, thought, mood, thirst, fatigue);
+                        let (a, e) = (club.attitude(0), club.expression(0));
+                        let happy = [0, 3, 6].contains(&e);
+                        assert_eq!(happy, a == 0, "expression {e} for attitude {a}");
+                        assert!(a != 1 || ![2, 5, 9].contains(&e), "a neutral golfer looks angry ({e})");
+                        seen.insert(e);
+                    }
+                }
+            }
+        }
+        assert_eq!(seen.into_iter().collect::<Vec<_>>(), (0..12).collect::<Vec<_>>());
     }
 
     /// The Freeze golfer happiness extra (sg_core::extras): on a hard setting, where moods fall, no golfer's mood ever drops

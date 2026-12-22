@@ -85,7 +85,7 @@ impl App {
                 let gg = &self.club.g[gi];
                 let leaving = gg.flags & sg_core::golfer::flag::LEAVING != 0;
                 let ink = c15(if leaving { 0x7d08 } else { 0x7fff });
-                (Some((gg.roster, self.club.attitude(gi) as usize)), self.club.vip_name(gi), self.golfer_type(gi), ink)
+                (Some((gg.roster, self.golfer_face(gi))), self.club.vip_name(gi), self.golfer_type(gi), ink)
             }
             Who::Staff(i) => {
                 let e = &self.employees[i];

@@ -1273,7 +1273,7 @@ pub fn date(tick: u32) -> String {
 impl crate::app::App {
     /// A golfer's ball portrait at any size (the ticker's 140 x 140 ball portrait scaled to `size`).
     #[allow(clippy::too_many_arguments)]
-    pub fn small_head(&self, g: &mut Gfx, s: &Ui, roster: i32, face: usize, x: f32, y: f32, size: f32) {
+    pub fn small_head(&self, g: &mut Gfx, s: &Ui, roster: i32, face: impl Into<crate::screens_ui::Look>, x: f32, y: f32, size: f32) {
         let art = &self.art;
         if art.trans.tex.is_none() || roster < 0 {
             return;
@@ -1282,14 +1282,7 @@ impl crate::app::App {
         let p = self.club.roster.get(id).cloned().unwrap_or_default();
         let (female, head) = (p.female(), p.head_index(id));
         s.image_scaled(g, &art.trans, (x, y, size, size), (0.0, 300.0, 140.0, 140.0));
-        let gi = (!female) as usize;
-        let e = face.min(2) as f32;
-        if head < 19 {
-            let (sx, sy) = ((head / 2) as f32 * 140.0, (head & 1) as f32 * 420.0 + e * 140.0);
-            s.image_scaled(g, &art.halo[gi], (x, y, size, size), (sx, sy, 140.0, 140.0));
-        } else if let Some(img) = art.heads[gi].get(head as usize - 19) {
-            s.image_scaled(g, img, (x, y, size, size), (0.0, e * 140.0, 140.0, 140.0));
-        }
+        art.halo_cell_in(g, s, female, head, face, (x, y, size, size));
     }
 
     /// Where a person record's golfer is now (on the course), with the slot.

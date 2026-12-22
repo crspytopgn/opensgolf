@@ -374,6 +374,32 @@ What to know about replacement art and sound:
 * Bigger, sharper art than the original's: a high-resolution pack (`scale = 2` or `4`, section 11).
 * OGG Vorbis, mono or stereo, any sample rate; WAV 8 or 16 bit PCM. The game converts both to 44.1 kHz stereo.
 
+### Golfer faces
+
+A pack can add faces to Customise Golfer's face picker: each file `gfx/Heads/M_<name>.pcx` (men) or `F_<name>.pcx`
+(women) is one more face after the game's own. It is a 140 x 420 PCX (8-bit palette or 24-bit) of three 140 x 140 pictures, one
+under the other: happy, neutral, upset, with pure magenta (255, 0, 255) where it is see-through. The type must be
+PCX here: the game lists the folder by it.
+
+* Saved games keep a face by its place in the picker, and the files are listed by name. Start the name with a `z`
+  (`M_zCyclops.pcx`) so that your face comes after the original's and nobody's golfers change faces.
+* A golfer whose face is gone (the pack switched off) is drawn without a head until the pack is on again.
+
+A face may have more expressions. They are up to three more files of the same size and layout in `gfx/Heads/Expressions/`, named after the face:
+
+| File | Top | Middle | Bottom |
+|------|-----|--------|--------|
+| `Heads/M_zGuest.pcx` (the face itself) | ecstatic | neutral | rage |
+| `Heads/Expressions/M_zGuest_2.pcx` | excited | unimpressed | grumpy |
+| `Heads/Expressions/M_zGuest_3.pcx` | content | bored | exhausted |
+| `Heads/Expressions/M_zGuest_4.pcx` | furious | queasy | nauseous |
+
+Any of the three may be left out: the face then shows its happy, neutral or upset picture instead. The game picks the
+picture by the golfer's newest thought, mood and needs: ecstatic, excited or content after something good, by their mood;
+grumpy, furious or in a rage after something bad; bored by a dull shot or a wait; exhausted when they need a bench; queasy,
+then nauseous when hungry or thirsty for long; unimpressed when their mood is low, else neutral. Play is the same
+whatever the face. Versions before 0.9.28 use only the face itself, so the pack works there too and needs no `api` line.
+
 ### Pro golfer names
 
 `text/Themes/Standard/pronames.dta` (or `text/Themes/<theme>/pronames.dta` for one theme) renames the professional

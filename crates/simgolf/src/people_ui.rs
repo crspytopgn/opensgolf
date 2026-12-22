@@ -92,7 +92,7 @@ const STAFF_COLS: [Col; 6] = [
 struct Line {
     cells: [String; 6],
     keys: [(i64, String); 6],
-    face: Option<(i32, usize)>,
+    face: Option<(i32, crate::screens_ui::Look)>,
     id: i64,
 }
 
@@ -197,7 +197,7 @@ impl App {
                             (hcp.unwrap_or(99) as i64, String::new()),
                             (spent, String::new()),
                         ],
-                        face: Some((gg.roster, self.club.attitude(g) as usize)),
+                        face: Some((gg.roster, self.golfer_face(g))),
                         id: gg.roster as i64,
                     }
                 })
