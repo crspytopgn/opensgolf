@@ -156,7 +156,7 @@ impl App {
         let mv = self.mv;
         let (rx, ry, rz, ux, uy, uz) = (mv[0], mv[4], mv[8], mv[1], mv[5], mv[9]);
         let vscale = crate::ui::view_scale(self.draw_w, self.draw_h);
-        let half_px = 1.3 * (self.exe_zoom() / 4.0).max(0.5) * vscale * self.upp;
+        let half_px = 1.3 * self.art_scale().max(0.5) * vscale * self.upp;
         let mut v = Vec::new();
         for i in 0..self.fx.balls.trails.len() {
             let pts = &self.fx.balls.trails[i];
@@ -207,7 +207,7 @@ impl App {
         let (rx, ry, rz, ux, uy, uz) = (mv[0], mv[4], mv[8], mv[1], mv[5], mv[9]);
         let vscale = crate::ui::view_scale(self.draw_w, self.draw_h);
         let px = self.upp * vscale; // world units per 800 x 600 pixel
-        let z = self.exe_zoom() / 4.0; // 1 at the closest zoom
+        let z = self.art_scale(); // 1 at the original's closest zoom
         let dot = crate::fx::gpu(g).dot;
         let tint = self.fx_sprite_tint(0.0, 0.0, false).map(|t| [t[0], t[1], t[2]]).unwrap_or([1.0; 3]);
         let mut dots: Vec<Vert> = Vec::new();
