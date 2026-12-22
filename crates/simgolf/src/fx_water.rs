@@ -227,10 +227,8 @@ impl App {
         let t = self.fx.time;
         let mv = self.mv;
         let vscale = crate::ui::view_scale(self.draw_w, self.draw_h);
-        // sizes in the art's pixels as the view draws them (the exe's zoom 4 draws them one to one; Enhanced's closer
-        // smooth zoom magnifies them, whole pixels from there on)
-        let z = self.view_zoom() / crate::app::ZOOM_UNIT / 4.0;
-        let z = if z >= 1.0 { z.round() } else { z };
+        // sizes in the art's pixels as the view draws them (the exe's zoom 4 draws them one to one)
+        let z = self.art_scale();
         let tint = self.fx_sprite_tint(0.0, 0.0, false).map(|t| [t[0], t[1], t[2]]).unwrap_or([1.0; 3]);
         let tc = |c: [f32; 3], al: f32| [c[0] * tint[0], c[1] * tint[1], c[2] * tint[2], al];
         let mut d = Dots { v: Vec::new(), axes: [mv[0], mv[4], mv[8], mv[1], mv[5], mv[9]], px: self.upp * vscale };

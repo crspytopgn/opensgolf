@@ -12,6 +12,7 @@ use crate::fx_light::Atmos;
 use crate::gfx::{Gfx, Mode, Uniforms, Vert};
 use miniquad::*;
 use sg_core::assets::Rgba;
+use sg_core::sprites::SPRITE_UNITS_PER_PIXEL;
 use sg_core::terrain::TILE_SIZE;
 use std::collections::HashMap;
 
@@ -310,7 +311,8 @@ impl App {
     }
 
     /// The lamps themselves, as (depth key, triangles) to be drawn in the sprites' order: a slim dark post and a bright
-    /// head with a halo. `px` is world units per 800 x 600 pixel.
+    /// head with a halo, in the sprites' pixels, so they keep their size beside the trees and buildings at every zoom. `px`
+    /// is world units per 800 x 600 pixel: far out the post stays wide enough to be seen.
     pub(crate) fn fx_lamp_quads(&self, px: f32) -> Vec<(f32, Vec<Vert>)> {
         let k = self.fx.atmos.night;
         if k <= 0.0 || !crate::fx::settings().evening_lights {
@@ -319,16 +321,17 @@ impl App {
         let m = self.mv;
         let (rx, ry, rz) = (m[0], m[4], m[8]);
         let (ux, uy, uz) = (m[1], m[5], m[9]);
+        let s = SPRITE_UNITS_PER_PIXEL;
         let mut out = Vec::new();
         for (x, z) in self.fx_lamp_spots() {
             let y = self.terrain.height_at(x, z);
             let key = m[2] * x + m[6] * y + m[10] * z;
             let at = |cx: f32, cy: f32, tu: f32, tv: f32, c: [f32; 4]| {
-                let (cx, cy) = (cx * px, cy * px);
+                let (cx, cy) = (cx * s, cy * s);
                 Vert::new(x + rx * cx + ux * cy, y + ry * cx + uy * cy, z + rz * cx + uz * cy, tu, tv).col(c)
             };
             let post = [0.16, 0.15, 0.17, k];
-            let (w, hgt) = (0.7, 15.0);
+            let (w, hgt) = (0.7f32.max(0.35 * px / s), 15.0);
             let mut v = vec![
                 at(-w, hgt, 0.5, 0.5, post),
                 at(w, hgt, 0.5, 0.5, post),
@@ -363,6 +366,8 @@ impl App {
         let vscale = crate::ui::view_scale(w, h);
         let seed = self.fx_seed();
         let time = self.fx.time;
+        // their height over the ground and their size go with the course; far out a spark stays about a pixel wide
+        let art = self.art_scale();
         let tw = t.w.max(0) as usize;
         let mut v: Vec<Vert> = Vec::new();
         let (sx, sy) = (2.0 / w, 2.0 / h);
@@ -385,7 +390,7 @@ impl App {
                     let gy = t.height_at(wx, wz);
                     let ex = m[0] * wx + m[4] * gy + m[8] * wz + m[12];
                     let ey = m[1] * wx + m[5] * gy + m[9] * wz + m[13];
-                    let lift = (8.0 + 10.0 * r(7) + 3.0 * (time * 0.7 + r(8) * 6.3).sin()) * vscale;
+                    let lift = (8.0 + 10.0 * r(7) + 3.0 * (time * 0.7 + r(8) * 6.3).sin()) * art * vscale;
                     let (px, py) = (ex / upp + w * 0.5, h * 0.5 - ey / upp - lift);
                     if px < -20.0 || py < -20.0 || px > w + 20.0 || py > h + 20.0 {
                         continue;
@@ -407,8 +412,8 @@ impl App {
                             p(-rad, rad, 0.0, 1.0),
                         ]);
                     };
-                    put(6.5 * vscale, [0.70, 1.0, 0.30, 0.45 * blink * k]);
-                    put(1.6 * vscale, [0.95, 1.0, 0.65, blink * k]);
+                    put((6.5 * art).max(2.0) * vscale, [0.70, 1.0, 0.30, 0.45 * blink * k]);
+                    put((1.6 * art).max(0.8) * vscale, [0.95, 1.0, 0.65, blink * k]);
                 }
             }
         }

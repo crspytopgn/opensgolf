@@ -153,6 +153,13 @@ impl App {
         (!original).then_some(z * height)
     }
 
+    /// The size on the screen of one of the art's pixels, in 800 x 600 pixels, as the course is drawn now: 1 at the
+    /// original's closest zoom, a half at the next. It is the camera's own zoom, not the nearest level (`exe_zoom`), so what
+    /// is sized with it grows and shrinks with the course and the sprites at every step of a smooth zoom.
+    pub(crate) fn art_scale(&self) -> f32 {
+        self.view_zoom() / ZOOM_UNIT / 4.0
+    }
+
     /// How far up the screen a ball `h` high is drawn, in 800 x 600 pixels, without the exe's whole-pixel steps
     /// (sg_core::flight::ball_lift).
     pub(crate) fn ball_height_px(&self, h: f32) -> f32 {

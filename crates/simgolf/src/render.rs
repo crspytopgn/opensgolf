@@ -729,7 +729,11 @@ impl App {
         let (ux, uy, uz) = (mv[1], mv[5], mv[9]);
         let vscale = crate::ui::view_scale(self.draw_w, self.draw_h);
         let px = self.upp * vscale; // world units per 800 x 600 pixel
-        let side = (2.0 * self.exe_zoom() / 4.0).max(1.0f32);
+                                    // off the original's own views (Enhanced's smooth zoom, More zoom and tilt) the ball keeps its size on the course, but
+                                    // is never smaller than the original draws it
+        let art = if self.air_scale().is_some() { self.art_scale() } else { self.exe_zoom() / 4.0 };
+        let side = (2.0 * art).max(1.0f32);
+        let dash = art.max(1.0);
         if self.ball_trail.len() != self.club.g.len() {
             self.ball_trail = vec![None; self.club.g.len()];
         }
@@ -786,8 +790,8 @@ impl App {
             let resting = (gl.flags & flag::BALL_MOVING == 0 || gl.speed <= 0x400) && gl.bz == 0;
             let hazard = self.course.hazard[self.course.tile_type(gl.bx, gl.by).min(22) as usize];
             if resting && hazard > 0 {
-                halo(g, [ground[0] + rx * px, ground[1] + ry * px, ground[2] + rz * px], 2.5 * side);
-                quad(g, ground, 0.0, 0.0, 2.0, 1.0, white);
+                halo(g, [ground[0] + rx * px * dash, ground[1] + ry * px * dash, ground[2] + rz * px * dash], 2.5 * side);
+                quad(g, ground, 0.0, 0.0, 2.0 * dash, dash, white);
                 self.ball_trail[i] = Some(ground);
                 continue;
             }

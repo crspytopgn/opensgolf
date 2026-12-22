@@ -1588,7 +1588,7 @@ STR_ENHANCED_DESC_FX_CAST_SHADOWS       :Buildings, trees and people cast shadow
 STR_ENHANCED_DESC_FX_BALL_TRAIL         :Draws a fading trail behind a ball in the air.
 STR_ENHANCED_DESC_FX_BALL_IMPACTS       :Shows a puff of sand in a bunker, rings and drops on water, and a flick of grass where a ball lands.
 STR_ENHANCED_DESC_FX_QUALITY            :Sets the detail of the lighting, blurs and shadows: low, medium or high. Lower runs faster on slow machines.
-STR_ENHANCED_DESC_FX_GRASS              :Adds small tufts of grass to the rough that sway in the wind, at the closest zoom.
+STR_ENHANCED_DESC_FX_GRASS              :Adds small tufts of grass to the rough, in its own colours, that sway in the wind, from the middle zoom in.
 STR_ENHANCED_DESC_FX_SHARPEN            :Sharpens the art's own detail on big screens, without halos (contrast-adaptive sharpening). Desktop only.
 STR_ENHANCED_DESC_FX_CROWDS             :Adds a gallery of spectators behind ropes round the last green, and smaller ones round the greens in play, during tournaments and championships.
 STR_ENHANCED_DESC_FX_LIFE               :Adds flocks of birds in the sky, butterflies over flower beds in summer and falling leaves in autumn.

@@ -90,9 +90,10 @@ impl App {
             let (q0, q1, q2, q3) = (p(-1.0, -1.0, 0.0, 0.0), p(1.0, -1.0, 1.0, 0.0), p(1.0, 1.0, 1.0, 1.0), p(-1.0, 1.0, 0.0, 1.0));
             v.extend_from_slice(&[q0, q1, q2, q0, q2, q3]);
         };
-        // a light: a soft glow facing the screen, `r` pixels across
+        // a light: a soft glow facing the screen, `r` of the art's pixels across (never too small to see far out)
+        let light_px = px * self.art_scale().max(0.4);
         let light = |v: &mut Vec<Vert>, x: f32, y: f32, z: f32, r: f32, c: [f32; 4]| {
-            let rr = r * px;
+            let rr = r * light_px;
             let p = |cx: f32, cy: f32, tu: f32, tv: f32| {
                 Vert::new(x + rx * cx + ux * cy, y + ry * cx + uy * cy, z + rz * cx + uz * cy, tu, tv).col(c)
             };

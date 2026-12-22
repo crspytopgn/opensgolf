@@ -8,6 +8,14 @@ Almost everything OpenSGolf adds to the original game is **off until you switch 
 unless you choose otherwise. Most of it is in Preferences: *Extras* holds the extras and presets (also on the title menu), *Graphics* holds
 Enhanced graphics and HD.
 
+## Unreleased
+
+- **Grass tufts and path lights while zooming** (Enhanced graphics): the grass, the evening lamps along the paths and
+  beside buildings, and the fireflies now grow and shrink with the course instead of staying one size on the screen. So do
+  golf balls and their trails and splashes, butterflies, falling leaves and the ducks and reeds.
+- **Softer grass:** the tufts in the rough are now fine curved blades in the rough's own colours, in place of the blocky
+  dark pixels.
+
 ## 0.9.26 (22 December 2026)
 
 - **Customise Golfer:** the sky and grass behind the golfer no longer move when you pick a custom face, and square
