@@ -831,12 +831,18 @@ fn open_screen(app: &mut App, screen: Option<&str>) {
             }
         }
         // the golfer card of the newest golfer on the course (card) or of the n-th listed (card:n); its story page
-        // (cardstory); Customise Golfer (customise), with its face picker open (customisefaces)
+        // (cardstory); Customise Golfer (customise), with its face picker open (customisefaces),
+        // with the pro wearing the first custom head (customisehead)
         Some(s) if app.ui_ok && (s.starts_with("card") || s.starts_with("customise")) => {
             let n = s.split(':').nth(1).and_then(|v| v.parse::<usize>().ok()).unwrap_or(0);
             let mut list = app.listed_golfers();
             if s.starts_with("cardstory") {
                 list.retain(|&g| app.club.g[g].story != -1);
+            }
+            if s == "customisehead" {
+                if let Some(p) = app.club.roster.first_mut() {
+                    p.head = Some(19);
+                }
             }
             if s.starts_with("customise") {
                 // customise:n opens it from the n-th listed golfer's card instead of the Player panel

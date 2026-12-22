@@ -268,6 +268,7 @@ fn draw(low: &str, name: &str, w: usize, h: usize, comps: &[Comp], full: bool) -
                 round_button(&mut c, 766.0, 566.0, 26.0, BASE, Glyph::Back);
             }
             "worldbase.pcx" => globe(&mut c, 150.0, 330.0, 140.0),
+            "custglfbckmale.pcx" | "custgolfbckgrnd.pcx" => golfer_window(&mut c, 335.0, 16.0),
             _ => {}
         }
         if name.starts_with("choose") {
@@ -359,6 +360,25 @@ fn draw(low: &str, name: &str, w: usize, h: usize, comps: &[Comp], full: bool) -
         hole_numbers(&mut c, comps);
     }
     c
+}
+
+/// Customise Golfer's window (115 x 229) with the golfer standing in it, sky over grass, part of the page as the engine
+/// draws nothing but the golfer there.
+fn golfer_window(c: &mut Canvas, x: f32, y: f32) {
+    c.round_rect(x, y, 115.0, 229.0, 8.0, OUTLINE);
+    c.fill(
+        (x, y, x + 115.0, y + 229.0),
+        |px, py| sd_rect(px, py, x + 2.0, y + 2.0, 111.0, 225.0, 6.5),
+        |px, py| {
+            // a low hill rising to the right
+            let ground = y + 186.0 - 8.0 * ((px - x) / 115.0).powi(2);
+            if py < ground {
+                mix(rgb(150, 200, 236), rgb(232, 244, 250), ((py - y) / 186.0).clamp(0.0, 1.0))
+            } else {
+                shade(GREEN, 0.15 - 0.3 * ((py - ground) / 50.0).clamp(0.0, 1.0))
+            }
+        },
+    );
 }
 
 /// The dock in the lower left (render.rs DOCK, DOCK_LIT, DOCK_TRAIL): the assembled dock with its ten buttons in the box
