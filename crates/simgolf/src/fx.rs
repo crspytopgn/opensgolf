@@ -637,6 +637,8 @@ pub struct FxGpu {
     pub(crate) clouds: TextureId,
     /// A soft round dot (the balls' impacts and the rain's splashes, fx_ball.rs).
     pub(crate) dot: TextureId,
+    /// The grass tufts (fx_life.rs).
+    pub(crate) tufts: TextureId,
     /// A 1 x 1 detail map (no puddles, grass) and an empty reflection, for when none is made.
     no_detail: TextureId,
     no_reflection: TextureId,
@@ -800,6 +802,7 @@ impl FxGpu {
         let sea_lightmap = ctx.new_texture_from_rgba8(1, 1, &[255, 255, 255, 255]);
         let clouds = crate::fx_light::cloud_texture(ctx);
         let dot = crate::fx_ball::dot_texture(ctx);
+        let tufts = crate::fx_life::tuft_texture(ctx);
         let no_detail = ctx.new_texture_from_rgba8(1, 1, &[0, 255, 0, 0]);
         let no_reflection = ctx.new_texture_from_rgba8(1, 1, &[0, 0, 0, 0]);
         FxGpu {
@@ -824,6 +827,7 @@ impl FxGpu {
             sea_lightmap,
             clouds,
             dot,
+            tufts,
             no_detail,
             no_reflection,
         }
@@ -976,6 +980,8 @@ pub struct FxWorld {
     pub(crate) balls: crate::fx_ball::BallState,
     /// Sprite kinds and the seasons' recoloured trees (fx_nature.rs).
     pub(crate) nature: crate::fx_nature::NatureState,
+    /// The colour of the rough's pictures (fx_life.rs), by file.
+    pub(crate) grass_colours: std::collections::HashMap<std::path::PathBuf, [f32; 3]>,
     /// The detail map (puddle potential, grass; fx_wet.rs) and the key of the ground it was made for.
     detail: Option<TextureId>,
     detail_key: u64,

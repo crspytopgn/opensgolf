@@ -101,7 +101,7 @@ decoded terrain light (`sg_core::terrain::Lighting`, `light_direction`) and the 
 | Evening lights (`evening-lights`) | on | With the time of day: lit windows, lamps with pools of light and fireflies at dusk (see *Evening lights*). |
 | Seasons (`seasons`) | on | Blossom and fresh greens in spring, autumn colours in September and October, frost on spring and autumn mornings (see *Seasons*). |
 | After the rain (`after-rain`) | on | With rain: wet, glossy ground and puddles during and after a rainy day, now and then a rainbow (see *After the rain*). |
-| Grass tufts (`grass`) | on | Tiny tufts of grass, a few pixels at the art's own pixel size, standing up from the rough and the deep rough and swaying in the wind; none on fairways, greens or tees. Only at the closest zoom level. |
+| Grass tufts (`grass`) | on | Small tufts of soft grass blades in the colours of the theme's own rough, standing up from the rough and the deep rough and swaying in the wind; none on fairways, greens or tees. They are sized with the sprites and fade away as the view goes out to the original's middle zoom level (see *Life on the course*). |
 | Lightning (`lightning`) | off | Flashes and distant flicker in heavy rain where the climate is wet (see *Climate*), never in the desert. |
 | Heat waves (`heat`) | off | On a desert course's hot summer days: a warm, bleached light through the midday hours, a warm heat haze over the distance, and on the hottest days parched, straw-tinted grass that greens again once the heat breaks (see *Heat waves*). |
 | Sharpen (`sharpen`) | on | Contrast-adaptive sharpening of the finished picture: the art's own detail (the grass, the trees' leaves, the roofs) comes out crisper on large screens, strongest where the picture is soft and never past its own colours, so no halos. Desktop only, with the other post-processing. |
@@ -345,7 +345,7 @@ effects stay off it (only the shoreline's wet band darkens it, faintly, next to 
 - **Rain rings**: three staggered layers of cells, each now and then dropping a ring that opens and fades; the share of
   cells that do is the rain's strength.
 - **Life on the water** is drawn on the ground under the sprites (as the grass tufts are), at the art's pixel size as the
-  view draws it (one to one at the exe's closest zoom, magnified with Enhanced's closer smooth zoom), from the closest
+  view draws it (one to one at the exe's closest zoom), from the closest
   zoom but one in. The course's bodies of water are found when the ground changes (`build_ponds`: 4-connected water,
   each tile's distance from the land); a body of 450 tiles or more, or of 150 running off the map, is the sea: none of
   this on it (a river running off the map is not the sea). Reeds stand in about a third of the shore tiles of ponds and
@@ -452,8 +452,15 @@ blades of grass. A bounce makes a smaller one. What varies between impacts comes
 ### Life on the course
 
 Everything here keeps to the original art's look: the birds are the original's own fly-over sprites, and what has no
-original art is drawn as a few crisp pixels at the art's pixel size, lit like the sprites, never as smooth shapes.
+original art is drawn as a few crisp pixels at the art's pixel size, lit like the sprites, never as smooth shapes. The grass tufts are the exception: single-colour pixel
+blades stood out from the painted ground they grow on.
 
+- **Sizes**: what is drawn in the art's pixels here, on the water, round the balls and as the evening's lamps and fireflies
+  is sized by the camera's own zoom (`App::art_scale`), not the nearest of the original's three levels (`App::exe_zoom`,
+  which is for rules), so it grows and shrinks with the course and the sprites at every step of a smooth zoom.
+- **Grass tufts**: eight small clumps of six or seven curved, smooth-edged blades, made at the start (`fx_life.rs` `tuft_sheet`) in
+  greys, dark at the root over a soft patch of shade and lighter at the tips. Each is coloured with a richer shade of the average colour of
+  the theme's own rough or deep rough picture, with the seasons, snow, time of day and cloud shadows the ground has.
 - **Birds of prey**: now and then one or two of the theme's bird (eagle on parkland, vulture in the desert, pelican in the
   tropics, hawk on links courses) wheel in wide circles over the course for a while, with the original fly-over's sprite
   and wingbeat. They are drawn only: the game's own fly-overs, their timing and their sounds are untouched. Not in the

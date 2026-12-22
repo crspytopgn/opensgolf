@@ -554,6 +554,61 @@ const CARD_BUTTONS: [[CardButton; 5]; 2] = [
     ],
 ];
 
+/// The story page's first text line, and the lowest a line may reach before it runs into the round buttons.
+const STORY_TOP: f32 = 182.0;
+const STORY_END: f32 = 269.0;
+/// The height of a story line, and how far the page may grow downwards for a long story: its buttons and the Profile
+/// button under them stay clear of the dock's panels.
+const STORY_LINE: f32 = 9.0;
+const STORY_GROW: f32 = 144.0;
+
+/// One exchange of a story: the hole, then the opening line and the reply, each with whether the card's golfer says it.
+struct Exchange {
+    hole: usize,
+    says: [(String, bool); 2],
+}
+
+/// The story page's lines (x, y, text, said by the card's golfer) and how much taller than the art's page it is.
+#[derive(Debug, Default, PartialEq)]
+struct StoryPage {
+    lines: Vec<(f32, f32, String, bool)>,
+    grow: f32,
+}
+
+/// Lays out a story as the original does, stepping right 10 pixels a hole. The original's page holds only a short one (the
+/// rest ran under the round buttons and off the page), so a longer one steps right by half as much, counted from its
+/// first exchange, and then the page grows as far as `STORY_GROW`. Past that the oldest exchanges are left out.
+fn layout_story(mut told: &[Exchange], wrap: impl Fn(&str, f32) -> Vec<String>) -> StoryPage {
+    let lay = |told: &[Exchange], first: usize, step: f32| {
+        let mut lines = Vec::new();
+        let mut y = STORY_TOP;
+        for e in told {
+            let x = 248.0 + step * (e.hole - first) as f32;
+            for (text, mine) in &e.says {
+                // a line that would run under the partner's portrait goes on to the next
+                for l in wrap(text, 548.0 - x) {
+                    lines.push((x, y, l, *mine));
+                    y += STORY_LINE;
+                }
+            }
+            y += 1.0;
+        }
+        let end = lines.last().map_or(STORY_TOP, |l| l.1 + STORY_LINE);
+        StoryPage { lines, grow: (end - STORY_END).max(0.0) }
+    };
+    let page = lay(told, 1, 10.0);
+    if page.grow == 0.0 {
+        return page;
+    }
+    loop {
+        let page = lay(told, told[0].hole, 5.0);
+        if page.grow <= STORY_GROW || told.len() < 2 {
+            return page;
+        }
+        told = &told[1..];
+    }
+}
+
 impl App {
     // ---- the clubhouse pair screen ------------------------------------------------------------------------------------
 
@@ -772,9 +827,11 @@ impl App {
         let story = gg.story != -1;
         let page = story && self.card_ui.story;
         let p = (gg.partner.clamp(0, SLOTS as i32 - 1)) as usize;
+        // the story page's buttons go down with its lower edge
+        let grow = self.story_grow(gi);
         CARD_BUTTONS[page as usize]
             .iter()
-            .copied()
+            .map(|b| (b.0, b.1, b.2, b.3 + grow, b.4, b.5 + grow))
             .filter(|b| match b.0 {
                 3 => story,
                 5 => !(gg.story_step == 4 && self.club.g[p].story_step == 4),
@@ -823,7 +880,15 @@ impl App {
             }
             s.image_part(g, &art.stats, 236.0, 26.0, 64.0, 33.0, 402.0, 244.0);
             if page {
-                s.image_part(g, &art.stats, 236.0, 165.0, 64.0, 300.0, 402.0, 138.0);
+                // a page grown for a long story (`layout_story`) stretches a plain band across its middle
+                let grow = self.story_grow(gi);
+                if grow == 0.0 {
+                    s.image_part(g, &art.stats, 236.0, 165.0, 64.0, 300.0, 402.0, 138.0);
+                } else {
+                    s.image_part(g, &art.stats, 236.0, 165.0, 64.0, 300.0, 402.0, 60.0);
+                    s.image_scaled(g, &art.stats, (236.0, 225.0, 402.0, 20.0 + grow), (64.0, 360.0, 402.0, 20.0));
+                    s.image_part(g, &art.stats, 236.0, 245.0 + grow, 64.0, 380.0, 402.0, 58.0);
+                }
             }
         } else {
             s.fill(g, 236.0, 26.0, 402.0, 244.0, rgba(0.92, 0.9, 0.82, 0.95));
@@ -975,9 +1040,41 @@ impl App {
         }
     }
 
-    /// The story page (View Story): the title with the two names over a rule, then each hole's opening line and reply,
-    /// stepping right a hole at a time; the card's golfer in magenta, the other in grey. The partner's portrait sits on the
-    /// right.
+    /// The laid-out story of golfer `gi`'s pair so far: each hole's opening line and reply.
+    fn story_page(&self, gi: usize) -> StoryPage {
+        let gg = &self.club.g[gi];
+        let p = (gg.partner.clamp(0, SLOTS as i32 - 1)) as usize;
+        let owner = if gg.flags & flag::STORY != 0 { gi } else { p };
+        let other = if owner == gi { p } else { gi };
+        let mut told = Vec::new();
+        for hole in 1..=gg.hole.clamp(0, 18) as usize {
+            let stored = self.club.g[other].hole_mood[hole] as i32;
+            let scene = self.club.g[owner].story_hole[hole] as i32;
+            if stored == 0 || scene == 0 {
+                continue;
+            }
+            let choice = (stored >> 3).clamp(0, scene);
+            let says = [(owner, true), (other, false)].map(|(who, opener)| {
+                let t = self.club.stories.line(gg.story, scene, choice, opener).trim().to_string();
+                (t.replacen("PARTNER", &self.club.name(who ^ 1), 1).replacen("MYNAME", &self.club.name(who), 1), who == gi)
+            });
+            told.push(Exchange { hole, says });
+        }
+        layout_story(&told, |t, w| wrap_text(t, SMALL, w))
+    }
+
+    /// How much taller than the art the card's story page is now (0 when it is not shown).
+    pub fn story_grow(&self, gi: usize) -> f32 {
+        if self.card_ui.story && self.club.g[gi].story != -1 {
+            self.story_page(gi).grow
+        } else {
+            0.0
+        }
+    }
+
+    /// The story page (View Story): the title with the two names over a rule, then the story so far (`layout_story`), the
+    /// card's golfer in magenta, the other in grey. The partner's portrait sits on the right. The port draws the title and
+    /// lines 3 pixels lower (the rule 4) than the original, whose title runs into the page's top edge.
     fn draw_story_page(&self, g: &mut Gfx, s: &Ui, gi: usize) {
         let gg = &self.club.g[gi];
         let p = (gg.partner.clamp(0, SLOTS as i32 - 1)) as usize;
@@ -987,32 +1084,10 @@ impl App {
         let title = self.club.stories.title(gg.story);
         let title = title.strip_prefix(' ').unwrap_or(&title);
         let head = trf("STR_CARD_STORY_HEAD", &[("STORY", &title), ("GOLFER", &self.club.name(gi)), ("PARTNER", &self.club.name(p))]);
-        s.text_centered(g, 428.0, top(167.0, SMALL), &head, SMALL, c15(0x03ff));
-        s.fill(g, 328.0, 175.0, 200.0, 1.0, c15(0x0210));
-        let owner = if gg.flags & flag::STORY != 0 { gi } else { p };
-        let other = if owner == gi { p } else { gi };
-        let mut y = 179.0;
-        for hole in 1..=gg.hole.clamp(0, 18) as usize {
-            let stored = self.club.g[other].hole_mood[hole] as i32;
-            let scene = self.club.g[owner].story_hole[hole] as i32;
-            if stored == 0 || scene == 0 {
-                continue;
-            }
-            let choice = (stored >> 3).clamp(0, scene);
-            let x = 248.0 + 10.0 * (hole - 1) as f32;
-            for (who, opener) in [(owner, true), (other, false)] {
-                let t = self.club.stories.line(gg.story, scene, choice, opener).trim().to_string();
-                let t = t.replacen("PARTNER", &self.club.name(who ^ 1), 1).replacen("MYNAME", &self.club.name(who), 1);
-                let c = if who == gi { c15(0x7c1f) } else { c15(0x4210) };
-                // a line that would run under the partner's portrait goes on to the next
-                for l in wrap_text(&t, SMALL, 548.0 - x) {
-                    if y < 290.0 {
-                        s.text(g, x, top(y, SMALL), &l, SMALL, c);
-                    }
-                    y += 9.0;
-                }
-                y += if opener { 0.0 } else { 1.0 };
-            }
+        s.text_centered(g, 428.0, top(170.0, SMALL), &head, SMALL, c15(0x03ff));
+        s.fill(g, 328.0, 179.0, 200.0, 1.0, c15(0x0210));
+        for (x, y, l, mine) in &self.story_page(gi).lines {
+            s.text(g, *x, top(*y, SMALL), l, SMALL, c15(if *mine { 0x7c1f } else { 0x4210 }));
         }
     }
 
@@ -1041,7 +1116,7 @@ impl App {
             return None;
         }
         let page = self.club.g[gi].story != -1 && self.card_ui.story;
-        Some(Rect::new(560.0, if page { 326.0 } else { 290.0 }, 70.0, 14.0))
+        Some(Rect::new(560.0, if page { 326.0 + self.story_grow(gi) } else { 290.0 }, 70.0, 14.0))
     }
 
     /// Where the pointer is, for the card's buttons.
@@ -1090,7 +1165,7 @@ impl App {
                 self.card = None;
             }
             _ => {
-                let bottom = if self.card_ui.story { 322.0 } else { 287.0 };
+                let bottom = if self.card_ui.story { 322.0 + self.story_grow(gi) } else { 287.0 };
                 return Rect::new(236.0, 26.0, 402.0, bottom - 26.0).has(vx, vy)
                     || (self.club.g[gi].kind != 0 && Rect::new(28.0, 50.0, 208.0, 316.0).has(vx, vy))
                     || self.live_card_rect().is_some_and(|r| r.has(vx, vy));
@@ -1869,6 +1944,31 @@ pub fn digits(v: i64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_long_story_keeps_clear_of_the_cards_buttons() {
+        // letters 5 pixels wide, broken anywhere
+        let wrap = |t: &str, w: f32| -> Vec<String> {
+            t.as_bytes().chunks((w / 5.0) as usize).map(|c| String::from_utf8_lossy(c).into_owned()).collect()
+        };
+        let told = |holes: std::ops::RangeInclusive<usize>, len: usize| -> Vec<Exchange> {
+            holes.map(|hole| Exchange { hole, says: [("a".repeat(len), true), ("b".repeat(len), false)] }).collect()
+        };
+        let end = |p: &StoryPage| p.lines.last().unwrap().1 + STORY_LINE;
+        // a short one: the original's page and steps
+        let p = layout_story(&told(1..=4, 30), wrap);
+        assert_eq!((p.lines.len(), p.grow, p.lines[2].0), (8, 0.0, 258.0));
+        assert!(end(&p) <= STORY_END);
+        // one with wrapped lines: all of it shows and the page grows to hold it
+        let p = layout_story(&told(1..=5, 70), wrap);
+        assert_eq!((p.lines.len(), p.lines[4].0), (20, 253.0));
+        assert!(p.grow > 0.0 && end(&p) == STORY_END + p.grow);
+        // longer than the page can grow: the newest lines stay
+        let p = layout_story(&told(1..=18, 70), wrap);
+        assert!(p.grow <= STORY_GROW);
+        assert_eq!((p.lines[0].0, p.lines.last().unwrap().0), (248.0, 273.0));
+        assert_eq!(layout_story(&[], wrap), StoryPage::default());
+    }
 
     #[test]
     fn card_words_and_values() {
