@@ -50,7 +50,7 @@ Regions seen in the art:
 | Left column of 5 cream buttons, 112x28 each, pitch 28 | origin (39, 116 + 28k), k 0..4 | DERIVED (template match of the CGButtons cuts) |
 | Right column of 3 cream buttons, 112x35, pitch 35 | origin (157, 136 + 35k), k 0..2 | DERIVED |
 | Three round buttons left of the preview window | cut origin (310, 38), (310, 88), (310, 138), visible circle centres about (328, 56), (328, 106), (328, 156) | DERIVED |
-| Preview window (sky and grass) | about 335, 18, 112, 226 (HeadBodyBck is 115x229) | DERIVED |
+| Preview window (sky and grass) | about 335, 16, 115, 229, painted in the page | DERIVED |
 | Five round tabs right of the window | cut origin (436, 12 + 50k), visible centres about (454, 30 + 50k), k 0..4 | DERIVED |
 | Large cream panel (membership, bio, or skills) | about 455, 18, 265, 225 | DERIVED |
 | Load icon, Save icon in the top corners | visible centres about (49, 22) and (259, 22), low confidence (+-4 px) | DERIVED |
@@ -203,7 +203,7 @@ Idle versus hover:
 
 | Sheet | Cuts | Mark |
 |-------|------|------|
-| `HeadBodyBck.pcx` (115x229) | one cut (0,0,115,229). Drawn at (336, 20) for built-in heads and at (316, 20) for custom heads (the two branches at 32310 to 32331 differ only in this x). It is the sky and grass window. | EXACT cut, DERIVED role, shift reason UNKNOWN |
+| `HeadBodyBck.pcx` (115x229) | one cut (0,0,115,229), object 0x59bf98. Not drawn on this screen: its one draw is 0x45f1d3, the pro's skills card. The sky and grass window here is part of the page (`CustGolfBckgrnd`, `CustGlfBckMale`) at about (335, 16). | EXACT cut and use (asm) |
 | Heads expression sheets, see 3.2 | 90x120 cells | EXACT |
 | Heads halo pages, see 3.2 | 140x140 cells | EXACT |
 | Bodies `*.pcx` | loaded as 60x120 objects: female order PLS, SSS, PSS, SkTT then the four `_sm`; male order PLS, KLS, PSS, SSS then the four `_sm` (40496 to 40580). `FemaleSkSS` is on disc but never loaded in the decompile. Whether this screen draws them: UNKNOWN. | EXACT load, UNKNOWN use here |
@@ -289,9 +289,11 @@ Per frame (EXACT, 32310 to 32384):
 
 1. If the child bit (record +0x2c bit 8) is set: draw object 0x5787a0 at (352, 116), which 0x445860 cuts from `bodies\barrel.pcx` (60 x 120 at (0, 0)), before the body: the child is drawn over a barrel (EXACT, asm 0x438834).
 2. Rebuild the preview palette with `FUN_00462020(0x99)` (virtual slot 0x99, palette object index 0x199).
-3. Draw an object at (355, 116) (size matches a 90x120 head cell, so this is the head, DERIVED). Which head row (happy,
-   neutral, angry): UNKNOWN.
-4. Draw the window background object at (336, 20) or (316, 20) as in 2.2.
+3. Draw the body still at (355, 116): object 0x5439e0 + 0x2c x (gender x 8 + body type, + 4 for a child) (EXACT, asm
+   0x43886e to 0x43889d).
+4. Draw the head: a stock head's 90x120 cell (objects from 0x59e7c0) at (336, 20), a custom head's 140x140 cell (objects
+   from 0x5628e8) at (316, 20) (EXACT, asm 0x4388ab to 0x438927). The x differs because the custom cell is 50 wider;
+   nothing behind the head moves.
 5. Draw an object at (299, 220). Role UNKNOWN.
 6. Queue two small walking figures (`FUN_004628d0`): sprite anchor (315, 239) and (335, 239), box 30x40, zoom 4,
    depth 239, palette index 0x199. The sprites are `FUN_0043d6f0(set, 5, dir)` with dir 0 and dir 4: frame 5 of the
