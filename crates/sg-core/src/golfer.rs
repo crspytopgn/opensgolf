@@ -808,7 +808,7 @@ impl Club {
         }
     }
 
-    /// Which of a face pack's twelve pictures suits golfer g (the port's own, for the More golfer expressions extra): 3 *
+    /// Which of a face pack's twelve pictures suits golfer g (the port's own; docs/MODDING.md, "Golfer faces"): 3 *
     /// strip + row, the strips being ecstatic, neutral, rage; excited, unimpressed, grumpy; content, bored, exhausted;
     /// furious, queasy, nauseous. It refines `attitude` by the newest thought, the mood and the needs, and only reads the
     /// golfer: play and saves are the same whatever it says.

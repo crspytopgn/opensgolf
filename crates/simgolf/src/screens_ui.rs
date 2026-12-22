@@ -62,7 +62,7 @@ pub struct Art {
     bodies: HashMap<(usize, Outfit), Image>,
 }
 
-/// A custom head's strips after its own (the More golfer expressions extra, docs/MODDING.md): 140 x 420 each, three faces.
+/// A custom head's strips after its own (docs/MODDING.md, "Golfer faces"): 140 x 420 each, three faces.
 pub type Expressions = [Option<Image>; 3];
 
 /// The extra strips of the custom head `file` (a name in Heads/): Heads/Expressions/<name>_2.pcx to _4.pcx. The original
@@ -75,7 +75,7 @@ fn expressions(g: &mut Gfx, app: &App, file: &str) -> Expressions {
     })
 }
 
-/// The face a golfer pulls: the original's (0 happy, 1 neutral, 2 upset) and, with the More golfer expressions extra, the
+/// The face a golfer pulls: the original's (0 happy, 1 neutral, 2 upset) and the
 /// one of twelve (`Club::expression`) that a face with those pictures shows instead.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Look {
@@ -92,7 +92,7 @@ impl From<usize> for Look {
 impl App {
     /// The face golfer `gi` pulls now.
     pub fn golfer_face(&self, gi: usize) -> Look {
-        Look { base: self.club.attitude(gi) as usize, more: crate::extras::expressive_faces().then(|| self.club.expression(gi)) }
+        Look { base: self.club.attitude(gi) as usize, more: Some(self.club.expression(gi)) }
     }
 }
 

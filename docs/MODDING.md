@@ -385,8 +385,7 @@ PCX here: the game lists the folder by it.
   (`M_zCyclops.pcx`) so that your face comes after the original's and nobody's golfers change faces.
 * A golfer whose face is gone (the pack switched off) is drawn without a head until the pack is on again.
 
-A face may have more expressions, for players who switch on *More golfer expressions* (Preferences > Extras > Looks). They
-are up to three more files of the same size and layout in `gfx/Heads/Expressions/`, named after the face:
+A face may have more expressions. They are up to three more files of the same size and layout in `gfx/Heads/Expressions/`, named after the face:
 
 | File | Top | Middle | Bottom |
 |------|-----|--------|--------|
@@ -395,8 +394,11 @@ are up to three more files of the same size and layout in `gfx/Heads/Expressions
 | `Heads/Expressions/M_zGuest_3.pcx` | content | bored | exhausted |
 | `Heads/Expressions/M_zGuest_4.pcx` | furious | queasy | nauseous |
 
-Any of the three may be left out: the face then shows its happy, neutral or upset picture instead. With the extra off, and in
-versions before it, only the face itself is used, so the pack works there too and needs no `api` line.
+Any of the three may be left out: the face then shows its happy, neutral or upset picture instead. The game picks the
+picture by the golfer's newest thought, mood and needs: ecstatic, excited or content after something good, by their mood;
+grumpy, furious or in a rage after something bad; bored by a dull shot or a wait; exhausted when they need a bench; queasy,
+then nauseous when hungry or thirsty for long; unimpressed when their mood is low, else neutral. Play is the same
+whatever the face. Versions before 0.9.28 use only the face itself, so the pack works there too and needs no `api` line.
 
 ### Pro golfer names
 

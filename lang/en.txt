@@ -3577,11 +3577,11 @@ STR_EXTRAS_CALENDAR_HALF                :half speed
 STR_EXTRAS_CALENDAR_QUARTER             :quarter speed
 STR_EXTRAS_CALENDAR_STOPPED             :stopped
 STR_EXTRAS_DESC_CALENDAR                :Half or quarter speed: each year has more golf while golfers, staff and bills keep their pace. Stopped: months and years never end.
-STR_EXTRAS_GROUP_PEOPLE                 : People screen, name tags, live scorecards, staff names
+STR_EXTRAS_GROUP_PEOPLE                 : People screen, name tags and live scorecards
 STR_EXTRAS_GROUP_REPORTS                : Extra reports: landing map, hole comments, graphs...
 STR_EXTRAS_GROUP_MESSAGES               : Message history and clickable ticker (Shift+M)
 STR_EXTRAS_SOME_ON                      :{LINE} (some on)
-STR_EXTRAS_DESC_GROUP_PEOPLE            :Adds a sortable list of every golfer and employee (Shift+G), a name tag under the pointer (Shift+H hides them), the round so far on golfer cards, and a name of their own for each employee.
+STR_EXTRAS_DESC_GROUP_PEOPLE            :Adds a sortable list of every golfer and employee (Shift+G), a name tag under the pointer (Shift+H hides them) and the round so far on golfer cards.
 STR_EXTRAS_DESC_GROUP_REPORTS           :Adds the landing map (Shift+D), comments by hole (Shift+I), history graphs (Shift+Y), the year in numbers after End of Year, and tabs over the F1 to F10 reports.
 STR_EXTRAS_DESC_GROUP_MESSAGES          :Keeps every ticker message to read back (Shift+M), and a click on a ticker message moves the camera to the golfer or place it is about.
 STR_MENU_PREFS_FIX_BUGS                 : Fix the original game's bugs
@@ -4067,8 +4067,6 @@ STR_GPROFILE_HELP_LINES                 :L locate, C card, B edit bio, R rounds,
 STR_RENAME_SAYING                       :The golfer's line (empty for the usual one)
 STR_EXTRAS_CLEAR_HISTOGRAPH             : Easier-to-read Histograph
 STR_EXTRAS_DESC_CLEAR_HISTOGRAPH        :The F3 Histograph's labels no longer pile up. Click Skill, Cash or Fun under the graph to hide that line, and the fourth button to show all events, big ones only, just dots, or none. Runs like "Holes 6 to 18 opened" share one label and big events get a cup. The buttons at the top (or keys 1 to 6) show the last 1 to 50 years; drag across the graph to zoom in. Point at a month, or step with Left and Right, to read its values. Your choices are remembered.
-STR_EXTRAS_EXPRESSIVE_FACES             : More golfer expressions
-STR_EXTRAS_DESC_EXPRESSIVE_FACES        :Golfers wearing a face from a face pack with extra expressions show up to 12 of them, by their mood, tiredness, hunger and thirst, instead of just happy, neutral and upset. Other faces stay as they are.
 STR_HISTO_EVENTS_ALL                    :Members & events
 STR_HISTO_EVENTS_BIG                    :Members & big events
 STR_HISTO_EVENTS_DOTS                   :Members & event dots

@@ -554,9 +554,9 @@ page's ticks do:
   the calendar; below)
 - **Looks** (looks): "Changes how it looks. Play is unchanged." (the interface at the screen's edges, path styles and
   lamps, random trees, Tab turns buildings, home names only under the pointer, playing upright, the first-person view,
-  the dark launcher, shore corners, more golfer expressions; below)
+  staff names, the dark launcher, shore corners; below)
 - **Info** (helpers): "Adds screens and maps about your club. Play is unchanged." Three lines that each tick a group of the
-  helpers described under *OpenSGolf extras* further down (**People screen, name tags, live scorecards, staff names**; **Extra
+  helpers described under *OpenSGolf extras* further down (**People screen, name tags and live scorecards**; **Extra
   reports**: landing map, comments by hole, history graphs, the year in numbers, tabs over the reports; **Message history
   and clickable ticker**), then **Loan interest on its own line**, **Home-site details**, **Path help**, **What unlocks
   it**, **Design names** and **Edit what golfers say**. A grouped line ticks or unticks its members together; if only
@@ -873,7 +873,7 @@ On the **Looks** page:
   the land screen, after the County Commissioner approves an expansion (or whenever you like with *Keep the land offer*).
   The one-tile ring at the map's very edge belongs to no tract and can never be bought, and past the map there is nothing
   to buy: that land is only scenery. Kept as `sky_beyond` and `land_beyond` under `ui_extras` in `settings.json`.
-- **Staff names** (part of the Info page's People line; on in the helper presets). In the original every employee of a job shares one name ("Randy
+- **Staff names** (on in the helper presets). In the original every employee of a job shares one name ("Randy
   Groundskeeper", "Sally Soda Vendor"). With this on each employee gets a first and last name of their own when hired
   (employees hired before it was ticked get one too), kept with the game and shown wherever the original names them: the
   Employee panel, People, name tags, the routing map's list, the advisor. Soda Vendors are women and the others men, as
@@ -1216,15 +1216,6 @@ compare pixel for pixel with the build before the extras).
   fun, members and event in a box. The range, the hidden lines and the events' choice are remembered (settings.json,
   `histograph`). A click anywhere else, the tick or any other key closes the page as before. The game keeps 500 months
   (62 years) of history, so *All* is at most that.
-
-- **More golfer expressions** (on the Looks page; off, and the presets leave it as you set it): the original draws each
-  golfer happy, neutral or upset, by their newest thought. A face pack can bring a face with up to twelve expressions
-  (docs/MODDING.md, *Golfer faces*); with this on, golfers wearing such a face show the one that suits them on golfer
-  cards, story lines, messages, name tags, the profile page and the People screen: ecstatic, excited or content after
-  something good, by their mood; grumpy, furious or in a rage after something bad; bored by a dull shot or a wait;
-  exhausted when they need a bench; queasy, then nauseous when they go hungry or thirsty for long; unimpressed when
-  their mood is low, else neutral. An expression the face lacks falls back to the original's three, and every other face
-  is drawn as before. Only the picture changes: play and saved games are the same. Choose faces in Customise Golfer.
 
 - **Pause in the background** (off; the presets leave it as you set it: some players leave the game running in the
   background on purpose): the game pauses when its window goes to the background (another window takes the focus, the

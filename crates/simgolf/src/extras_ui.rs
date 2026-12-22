@@ -222,8 +222,8 @@ impl Tag {
 /// stay one bit each in settings.json, so older and newer versions read them alike; a line whose ticks differ shows as
 /// "some on" and a click turns them all on.
 pub const GROUPS: [(&str, &str, &[usize]); 3] = [
-    // the People screen, name tags, live scorecards, staff names (here since the Looks page is full)
-    ("STR_EXTRAS_GROUP_PEOPLE", "STR_EXTRAS_DESC_GROUP_PEOPLE", &[0, 2, 16, 36]),
+    // the People screen, name tags, live scorecards
+    ("STR_EXTRAS_GROUP_PEOPLE", "STR_EXTRAS_DESC_GROUP_PEOPLE", &[0, 2, 16]),
     // landing map, comments by hole, history graphs, the year in numbers, report tabs
     ("STR_EXTRAS_GROUP_REPORTS", "STR_EXTRAS_DESC_GROUP_REPORTS", &[10, 11, 13, 18, 3]),
     // the message history and the clickable ticker
@@ -280,9 +280,9 @@ const PAGE_LINES: [&[ExtrasLine]; 8] = {
         // unlock all, no new dandelions, freeze moods, the calendar (slower seasons, pause)
         &[G(9), G(x::NO_WEEDS), G(8), Calendar],
         // the interface at the edges, path styles and lamps, random trees, Tab turns buildings (only the picture turns),
-        // home names on hover, playing upright, the first-person view (computers only), the dark launcher,
-        // rounded shore corners, face packs' extra expressions
-        &[U(26), G(x::PATHS), U(21), G(0), U(28), U(34), U(FIRST_PERSON), U(45), U(47), U(54)],
+        // home names on hover, playing upright, the first-person view (computers only), staff names, the dark launcher,
+        // rounded shore corners
+        &[U(26), G(x::PATHS), U(21), G(0), U(28), U(34), U(FIRST_PERSON), U(36), U(45), U(47)],
         // People, extra reports, messages, loan interest on its own line, home-site details, path help, unlock info,
         // design names, editing what golfers say, the clearer Histograph
         &[Group(0), Group(1), Group(2), U(39), U(19), U(4), U(32), U(37), U(43), U(51)],
@@ -448,7 +448,6 @@ const UI_DESC: [&str; crate::extras::UI_KEYS.len()] = [
     "STR_EXTRAS_DESC_CLEAR_HISTOGRAPH",
     "STR_EXTRAS_DESC_FAST_PLAY_ON",
     "STR_EXTRAS_DESC_NO_TITLE_MUSIC",
-    "STR_EXTRAS_DESC_EXPRESSIVE_FACES",
 ];
 
 /// A line's description (what ticking it changes; for the preset line, what the preset in use is).
