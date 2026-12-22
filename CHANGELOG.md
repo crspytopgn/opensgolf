@@ -8,7 +8,7 @@ Almost everything OpenSGolf adds to the original game is **off until you switch 
 unless you choose otherwise. Most of it is in Preferences: *Extras* holds the extras and presets (also on the title menu), *Graphics* holds
 Enhanced graphics and HD.
 
-## Unreleased
+## 0.9.27 (22 December 2026)
 
 - **Grass tufts and path lights while zooming** (Enhanced graphics): the grass, the evening lamps along the paths and
   beside buildings, and the fireflies now grow and shrink with the course instead of staying one size on the screen. So do
