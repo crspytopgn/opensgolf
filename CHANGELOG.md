@@ -8,6 +8,13 @@ Almost everything OpenSGolf adds to the original game is **off until you switch 
 unless you choose otherwise. Most of it is in Preferences: *Extras* holds the extras and presets (also on the title menu), *Graphics* holds
 Enhanced graphics and HD.
 
+## 0.9.26 (22 December 2026)
+
+- **Customise Golfer:** the sky and grass behind the golfer no longer move when you pick a custom face, and square
+  patches of the page no longer cut into the face or the round buttons.
+- **Aim line while zooming:** the pro's aim line, and balls in flight with their trails, now keep their height over the
+  course at every zoom instead of sinking or jumping as you zoom.
+
 ## 0.9.25 (20 December 2026)
 
 - **Enhanced graphics on laptops:** much faster on built-in graphics (Intel, AMD's laptop chips). The Smooth pixel-art
