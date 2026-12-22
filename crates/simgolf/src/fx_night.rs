@@ -38,6 +38,34 @@ fn hash(w: &[u32]) -> u32 {
     crate::fx_light::hash_of(w)
 }
 
+/// Where a lamp at a building's `corner` (a little outside its walls, `walls` = x0, z0, x1, z1) can stand: there, or where
+/// that is past the land's edge or in the water, round the corner beside one of its walls. None when neither side is `ground`.
+fn lamp_by(corner: (f32, f32), walls: (f32, f32, f32, f32), ground: impl Fn(f32, f32) -> bool) -> Option<(f32, f32)> {
+    let (x, z) = corner;
+    let (x0, z0, x1, z1) = walls;
+    let e = 0.1 * TILE_SIZE;
+    [(x, z), (x.clamp(x0 + e, x1 - e), z), (x, z.clamp(z0 + e, z1 - e))].into_iter().find(|&(x, z)| ground(x, z))
+}
+
+/// The parts of a pool of light (`c` its centre, `rad` its half width) that lie on the land, as boxes x0, z0, x1, z1: the
+/// whole of it, or cut along the tiles where it reaches past the edge, so no light hangs in the sky beyond.
+fn pool_parts(t: &sg_core::terrain::Terrain, c: (f32, f32), rad: f32, land: impl Fn(i32, i32) -> bool) -> Vec<[f32; 4]> {
+    let (x0, z0, x1, z1) = (c.0 - rad, c.1 - rad, c.0 + rad, c.1 + rad);
+    let ((a0, b0), (a1, b1)) = (t.tile_of(x0, z0), t.tile_of(x1, z1));
+    let tiles = || (b0..=b1).flat_map(move |b| (a0..=a1).map(move |a| (a, b)));
+    if tiles().all(|(a, b)| land(a, b)) {
+        return vec![[x0, z0, x1, z1]];
+    }
+    let h = TILE_SIZE * 0.5;
+    tiles()
+        .filter(|&(a, b)| land(a, b))
+        .map(|(a, b)| {
+            let (x, z) = t.tile_centre(a, b);
+            [x0.max(x - h), z0.max(z - h), x1.min(x + h), z1.min(z + h)]
+        })
+        .collect()
+}
+
 /// The evening's lights at day phase `p` for `theme` (fireflies on parkland and tropical courses, more in summer when the
 /// month is known).
 pub fn evening(a: &mut Atmos, p: f32, theme: u8, month: Option<f32>) {
@@ -219,6 +247,11 @@ impl App {
         t
     }
 
+    /// Whether a tile is part of the course's land: on the map and not past the property.
+    fn fx_on_land(&self, a: i32, b: i32) -> bool {
+        self.terrain.inside(a, b) && self.terrain.type_at(a, b) != sg_core::land::T_OUT as i32
+    }
+
     /// Where the lamps stand (world x, z): at the two outer corners (on the screen) of each building and the clubhouse, and
     /// every few tiles along the paths.
     fn fx_lamp_spots(&self) -> Vec<(f32, f32)> {
@@ -240,7 +273,12 @@ impl App {
                 let sx = |c: &(f32, f32)| m[0] * c.0 + m[8] * c.1;
                 let left = corners.iter().min_by(|a, b| sx(a).total_cmp(&sx(b)));
                 let right = corners.iter().max_by(|a, b| sx(a).total_cmp(&sx(b)));
-                out.extend(left.into_iter().chain(right).copied());
+                let (x1, z1) = (x0 + s * TILE_SIZE, z0 + s * TILE_SIZE);
+                let dry = |x: f32, z: f32| {
+                    let (a, b) = t.tile_of(x, z);
+                    self.fx_on_land(a, b) && !matches!(t.type_at(a, b), 17..=19)
+                };
+                out.extend(left.into_iter().chain(right).filter_map(|&c| lamp_by(c, (x0, z0, x1, z1), dry)));
             }
         }
         let seed = self.fx_seed();
@@ -272,17 +310,14 @@ impl App {
         let s = crate::fx::settings();
         let dot = crate::fx::gpu(g).dot;
         let mut v: Vec<Vert> = Vec::new();
+        let beyond = self.beyond.mesh.is_some();
         let pool = |v: &mut Vec<Vert>, x: f32, z: f32, y: f32, rad: f32, a: f32| {
             let c = [1.0, 0.78, 0.45, a];
-            let p = |dx: f32, dz: f32, tu: f32, tv: f32| Vert::new(x + dx, y, z + dz, tu, tv).col(c);
-            v.extend_from_slice(&[
-                p(-rad, -rad, 0.0, 0.0),
-                p(rad, -rad, 1.0, 0.0),
-                p(rad, rad, 1.0, 1.0),
-                p(-rad, -rad, 0.0, 0.0),
-                p(rad, rad, 1.0, 1.0),
-                p(-rad, rad, 0.0, 1.0),
-            ]);
+            let p = |px: f32, pz: f32| Vert::new(px, y, pz, (px - x + rad) / (2.0 * rad), (pz - z + rad) / (2.0 * rad)).col(c);
+            // the land drawn past the property (beyond.rs) takes the light too
+            for [x0, z0, x1, z1] in pool_parts(&self.terrain, (x, z), rad, |a, b| beyond || self.fx_on_land(a, b)) {
+                v.extend_from_slice(&[p(x0, z0), p(x1, z0), p(x1, z1), p(x0, z0), p(x1, z1), p(x0, z1)]);
+            }
         };
         let lamps = if s.evening_lights { self.fx_lamp_spots() } else { Vec::new() };
         for (x, z) in lamps {
@@ -429,6 +464,20 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lamps_keep_to_the_land() {
+        let walls = (0.0, 0.0, 2.0 * TILE_SIZE, 2.0 * TILE_SIZE);
+        let e = 0.3 * TILE_SIZE;
+        let c = (-e, -e);
+        assert_eq!(lamp_by(c, walls, |_, _| true), Some(c), "open ground: at the corner");
+        // the map's edge along the building's left wall: along its back wall instead
+        let (x, z) = lamp_by(c, walls, |x, _| x >= 0.0).expect("a place");
+        assert!(x > 0.0 && z == -e);
+        let (x, z) = lamp_by(c, walls, |_, z| z >= 0.0).expect("a place");
+        assert!(z > 0.0 && x == -e);
+        assert_eq!(lamp_by(c, walls, |x, z| x >= 0.0 && z >= 0.0), None, "in the map's corner: none");
+    }
 
     #[test]
     fn a_framed_pane_glows() {

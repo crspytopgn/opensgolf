@@ -253,6 +253,8 @@ impl App {
                 let s = c[i] * (1.0 + (spring[i] - 1.0) * fresh);
                 let s = s + (l * straw[i] - s) * gold;
                 let s = c[i] + (s - c[i]) * green;
+                // a little richer than the ground's average, as the green blades in the pictures are
+                let s = (s + (s - l) * 0.3).max(0.0);
                 s + (white[i] - s) * a.snow.clamp(0.0, 1.0) * 0.5
             })
         };
@@ -342,25 +344,26 @@ fn mean_colour(img: &Rgba) -> Option<[f32; 3]> {
     (n > 0).then(|| sum.map(|s| s as f32 / n as f32 / 255.0))
 }
 
-/// The tufts, side by side: in each a dozen thin curved blades fanning out of one root, dark at the foot, where they melt
+/// The tufts, side by side: in each six or seven curved blades fanning out of one root, dark at the foot, where they melt
 /// into the ground over a soft patch of shade, and lighter towards the tips. In greys, coloured as they are drawn.
 fn tuft_sheet() -> Rgba {
     let (cw, h) = (TUFT_W * TUFT_TEXELS, TUFT_H * TUFT_TEXELS);
     let w = cw * TUFTS;
     let mut px = vec![0u8; w * h * 4];
-    let edge = 0.5 / TUFT_TEXELS as f32;
+    let edge = 0.3 / TUFT_TEXELS as f32;
     for i in 0..TUFTS {
         // a blade: its root, how far its tip leans, its height, its shade and half its width at the root, in art pixels;
         // the farther ones first, lighter and taller, the nearer ones over them
         let r = |j: u32| hash(0x7475_6674 ^ i as u32, j);
-        let n = 9 + (r(0) * 4.0) as u32;
+        let n = 6 + (r(0) * 2.0) as u32;
         let blades: Vec<[f32; 5]> = (0..n)
             .map(|b| {
                 let q = |j: u32| r(10 + b * 8 + j);
-                let lean = (q(0) - 0.5) * 2.0;
-                let root = lean * 1.2 + (q(1) - 0.5) * 1.6;
-                let height = (4.2 + 4.0 * q(2)) * (1.0 - 0.45 * lean.abs());
-                [root, lean * 4.2, height, 0.80 + 0.35 * q(3), 0.42 + 0.22 * q(4)]
+                // spread evenly over the fan, so each blade can be told from the next
+                let lean = ((b as f32 + 0.3 + 0.4 * q(0)) / n as f32 - 0.5) * 2.0;
+                let root = lean * 1.9 + (q(1) - 0.5) * 0.6;
+                let height = (5.0 + 2.6 * q(2)) * (1.0 - 0.4 * lean.abs());
+                [root, lean * 3.0, height, 0.78 + 0.34 * q(3), 0.44 + 0.14 * q(4)]
             })
             .collect();
         for y in 0..h {
@@ -370,7 +373,7 @@ fn tuft_sheet() -> Rgba {
                 let fy = (h as f32 - y as f32 - 0.5) / TUFT_TEXELS as f32 - TUFT_FOOT;
                 // the shade on the ground under it
                 let d = ((fx / 4.2).powi(2) + (fy / 1.6).powi(2)).sqrt();
-                let (mut grey, mut alpha) = (0.35f32, 0.38 * (1.0 - smoothstep(0.2, 1.0, d)));
+                let (mut grey, mut alpha) = (0.35f32, 0.30 * (1.0 - smoothstep(0.2, 1.0, d)));
                 for &[root, lean, height, shade, half] in &blades {
                     let s = fy / height;
                     if !(0.0..1.0).contains(&s) {
@@ -380,8 +383,8 @@ fn tuft_sheet() -> Rgba {
                     let slope = 2.0 * lean * s / height;
                     let off = (fx - root - lean * s * s).abs() / (1.0 + slope * slope).sqrt();
                     let wide = half * (1.0 - s * s).max(0.0) + 0.08;
-                    let cover = (1.0 - smoothstep(wide - edge, wide + edge * 1.5, off)) * smoothstep(0.0, 0.22, s) * 0.92;
-                    let g = shade * (0.46 + 0.78 * s);
+                    let cover = (1.0 - smoothstep(wide - edge, wide + edge * 1.5, off)) * smoothstep(0.0, 0.1, s);
+                    let g = shade * (0.44 + 0.62 * s);
                     let a = cover + alpha * (1.0 - cover);
                     if a > 0.0 {
                         grey = (g * cover + grey * alpha * (1.0 - cover)) / a;

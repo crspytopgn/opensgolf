@@ -458,8 +458,8 @@ blades stood out from the painted ground they grow on.
 - **Sizes**: what is drawn in the art's pixels here, on the water, round the balls and as the evening's lamps and fireflies
   is sized by the camera's own zoom (`App::art_scale`), not the nearest of the original's three levels (`App::exe_zoom`,
   which is for rules), so it grows and shrinks with the course and the sprites at every step of a smooth zoom.
-- **Grass tufts**: eight small clumps of thin, curved, soft-edged blades, made at the start (`fx_life.rs` `tuft_sheet`) in
-  greys, dark at the root over a soft patch of shade and lighter at the tips. Each is coloured with the average colour of
+- **Grass tufts**: eight small clumps of six or seven curved, smooth-edged blades, made at the start (`fx_life.rs` `tuft_sheet`) in
+  greys, dark at the root over a soft patch of shade and lighter at the tips. Each is coloured with a richer shade of the average colour of
   the theme's own rough or deep rough picture, with the seasons, snow, time of day and cloud shadows the ground has.
 - **Birds of prey**: now and then one or two of the theme's bird (eagle on parkland, vulture in the desert, pelican in the
   tropics, hawk on links courses) wheel in wide circles over the course for a while, with the original fly-over's sprite
