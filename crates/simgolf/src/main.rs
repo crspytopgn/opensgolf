@@ -856,6 +856,9 @@ fn open_screen(app: &mut App, screen: Option<&str>) {
             } else if let Some(&g) = list.get(n.min(list.len().saturating_sub(1))) {
                 app.card = Some(g);
                 app.card_ui.story = s.starts_with("cardstory");
+                if app.card_ui.story {
+                    story_beats(app, g);
+                }
                 if s.starts_with("cardsnap") {
                     // the card's Take Snapshot: the SimFoto of that golfer
                     app.card = None;
@@ -874,6 +877,42 @@ fn open_screen(app: &mut App, screen: Option<&str>) {
             app.test_title_screen(s, true);
         }
         _ => {}
+    }
+}
+
+/// Test hook for stills of the story page (--screen cardstory): SG_STORY="FILE;1,0;1,1;..." shows the first story whose
+/// file name holds FILE, told so far with one scene and reply (0 the worst) a hole from the first hole on.
+fn story_beats(app: &mut App, g: usize) {
+    let Ok(v) = std::env::var("SG_STORY") else { return };
+    let mut parts = v.split(';');
+    let file = parts.next().unwrap_or("");
+    let stories = &mut app.club.stories;
+    let Some(name) = stories.texts.keys().filter(|n| !file.is_empty() && n.contains(file)).min().cloned() else {
+        println!("SG_STORY: no story file {file}: {:?}", stories.texts.keys());
+        return;
+    };
+    // a loaded game keeps its own table: a file it does not list takes its first slot
+    let story = stories.slots.iter().position(|n| *n == name).unwrap_or_else(|| {
+        stories.slots[0] = name;
+        0
+    });
+    let p = app.club.g[g].partner.clamp(0, sg_core::golfer::SLOTS as i32 - 1) as usize;
+    let (owner, other) = if app.club.g[g].flags & sg_core::golfer::flag::STORY != 0 { (g, p) } else { (p, g) };
+    for who in [g, p] {
+        app.club.g[who].story = story as i32;
+    }
+    for (hole, beat) in (1..19).zip(parts) {
+        let (scene, reply) = beat.split_once(',').unwrap_or((beat, "0"));
+        app.club.g[owner].story_hole[hole] = scene.trim().parse().unwrap_or(0);
+        app.club.g[other].hole_mood[hole] = reply.trim().parse::<u8>().unwrap_or(0).min(4) * 8 + 1;
+        // (the golfers would go home from a hole that is not open)
+        if app.club.holes[hole].par == 0 {
+            app.club.holes[hole] = app.club.holes[1].clone();
+            app.club.next_hole = app.club.next_hole.max(hole as i32 + 1);
+        }
+        for who in [g, p] {
+            app.club.g[who].hole = app.club.g[who].hole.max(hole as i32);
+        }
     }
 }
 

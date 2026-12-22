@@ -12,24 +12,29 @@ use crate::ui::{rgb, Screen as Ui};
 use sg_core::lang::{tr, trf};
 
 /// Where the scorecard goes: the cover cut (drawn at (297, 493) on the Player panel) moved to sit under the golfer card,
-/// centred on it (the card spans x 236 to 638) and clear of its story page and Profile button (down to y 340).
+/// centred on it (the card spans x 236 to 638) and clear of its story page and Profile button (down to y 340). A story page
+/// grown for a long story (screens_ui.rs `layout_story`) moves it down, and takes its place when there is no room left
+/// above the dock's panels (`LOWEST`).
 const D: (f32, f32) = (-112.0, -145.0);
 const COVER: (f32, f32, f32, f32) = (297.0, 300.0, 503.0, 122.0);
 const COVER_AT: (f32, f32) = (297.0, 493.0);
+const LOWEST: f32 = 484.0;
 
 impl App {
-    /// The live scorecard's rectangle while the golfer card is open (none with the extra off).
+    /// The live scorecard's rectangle while the golfer card is open (none with the extra off, or under a long story).
     pub fn live_card_rect(&self) -> Option<Rect> {
         if !crate::extras::live_scorecards() {
             return None;
         }
         let gi = self.card?;
-        (self.club.g[gi].hole > 0).then_some(Rect::new(COVER_AT.0 + D.0, COVER_AT.1 + D.1, COVER.2, COVER.3))
+        let r = Rect::new(COVER_AT.0 + D.0, COVER_AT.1 + D.1 + self.story_grow(gi), COVER.2, COVER.3);
+        (self.club.g[gi].hole > 0 && r.y + r.h <= LOWEST).then_some(r)
     }
 
     /// The scorecard of golfer `gi`'s round under the golfer card.
     pub fn draw_live_scorecard(&self, g: &mut Gfx, s: &Ui, gi: usize) {
         let Some(r) = self.live_card_rect() else { return };
+        let d = (D.0, r.y - COVER_AT.1);
         let im = &self.panel_art.player;
         if im.tex.is_some() {
             crate::panels_ui::blit(g, s, im, COVER, r.x, r.y);
@@ -40,8 +45,8 @@ impl App {
         let h = self.club.g[gi].hole;
         let where_ =
             if (1..19).contains(&h) { trf("STR_SCORECARD_ON_HOLE", &[("HOLE", &h)]) } else { tr("STR_SCORECARD_FINISHED").to_string() };
-        crate::player_panel::draw_card_heads(g, s, D, [(334.0, tr("STR_SCORECARD_LIVE")), (334.0, &where_)]);
-        self.draw_card_rows(g, s, gi, D, false, true);
+        crate::player_panel::draw_card_heads(g, s, d, [(334.0, tr("STR_SCORECARD_LIVE")), (334.0, &where_)]);
+        self.draw_card_rows(g, s, gi, d, false, true);
     }
 }
 
