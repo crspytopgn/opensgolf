@@ -142,6 +142,24 @@ impl App {
         (self.zoom / ZOOM_UNIT).clamp(far_zoom() / ZOOM_UNIT, 4.0)
     }
 
+    /// The zoom that heights in the air (a ball in flight, the pro's aim line) are drawn at, in the exe's steps, where the
+    /// original's own whole-pixel heights do not apply: with a camera that eases or stands between or past the original's
+    /// three levels, or is tilted. It is the camera's own zoom, not the nearest level (`exe_zoom`), which left the height the
+    /// same on the screen while the course grew and then jumped to the next level's. None at the original's own views.
+    pub(crate) fn air_scale(&self) -> Option<f32> {
+        let z = self.view_zoom() / ZOOM_UNIT;
+        let height = self.sprite_warp().height;
+        let original = !self.smooth_cam() && height == 1.0 && (z - self.exe_zoom()).abs() < 1e-3;
+        (!original).then_some(z * height)
+    }
+
+    /// How far up the screen a ball `h` high is drawn, in 800 x 600 pixels, without the exe's whole-pixel steps
+    /// (sg_core::flight::ball_lift).
+    pub(crate) fn ball_height_px(&self, h: f32) -> f32 {
+        let zoom = self.air_scale().unwrap_or_else(|| self.exe_zoom());
+        sg_core::course::HEIGHT_STEP_PX as f32 * zoom * h / 5.0 / 16.0
+    }
+
     /// Screen point (800 x 600) of a map point in 1/1024 tile units, on the ground.
     pub(crate) fn screen_units(&self, x: i32, y: i32) -> (f32, f32) {
         let (wx, wz) = self.units_to_world(x, y);
@@ -714,5 +732,29 @@ mod tests {
         assert_eq!(tint15([0, 0, 0], RED_TINT), [123, 0, 0]);
         // the low bit of each half is dropped: 5-bit 3 gives 1
         assert_eq!(tint15([24, 24, 24], 0), [8, 8, 8]);
+    }
+
+    #[test]
+    fn heights_in_the_air_follow_the_cameras_zoom() {
+        use crate::enhanced::Settings;
+        let was = crate::enhanced::settings();
+        let mut a = App::with_clock(std::path::PathBuf::new(), 4242);
+        // Classic at the original's levels: the exe's own whole-pixel heights
+        crate::enhanced::set(Settings { enabled: false, ..was });
+        for z in [1.0, 2.0, 4.0] {
+            a.zoom = ZOOM_UNIT * z;
+            assert_eq!(a.air_scale(), None, "zoom {z}");
+        }
+        // past the original's closest (More zoom and tilt) they grow with the course
+        a.zoom = ZOOM_UNIT * 16.0;
+        assert!((a.air_scale().unwrap() - 16.0).abs() < 1e-3);
+        // the smooth camera: the same height over the course at every zoom, between the levels too
+        crate::enhanced::set(Settings { enabled: true, smooth_camera: true, ..was });
+        for z in [1.0, 1.4, 1.42, 2.0, 2.8, 2.9, 4.0, 11.0] {
+            a.zoom = ZOOM_UNIT * z;
+            a.enh.view_zoom = a.zoom;
+            assert!((a.ball_height_px(160.0) / z - 10.0).abs() < 1e-3, "zoom {z}");
+        }
+        crate::enhanced::set(was);
     }
 }

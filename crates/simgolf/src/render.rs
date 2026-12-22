@@ -132,7 +132,12 @@ impl App {
         let opt = self.club.planner.option;
         // a left-handed pro's draw and fade bend the other way (the Left-handed golfers extra)
         let line = sg_core::pro::aim_line((gg.bx, gg.by), &p, self.club.hand_bend(gi, opt));
-        Some((line, sg_core::pro::aim_lifts(p.distance, opt, self.exe_zoom())))
+        let lifts = match self.air_scale() {
+            // the shape at the original's closest zoom, scaled with the course
+            Some(k) => sg_core::pro::aim_lifts(p.distance, opt, 4.0).into_iter().map(|l| l * k / 4.0).collect(),
+            None => sg_core::pro::aim_lifts(p.distance, opt, self.exe_zoom()),
+        };
+        Some((line, lifts))
     }
 
     /// The pro's aim line (0x41bbe1): from the ball, bending with the shot type, drawn white over a dark copy; and a box on
@@ -790,7 +795,8 @@ impl App {
             quad(g, ground, -half, 1.0 - half, side, side, black);
             let lift = match smooth {
                 // the height between ticks, not stepped to whole pixels
-                Some((_, _, h)) => sg_core::course::HEIGHT_STEP_PX as f32 * self.exe_zoom() * h / 5.0 / 16.0 * px,
+                Some((_, _, h)) => self.ball_height_px(h) * px,
+                None if self.air_scale().is_some() => self.ball_height_px(gl.bz as f32) * px,
                 None => sg_core::flight::ball_lift(gl.bz, self.exe_zoom()) * px,
             };
             let ball = [bx + ux * lift, gy + uy * lift, bz + uz * lift];
