@@ -1786,6 +1786,8 @@ impl App {
         let mut edge: BTreeMap<usize, (TextureId, Vec<Vert>)> = BTreeMap::new();
         // the Curved ground extra: the tiles with a border in them, from pictures of their own
         let curved = self.curved_tiles(g);
+        // and the hills behind the water, for its reflections (fx_hills.rs)
+        self.fx_hills_begin();
         for y in 0..self.terrain.h {
             for x in 0..self.terrain.w {
                 tris.clear();
@@ -1822,7 +1824,9 @@ impl App {
                         let key = *order.entry(Some(wet.tex)).or_insert(next);
                         edge.entry(key).or_insert_with(|| (wet.tex, Vec::new())).1.extend(on(wet, 0.5));
                     }
-                    map.entry(key).or_insert_with(|| (cell.ground.tex, Vec::new())).1.extend(on(&cell.ground, 0.0));
+                    let ground = on(&cell.ground, 0.0);
+                    self.fx_hills_tile(x, y, cell.ground.tex, &ground);
+                    map.entry(key).or_insert_with(|| (cell.ground.tex, Vec::new())).1.extend(ground);
                     continue;
                 }
                 for t in &tris {
@@ -1836,10 +1840,13 @@ impl App {
                     let key = *order.entry(tex).or_insert(next);
                     let m = if fx_water && crate::fx::is_water_tex(t.tex_type) { &mut water } else { &mut map };
                     let e = m.entry(key).or_insert_with(|| (tex.unwrap_or(g.white), Vec::new()));
-                    e.1.extend(t.v.iter().map(Self::to_vert));
+                    let v = t.v.each_ref().map(Self::to_vert);
+                    e.1.extend(v);
+                    self.fx_hills_tile(x, y, tex.unwrap_or(g.white), &v);
                 }
             }
         }
+        self.fx_hills_end();
         self.batches = Self::upload(g, map);
         if crate::fx::active() || self.fx.has_water() {
             let water = Self::upload(g, water);
@@ -5008,6 +5015,8 @@ impl App {
         self.turned(quarters as f32 * 90.0);
         // the sand traps' pictures turn with the view (Terrain.dll's phase)
         self.dirty |= self.terrain.ty.contains(&7);
+        // the hills mirrored in the water are laid out for the side the view is from (fx_hills.rs)
+        self.dirty |= self.fx_hills_wanted();
         // so does the cliff round the property (only the sides facing the camera are built)
         self.dirty |= self.terrain.ty.contains(&20);
         // the flower beds pick their pieces by how their neighbours lie on the screen (decor::flower_bed), and landmark 3

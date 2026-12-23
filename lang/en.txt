@@ -1600,7 +1600,7 @@ STR_ENHANCED_DESC_FX_WINDOW_LIGHTS      :With Time of day: the buildings' window
 STR_ENHANCED_DESC_FX_SPRINKLERS         :With Time of day: sprinklers water the fairways and greens at first light.
 STR_ENHANCED_DESC_FX_CLOUDS             :Soft cloud shadows drift over the course and dim what is under them.
 STR_ENHANCED_DESC_FX_HAZE               :Far parts of the view fade towards the horizon's colour, more when zoomed out.
-STR_ENHANCED_DESC_FX_REFLECTIONS        :Trees, buildings and golfers reflect in the water, with ripples and sun glitter.
+STR_ENHANCED_DESC_FX_REFLECTIONS        :Trees, buildings, golfers and hills reflect in the water, with ripples and sun glitter.
 STR_ENHANCED_DESC_FX_TILT_SHIFT         :Blurs the top and bottom of the screen for a miniature look.
 STR_ENHANCED_DESC_FX_GRADING            :Adds gentle contrast, richer colour and a tint for each theme, with slightly darker corners.
 STR_ENHANCED_DESC_FX_BLOOM              :Makes the brightest parts (sparkle, white sand, highlights) glow a little.

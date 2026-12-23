@@ -964,12 +964,14 @@ pub struct FxWorld {
     /// The water in the Curved ground extra's pictures (curved.rs), blended over them.
     water_edge: Vec<crate::app::Batch>,
     lightmap: Option<TextureId>,
+    /// The same as a picture, for the light on the hills mirrored in the water (fx_hills.rs).
+    pub(crate) lm_picture: Option<Rgba>,
     lightmap_key: u64,
     lm_size: (u32, u32),
     /// The light map's part that the sun does not change, and the one being made beside the game.
     lm_ground: Option<(u64, std::sync::Arc<LightGround>)>,
     lm_wait: Option<std::sync::mpsc::Receiver<(u64, Rgba)>>,
-    lm_rect: [f32; 4],
+    pub(crate) lm_rect: [f32; 4],
     post: Option<PostTargets>,
     /// (sprite, frame) -> (the classic shadow texture it was made from, the softened one).
     shadows: HashMap<(usize, usize), (TextureId, TextureId)>,
@@ -1019,6 +1021,8 @@ pub struct FxWorld {
     pub(crate) cloud_acc: [f32; 2],
     /// The evening lights: windows' glow per sprite frame (fx_night.rs).
     pub(crate) night: crate::fx_night::NightState,
+    /// The hills mirrored in the water (fx_hills.rs).
+    pub(crate) hills: crate::fx_hills::Hills,
     /// The lamps of the frame and their light on the water (fx_lamplight.rs).
     pub(crate) lamplight: crate::fx_lamplight::LamplightState,
     /// The bodies of water and each tile's distance from the land (fx_water.rs).
@@ -1090,9 +1094,6 @@ impl App {
         self.fx.mist_level = mist_level(&self.terrain);
         self.fx_lightmap(g, false);
         self.fx_detail_map(g);
-        if s.reflections {
-            self.fx_water_near();
-        }
         if s.water_life || s.spray {
             self.fx_ponds();
         }
@@ -1187,7 +1188,7 @@ impl App {
         }
         // one still being made is of the ground as it was
         self.fx.lm_wait = None;
-        self.fx_put_lightmap(g, key, &img);
+        self.fx_put_lightmap(g, key, img);
     }
 
     /// Takes the light map made beside the game when it is ready.
@@ -1196,16 +1197,16 @@ impl App {
         match rx.try_recv() {
             Ok((key, img)) => {
                 self.fx.lm_wait = None;
-                self.fx_put_lightmap(g, key, &img);
+                self.fx_put_lightmap(g, key, img);
             }
             Err(std::sync::mpsc::TryRecvError::Disconnected) => self.fx.lm_wait = None,
             Err(std::sync::mpsc::TryRecvError::Empty) => {}
         }
     }
 
-    fn fx_put_lightmap(&mut self, g: &mut Gfx, key: u64, img: &Rgba) {
+    fn fx_put_lightmap(&mut self, g: &mut Gfx, key: u64, img: Rgba) {
         if let Some(f) = std::env::var_os("SG_FX_DUMP") {
-            sg_core::png::write_png(std::path::Path::new(&f), img);
+            sg_core::png::write_png(std::path::Path::new(&f), &img);
         }
         let size = (img.w, img.h);
         match self.fx.lightmap.filter(|_| self.fx.lm_size == size) {
@@ -1222,6 +1223,7 @@ impl App {
             }
         }
         self.fx.lightmap_key = key;
+        self.fx.lm_picture = Some(img);
         let (w, h) = (self.terrain.w as f32 * TILE_SIZE, self.terrain.h as f32 * TILE_SIZE);
         self.fx.lm_rect = [-w * 0.5, -h * 0.5, 1.0 / w, 1.0 / h];
     }
@@ -1311,12 +1313,12 @@ impl App {
         // the shadows cast on the ground, which the water draws on itself (fx_shadow.rs)
         self.fx_cast_shadows(g, &Uniforms::flat(proj, mv));
         // what stands round the water, drawn mirrored for the water shader (fx_reflect.rs)
-        let reflt = if s.reflections && self.fx.has_water() { self.fx_reflections(g, proj, mv, false) } else { None };
+        let reflt = if s.reflections && self.fx.has_water() { self.fx_reflections(g, proj, mv, Some(lit)) } else { None };
         // the lamps and lit windows mirrored in it (fx_lamplight.rs)
         self.fx_find_lamps();
         let lights = if s.reflections && self.fx.has_water() { self.fx_mirrored_lights(g, proj, mv) } else { None };
         // and everything on the screen mirrored about its own feet, for the puddles (fx_reflect.rs, fx_glsl.rs `wetted`)
-        let prefl = if s.puddle_reflections && atm.wet > 0.02 && atm.puddles > 0.0 { self.fx_reflections(g, proj, mv, true) } else { None };
+        let prefl = if s.puddle_reflections && atm.wet > 0.02 && atm.puddles > 0.0 { self.fx_reflections(g, proj, mv, None) } else { None };
         let upp = 2.0 / (proj.0[0] * self.draw_w).max(1e-6);
         // the target's own pixels, for gl_FragCoord (fewer than the window's with a lower render resolution, render_scale.rs)
         let px = render_size().unwrap_or((self.draw_w, self.draw_h));

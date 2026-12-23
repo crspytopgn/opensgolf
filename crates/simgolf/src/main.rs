@@ -64,6 +64,7 @@ mod fx_dawn;
 mod fx_fireworks;
 mod fx_glsl;
 mod fx_heat;
+mod fx_hills;
 mod fx_lamplight;
 mod fx_life;
 mod fx_light;

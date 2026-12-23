@@ -27,6 +27,19 @@ pub(crate) fn mirrored_at(mvp: &[f32; 16], x: f32, y: f32, z: f32, level: f32) -
     (y >= level - 1.0 && w > 0.0).then(|| (row(0) / w, row(1) / w))
 }
 
+/// How something on the ground is mirrored in the water ([`App::fx_mirror`]).
+#[derive(Clone, Copy)]
+pub(crate) struct Mirror {
+    /// The water's level.
+    pub level: f32,
+    /// How far its mirrored ground point is moved along the ground (x, z), with the hill it stands on.
+    pub moved: (f32, f32),
+    /// How much higher it is mirrored than it is.
+    pub higher: f32,
+    /// How much of it shows.
+    pub shown: f32,
+}
+
 /// The render target in `slot`, made, or made again when its size changes.
 pub(crate) fn target(g: &mut Gfx, slot: &mut Option<(TextureId, RenderPass, (u32, u32))>, size: (u32, u32)) -> (TextureId, RenderPass) {
     if slot.is_some_and(|r| r.2 != size) {
@@ -308,15 +321,33 @@ impl App {
         self.fx.water_near.get(k).copied().flatten().filter(|_| !mixed)
     }
 
+    /// How something standing on the ground at (x, z) is mirrored in the water: by its own place when it is near it, and with
+    /// the hill it is on (fx_hills.rs). None away from water.
+    pub(crate) fn fx_mirror(&self, x: f32, z: f32) -> Option<Mirror> {
+        let near = self.fx_mirror_level(x, z);
+        let hill = self.fx_hill_spot(x, self.terrain.height_at(x, z), z);
+        match (near, hill) {
+            (None, None) => None,
+            (Some(level), None) => Some(Mirror { level, moved: (0.0, 0.0), higher: 0.0, shown: 1.0 }),
+            // (further off than what stands by the water, it fades as its hill does)
+            (near, Some(hill)) => {
+                let shown = if near.is_some() { 1.0 } else { hill.shown };
+                (shown > 0.0).then_some(Mirror { shown, ..hill })
+            }
+        }
+    }
+
     /// Draws the reflections into their target (made or resized as needed) and returns it; the frame's own pass is
     /// resumed afterwards. None when nothing stands near the water on the screen.
     ///
-    /// With `puddles` (Reflections in the puddles, the port's own) it draws the puddles' target instead: everything standing
+    /// `ground` is the ground's light, for the hills (fx_hills.rs). Without it (Reflections in the puddles, the port's own) this draws the puddles' target: everything standing
     /// on the screen, each mirrored about the ground at its own feet, which the terrain shader shows only in the puddles
     /// (fx_glsl.rs `wetted`). A puddle is a level patch of water lying on the ground, so the ground's height under a thing
     /// is the puddle's surface where its reflection falls.
-    pub(crate) fn fx_reflections(&mut self, g: &mut Gfx, proj: &Mat4, mv: &Mat4, puddles: bool) -> Option<TextureId> {
-        if !self.show_props || self.props.is_empty() {
+    pub(crate) fn fx_reflections(&mut self, g: &mut Gfx, proj: &Mat4, mv: &Mat4, ground: Option<&Uniforms>) -> Option<TextureId> {
+        let puddles = ground.is_none();
+        let hills = !puddles && self.fx_hills_on();
+        if (!self.show_props || self.props.is_empty()) && !hills {
             return None;
         }
         self.fx_water_near_ready();
@@ -331,8 +362,14 @@ impl App {
         let smooth = crate::enhanced::smooth_motion();
         let water = sg_core::course::t::WATER as i32;
         // what is mirrored: standing sprites near water, not in it (the water's own sprites), on or just off the screen
-        let mut items: Vec<(f32, usize, f32, f32, f32, f32)> = Vec::new();
-        for (i, p) in self.props.iter().enumerate() {
+        struct Item {
+            key: f32,
+            prop: usize,
+            at: (f32, f32, f32),
+            mirror: Mirror,
+        }
+        let mut items: Vec<Item> = Vec::new();
+        for (i, p) in self.props.iter().enumerate().filter(|_| self.show_props) {
             if p.hidden || p.flat || p.beyond > 0.0 || p.bed.is_some() || p.weed || p.body.is_none() || self.scenery_hidden(p) {
                 continue;
             }
@@ -341,28 +378,31 @@ impl App {
             if !self.terrain.inside(tx, ty) || self.terrain.type_at(tx, ty) == water {
                 continue;
             }
-            let level = if puddles {
-                self.terrain.height_at(x, z)
-            } else {
-                let Some(level) = self.fx_mirror_level(x, z) else { continue };
-                level
-            };
             let gy = self.terrain.height_at(x, z) + lift;
+            let mirror = if puddles {
+                Mirror { level: self.terrain.height_at(x, z), moved: (0.0, 0.0), higher: 0.0, shown: 1.0 }
+            } else {
+                let Some(m) = self.fx_mirror(x, z) else { continue };
+                m
+            };
+            let level = mirror.level;
+            let (mx, mz) = (x + mirror.moved.0, z + mirror.moved.1);
             if gy < level - 1.0 {
                 continue;
             }
-            let my = 2.0 * level - gy;
-            let cw = mvp[3] * x + mvp[7] * my + mvp[11] * z + mvp[15];
-            let (cx, cy) = ((mvp[0] * x + mvp[4] * my + mvp[8] * z + mvp[12]) / cw, (mvp[1] * x + mvp[5] * my + mvp[9] * z + mvp[13]) / cw);
+            let my = 2.0 * level - gy - mirror.higher;
+            let cw = mvp[3] * mx + mvp[7] * my + mvp[11] * mz + mvp[15];
+            let (cx, cy) =
+                ((mvp[0] * mx + mvp[4] * my + mvp[8] * mz + mvp[12]) / cw, (mvp[1] * mx + mvp[5] * my + mvp[9] * mz + mvp[13]) / cw);
             if cx.abs() > 1.6 || !(-2.5..=1.3).contains(&cy) {
                 continue;
             }
-            items.push((m[2] * x + m[6] * gy + m[10] * z, i, x, z, lift, level));
+            items.push(Item { key: m[2] * x + m[6] * gy + m[10] * z, prop: i, at: (x, z, lift), mirror });
         }
-        if items.is_empty() {
+        if items.is_empty() && !hills {
             return None;
         }
-        items.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+        items.sort_by(|a, b| a.key.total_cmp(&b.key));
         // the target: half the frame's size (low quality: a third, high: full)
         let s = crate::fx::settings();
         let div = [3.0, 2.0, 1.0][s.quality.min(2) as usize];
@@ -377,12 +417,18 @@ impl App {
         // blurred by the ripples anyway: the pixel-art scaler is not worth its cost here
         crate::fx::pause_scaler(true);
         let u = Uniforms::flat(proj, mv);
+        if let Some(lit) = ground.filter(|_| hills) {
+            // the hills behind the water, and what stands on them over them
+            let rot = crate::fx::view_rotation(self);
+            let light = if self.fx.atmos.tinted { self.fx.atmos.sun_w } else { crate::fx::to_world(&rot, self.light_eye()) };
+            self.fx_hills_draw(g, &u, lit, light, [rot[2], rot[6], rot[10]]);
+        }
         let quarter = ((self.view_rot() / 90.0).round() as i32 % 4 + 4) % 4;
         let vscale = crate::ui::view_scale(self.draw_w, self.draw_h);
         let upp = 2.0 / (proj.0[0] * self.draw_w).max(1e-6);
         let px = upp * vscale;
-        for &(_, i, x, z, lift, level) in &items {
-            let p = self.props[i].clone();
+        for &Item { prop, at: (x, z, lift), mirror: Mirror { level, moved, higher, shown }, .. } in &items {
+            let p = self.props[prop].clone();
             let Some(si) = p.body else { continue };
             let view = self.prop_view(&p, si, quarter);
             let fi = self.sprites[si].s.frame_index(view, p.frame);
@@ -402,9 +448,9 @@ impl App {
             let k = SPRITE_UNITS_PER_PIXEL * p.scale;
             let (l, r, t, b) = (-ax * k, (w - ax) * k, ay * k, -(h - ay) * k);
             // the ground point mirrored in the water's plane, with the exe's screen offset (flipped up and down)
-            let gy = self.terrain.height_at(x, z) + lift;
+            let gy = self.terrain.height_at(x, z) + lift + higher;
             let (ox, oy) = (p.shift.0 * px, -p.shift.1 * px);
-            let (bx, by, bz) = (x + rx * ox - ux * oy, 2.0 * level - gy + ry * ox - uy * oy, z + rz * ox - uz * oy);
+            let (bx, by, bz) = (x + moved.0 + rx * ox - ux * oy, 2.0 * level - gy + ry * ox - uy * oy, z + moved.1 + rz * ox - uz * oy);
             // a mirrored prop (a left-handed golfer's swing) is reflected mirrored
             let flip = if p.mirror { -1.0 } else { 1.0 };
             // an upright thing is flipped up and down about its mirrored ground point. A level one (the blimp) keeps the
@@ -421,7 +467,7 @@ impl App {
                 // a little darker than the thing itself
                 let v = q.map(|(cx, cy, tu, tv, a)| {
                     let cy = if lies_level { -t - b - cy } else { cy };
-                    at((cx, cy, tu, tv), [tint[0] * 0.95, tint[1] * 0.95, tint[2] * 0.97, 0.95 * a])
+                    at((cx, cy, tu, tv), [tint[0] * 0.95, tint[1] * 0.95, tint[2] * 0.97, 0.95 * a * shown])
                 });
                 g.quad(Mode::Flat, Some(tex), &u, v);
             }
@@ -431,7 +477,7 @@ impl App {
                     let e = crate::fx_night::GLOW_PAD as f32 * k;
                     for q in flipped.quads(l - e, r + e, t + e, b - e, bend) {
                         let night = self.fx.atmos.night;
-                        let v = q.map(|(cx, cy, tu, tv, a)| at((cx, cy, tu, tv), [0.95, 0.9, 0.82, 0.9 * a * night]));
+                        let v = q.map(|(cx, cy, tu, tv, a)| at((cx, cy, tu, tv), [0.95, 0.9, 0.82, 0.9 * a * night * shown]));
                         g.quad(Mode::Flat, Some(glow), &u, v);
                     }
                 }
