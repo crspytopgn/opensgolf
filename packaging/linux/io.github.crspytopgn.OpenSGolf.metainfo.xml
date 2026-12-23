@@ -107,6 +107,11 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="0.9.28" date="2026-12-23">
+      <description>
+        <p>Enhanced graphics: trees and buildings are lit from the sun's side, lamps and lit windows shine on the water, buildings are mirrored properly in it, and shadows end where your land does and ripple on water. It is faster when zoomed part of the way out, and shows the whole day the first time you switch it on. Golfers' faces match the news beside a message and are bigger when you point at one. A preset now stays a preset when you update.</p>
+      </description>
+    </release>
     <release version="0.9.27" date="2026-12-22">
       <description>
         <p>Enhanced graphics: the grass tufts are softer, and the grass, evening lamps and fireflies grow and shrink with the course as you zoom. Lamps no longer stand past the edge of your land. The View Story page grows to hold a long story.</p>
