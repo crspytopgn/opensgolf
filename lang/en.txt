@@ -3568,7 +3568,7 @@ STR_PRESET_CUSTOM                       :Custom
 STR_EXTRAS_PRESET                       : Preset: {VALUE}
 STR_PRESET_DESC_ORIGINAL                :Turns every OpenSGolf extra off: the game exactly as it was. Click for the next preset; your pause and control settings stay as they are.
 STR_PRESET_DESC_HELPERS                 :Recommended. Turns on every helper and look (People, reports, autosave, hole flyover, path styles, turning buildings...) and nothing that changes play.
-STR_PRESET_DESC_OPENSGOLF               :Everything in Original + helpers, plus OpenSGolf's new gameplay: weather that matters, forward and middle tees, a second course once your 18 holes are open, higher staff limits and animals to buy.
+STR_PRESET_DESC_OPENSGOLF               :Everything in Original + helpers, plus OpenSGolf's new gameplay: weather that matters, forward and middle tees, a second course once your 18 holes are open, higher staff limits, animals to buy, setting a hole's par and buying land when you like.
 STR_PRESET_DESC_CUSTOM                  :Your own choice of options. Click to step through the presets; Custom brings your own choice back.
 STR_EXTRAS_TAG_EXPERIMENTAL             :Experimental
 STR_EXTRAS_CALENDAR                     : Calendar: {VALUE}
@@ -3627,6 +3627,9 @@ STR_FX_SUN_SHAFTS                       :Sun shafts
 STR_ENHANCED_FX_WET_SHINE               : Wet shine after rain
 STR_ENHANCED_DESC_FX_WET_SHINE          :In and after rain, buildings, rocks, trees and carts darken a little and catch a wet shine along their tops, drying off as the ground dries. Needs Rain on some days. Only the look: play is unchanged.
 STR_FX_WET_SHINE                        :Wet shine
+STR_ENHANCED_FX_PLAYED_WEATHER          : Show the weather the game plays
+STR_ENHANCED_DESC_FX_PLAYED_WEATHER     :With the Weather that matters extra: the rain, snow and desert heat your golfers play in are drawn, even with Rain and Heat waves off here. Without the extra it does nothing.
+STR_FX_PLAYED_WEATHER                   :The weather the game plays
 
 # The showcase fly-over (the port's own, showcase.rs; docs/PLAYING.md)
 STR_CTL_SHOWCASE                        :Showcase: fly over the course hole by hole

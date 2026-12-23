@@ -435,8 +435,9 @@ Select Difficulty (the world map for Sandbox Mode) has a **Game** box next to Co
 - **Original + helpers** (recommended): every helper and every look on, nothing that changes how the game plays.
 - **OpenSGolf**: the helpers and looks, plus OpenSGolf's own additions to play with: weather that matters, forward and
   middle tees, a second course once your 18 holes are open, hole boundaries, higher staff limits, staff reach that grows
-  with the map, turning buildings, buyable animals and golfers who quit coming back (not more visitors, hardcore, left-handed golfers, set par, the cut content, the calendar
-  or the sandbox switches, which you tick yourself).
+  with the map, turning buildings, buyable animals, golfers who quit coming back and, from 0.9.28, set par, keeping the
+  land offer, eyesore demolition and moving the clubhouse (not more visitors, walk-ins, hardcore, left-handed golfers,
+  curved ground, the cut content, the calendar or the sandbox switches, which you tick yourself).
 - **Custom**: your own mix, as you ticked it in Preferences. Once you have a mix of your own, Custom brings it back after
   you tried a preset; until then the Game box skips it.
 
@@ -1910,12 +1911,14 @@ is on (an always-wet course is a storm day on about four days in ten). `SG_GALLE
 
 ### Time of day and weather
 
-With *Time of day* on, a day of light lasts three game months (about four and a half minutes at normal speed; *Day
+With *Time of day* on (the default from 0.9.28; settings saved before keep it as it was), a day of light lasts three game months (about four and a half minutes at normal speed; *Day
 length* on the Atmosphere page picks short, one month as in the first versions, normal, or long, six months): the day
 opens in the morning, has a long midday in the
 original's light, a golden afternoon, a sunset and a short blue dusk, then the next month dawns. The sun swings round the
 front of the view, so shadows lengthen sideways rather than down the screen, and the course never gets darker than an
-easy-to-read dusk; the interface is not touched. *Rain* follows the property's climate
+easy-to-read dusk; the interface is not touched. *Show the weather the game plays* (Weather page, on) draws the
+rain, snow and heat waves of the *Weather that matters* extra while it is on, with *Rain* and *Heat waves* off too.
+*Rain* follows the property's climate
 (rarely in the desert, often in Ireland, Scotland and Wales) and each year is wetter or drier than usual, the same days
 whenever the save is loaded; the light dims and the shadows fade while it rains. *Mist* lies in
 hollows and over water, thick at dawn and gone by late morning with the time of day (a light mist all day without it).
@@ -1962,7 +1965,8 @@ The looks added in 0.5 (the port's own; docs/ENHANCED.md has the details), each 
   whole size the picture stays at the one below (x1 on 1920 x 1080), so it suits big and 4K screens best; with Enhanced
   graphics on, its own smoothing options (smooth interface art, the pixel-art scaler) still apply when they are ticked.
 
-Five looks added in 0.9.18 (the port's own; drawing only, off by default):
+Six looks added in 0.9.18 (the port's own; drawing only; from 0.9.28 all but the mowing stripes and the storm clouds are
+on by default):
 
 - *Stars, shooting stars and glowing night balls* (with the time of day; Atmosphere): after dusk stars come out in
   the sky past the course (more of it shows with the camera tilted or zoomed out) and now and then a star shoots across.
