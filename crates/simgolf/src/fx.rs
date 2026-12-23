@@ -485,6 +485,12 @@ pub fn set_render_size(size: Option<(f32, f32)>) {
     RENDER_SIZE.with(|r| r.set(size));
 }
 
+/// The size of the picture the course is being drawn at, for the targets that go with it (the shadows, the reflections):
+/// the window's, or less with a lower render resolution (render_scale.rs).
+pub(crate) fn course_size(w: f32, h: f32) -> (f32, f32) {
+    render_size().map_or((w, h), |(rw, rh)| (rw.min(w), rh.min(h)))
+}
+
 /// The size of the target being drawn when it is not the window (None: the window).
 pub fn render_size() -> Option<(f32, f32)> {
     RENDER_SIZE.with(|r| r.get())
@@ -551,6 +557,7 @@ pub(crate) fn theme_look(exe_theme: u8) -> &'static Look {
 // ---- GPU state (in Gfx) -------------------------------------------------------------------------------------------------------
 
 #[repr(C)]
+#[derive(PartialEq)]
 pub(crate) struct ScalerUniforms {
     pub(crate) mvp: [f32; 16],
     pub(crate) sp: [f32; 4],
@@ -877,32 +884,29 @@ pub fn baked_for(ctx: &dyn RenderingBackend, batch: &[Vert], tex: TextureId, u: 
         return None;
     }
     let scale = crate::gfx::batch_scale(ctx, batch, tex, u)?;
-    crate::fx_bake::lookup(ctx, tex, scale, colours).map(|(t, _)| t)
+    crate::fx_bake::lookup(ctx, tex, scale, colours)
 }
 
-/// Draw state for a batch of flat quads drawn with the scaler: sets the pipeline, bindings and uniforms and returns true, or
-/// returns false (the caller draws the classic way) when the picture is not magnified, is text, or the batch is not quads.
+/// Draw state for a batch of flat quads drawn with the scaler: the pipeline and uniforms, or None (the
+/// caller draws the classic way) when the picture is not magnified, is text, or the batch is not quads.
 /// The magnification is measured on the batch's first quad edge (its first two vertices). `colours`: how the texture holds
 /// its colours (TEX_STRAIGHT, TEX_PREMUL or TEX_SDF; with the last two the batch's vertex colours are premultiplied and the
 /// output is too).
-#[allow(clippy::too_many_arguments)]
-pub fn apply_scaler(
+pub(crate) fn scaler_draw(
     ctx: &mut Box<dyn RenderingBackend>,
     fx: &mut Option<Box<FxGpu>>,
     batch: &[Vert],
-    vb: BufferId,
-    ib: BufferId,
     tex: TextureId,
     u: &Uniforms,
     colours: u8,
-) -> bool {
+) -> Option<(Pipeline, ScalerUniforms)> {
     if batch.len() < 6 || PLAIN.with(|p| p.borrow().contains(&tex)) {
-        return false;
+        return None;
     }
     let (tw, th) = ctx.texture_size(tex);
-    let Some(scale) = crate::gfx::batch_scale(&**ctx, batch, tex, u) else { return false };
+    let scale = crate::gfx::batch_scale(&**ctx, batch, tex, u)?;
     if scale < 1.05 {
-        return false;
+        return None;
     }
     // edge-directed rules need room to show; at low magnifications and on the lowest quality the sharp filter does it (the
     // Smooth filter interpolates, so it already helps from a little magnification on)
@@ -915,19 +919,16 @@ pub fn apply_scaler(
     if fx.is_none() {
         *fx = Some(Box::new(FxGpu::new(&mut **ctx)));
     }
-    let Some(f) = fx.as_deref() else { return false };
-    // the Smooth filter's picture made once at about this size (fx_bake.rs): drawn as a plain premultiplied picture
+    let f = fx.as_deref()?;
     let (straight, pm) = if mode == SCALER_SMOOTH { (&f.smooth, &f.smooth_pm) } else { (&f.scaler, &f.scaler_pm) };
-    ctx.apply_pipeline(if colours != TEX_STRAIGHT { pm } else { straight });
-    ctx.apply_bindings(&Bindings { vertex_buffers: vec![vb], index_buffer: ib, images: vec![tex] });
-    ctx.apply_uniforms(UniformsSource::table(&ScalerUniforms {
+    let uniforms = ScalerUniforms {
         mvp: u.mvp,
         sp: [tw as f32, th as f32, scale, mode as f32],
         alpha_ref: u.alpha_ref,
         soft: if mode != SCALER_SHARP { SOFT_EDGE.with(|s| s.get()) } else { SOFT_SHARP.with(|s| s.get()) },
         pm: colours as f32,
-    }));
-    true
+    };
+    Some((if colours != TEX_STRAIGHT { *pm } else { *straight }, uniforms))
 }
 
 // ---- world state (in App) -----------------------------------------------------------------------------------------------------

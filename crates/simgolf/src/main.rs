@@ -3791,15 +3791,18 @@ impl Stage {
         let color = self.g.ctx.new_render_texture(params(TextureFormat::RGBA8));
         let depth = self.g.ctx.new_render_texture(params(TextureFormat::Depth));
         let pass = self.g.ctx.new_render_pass(color, Some(depth));
-        // one frame first (shaders compiled, targets made), then wait for it
-        self.draw_frame(Some(pass));
+        // some frames first (shaders compiled, targets made, the Smooth filter's pictures made, fx_bake.rs), then wait for them
+        for _ in 0..8 {
+            self.draw_frame(Some(pass));
+        }
         let mut raw = vec![0u8; (w * h * 4) as usize];
         self.g.ctx.texture_read_pixels(color, &mut raw);
         // the process's CPU time too (Linux): with a software renderer that is the drawing's cost, whatever else runs
         let cpu = || {
             let st = std::fs::read_to_string("/proc/self/stat").unwrap_or_default();
+            // (the process's state, a letter, is not a number: user and system time are the 11th and 12th that are)
             let f: Vec<f64> = st.rsplit(')').next().unwrap_or("").split_whitespace().filter_map(|x| x.parse().ok()).collect();
-            (f.get(11).copied().unwrap_or(0.0) + f.get(12).copied().unwrap_or(0.0)) * 10.0
+            (f.get(10).copied().unwrap_or(0.0) + f.get(11).copied().unwrap_or(0.0)) * 10.0
         };
         let (t0, c0) = (now(), cpu());
         for _ in 0..n {

@@ -46,4 +46,8 @@ Also there: a pipeline with `Comparison::LessOrEqual` and no depth write is dept
 pipeline that does not write), for the water, paths and mud lying on the ground behind a hill or a cliff's top.
 So is one with `Comparison::Greater`, for the cast shadows, which darken only where ground was drawn.
 
+`pause_render_pass` (also in `src/graphics.rs`) ends a pass that goes on later in the frame without resolving its
+multisampling: Enhanced graphics leaves the course's pass for the reflections and the shadows, and each resolve in
+between was the whole screen's.
+
 Drop this copy when an upstream release carries the fixes.

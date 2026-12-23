@@ -294,6 +294,9 @@ impl RenderingBackend for Counting {
     fn end_render_pass(&mut self) {
         self.0.end_render_pass()
     }
+    fn pause_render_pass(&mut self) {
+        self.0.pause_render_pass()
+    }
     fn commit_frame(&mut self) {
         self.0.commit_frame()
     }

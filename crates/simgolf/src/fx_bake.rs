@@ -1,7 +1,7 @@
 //! The Smooth pixel-art scaler's pictures made once (the port's own; fx_smooth.rs). The Smooth filter reads sixteen texels
 //! and weighs them for every pixel it draws, every frame: on built-in graphics at a big screen's size that alone took
 //! three quarters of the frame. Its result only depends on the picture and its magnification, so here each magnified
-//! picture is filtered once, into a texture of its own at a whole magnification (2, 3 or 4 times), and drawn from then on
+//! picture is filtered once, into a texture of its own at a set magnification (1.5, 2, 3 or 4 times), and drawn from then on
 //! as a plain premultiplied picture, which costs no more than Classic's. The magnification it is drawn at is never far
 //! from the one it was made at (between 0.75 and 1.3 times it), so plain bilinear filtering keeps it as sharp.
 //!
@@ -27,7 +27,7 @@ const MAKE_AT_MOST: usize = 64;
 /// Pictures waiting to be made at most.
 const MAX_WANTED: usize = 512;
 
-/// A picture, the whole magnification it is made at and how its colours are held (fx.rs TEX_*).
+/// A picture, twice the magnification it is made at (3, 4, 6 or 8) and how its colours are held (fx.rs TEX_*).
 type Key = (TextureId, u8, u8);
 
 struct Made {
@@ -50,31 +50,46 @@ thread_local! {
     static STATE: RefCell<State> = RefCell::new(State::default());
 }
 
-/// The whole magnification a picture drawn at `scale` is made at, or None when it is not worth making (too little
+/// Twice the magnification a picture drawn at `scale` is made at, or None when it is not worth making (too little
 /// magnified, or so much that bilinear filtering from the largest made size would blur it).
-fn whole(scale: f32) -> Option<u8> {
+fn made_at(scale: f32) -> Option<u8> {
+    if (1.2..1.5).contains(&scale) {
+        return Some(3);
+    }
     let m = scale.round().clamp(2.0, 4.0);
     let k = scale / m;
-    (scale >= 1.2 && (0.75..=1.3).contains(&k)).then_some(m as u8)
+    (scale >= 1.2 && (0.75..=1.3).contains(&k)).then_some(m as u8 * 2)
 }
 
-/// The made picture for `tex` drawn at `scale` (the picture and the magnification it was made at), or None: the caller
+/// The size of a side of `n` texels made at `twice` / 2 times.
+fn side(n: u32, twice: u8) -> u32 {
+    (n * twice as u32).div_ceil(2)
+}
+
+/// Whether the pictures are not made, so that the live filter can be compared with them (SG_FX_NO_BAKE, asked once: this
+/// is looked at for every sprite).
+fn off() -> bool {
+    static OFF: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *OFF.get_or_init(|| std::env::var_os("SG_FX_NO_BAKE").is_some())
+}
+
+/// The made picture for `tex` drawn at `scale`, or None: the caller
 /// draws with the live filter, and the picture is made for the next frames.
-pub fn lookup(ctx: &dyn RenderingBackend, tex: TextureId, scale: f32, colours: u8) -> Option<(TextureId, f32)> {
-    if std::env::var_os("SG_FX_NO_BAKE").is_some() {
+pub fn lookup(ctx: &dyn RenderingBackend, tex: TextureId, scale: f32, colours: u8) -> Option<TextureId> {
+    if off() {
         return None;
     }
-    let m = whole(scale)?;
+    let m = made_at(scale)?;
     let key = (tex, m, colours);
     STATE.with(|s| {
         let mut s = s.borrow_mut();
         let frame = s.frame;
         if let Some(made) = s.made.get_mut(&key) {
             made.used = frame;
-            return Some((made.tex, m as f32));
+            return Some(made.tex);
         }
         let (w, h) = ctx.texture_size(tex);
-        if w * m as u32 <= MAX_SIDE && h * m as u32 <= MAX_SIDE && s.wanted.len() < MAX_WANTED && !s.wanted.contains(&key) {
+        if side(w, m) <= MAX_SIDE && side(h, m) <= MAX_SIDE && s.wanted.len() < MAX_WANTED && !s.wanted.contains(&key) {
             s.wanted.push(key);
         }
         None
@@ -103,7 +118,7 @@ pub fn make_wanted(g: &mut crate::gfx::Gfx) {
         if tw == 0 || th == 0 {
             continue;
         }
-        let (w, h) = (tw * key.1 as u32, th * key.1 as u32);
+        let (w, h) = (side(tw, key.1), side(th, key.1));
         if made_px > 0 && made_px + (w as u64 * h as u64) > PIXELS_PER_FRAME {
             left.push(key);
             continue;
@@ -181,7 +196,7 @@ fn make(g: &mut crate::gfx::Gfx, key: Key, (tw, th): (u32, u32), (w, h): (u32, u
     let mvp = Mat4::ortho(0.0, 1.0, 0.0, 1.0, -1.0, 1.0);
     g.ctx.apply_uniforms(UniformsSource::table(&crate::fx::ScalerUniforms {
         mvp: mvp.0,
-        sp: [tw as f32, th as f32, m as f32, crate::fx::SCALER_SMOOTH as f32],
+        sp: [tw as f32, th as f32, m as f32 * 0.5, crate::fx::SCALER_SMOOTH as f32],
         alpha_ref: -1.0,
         soft: crate::fx::soft_edge(),
         // straight pictures in, premultiplied out (fx_smooth.rs pm 3); the others are premultiplied out already
@@ -219,13 +234,18 @@ mod tests {
     use super::*;
 
     #[test]
-    fn pictures_are_made_at_the_nearest_whole_magnification() {
-        assert_eq!(whole(1.1), None);
-        assert_eq!(whole(1.5), Some(2));
-        assert_eq!(whole(2.67), Some(3));
-        assert_eq!(whole(3.9), Some(4));
-        assert_eq!(whole(5.0), Some(4));
+    fn pictures_are_made_near_the_size_they_are_drawn_at() {
+        assert_eq!(made_at(1.1), None);
+        assert_eq!(made_at(1.2), Some(3));
+        assert_eq!(made_at(1.49), Some(3));
+        assert_eq!(made_at(1.5), Some(4));
+        assert_eq!(made_at(2.67), Some(6));
+        assert_eq!(made_at(3.9), Some(8));
+        assert_eq!(made_at(5.0), Some(8));
         // far past the largest: the live filter
-        assert_eq!(whole(6.0), None);
+        assert_eq!(made_at(6.0), None);
+        // none in between is left to the live filter
+        assert!((120..=520).all(|s| made_at(s as f32 / 100.0).is_some()));
+        assert_eq!((side(59, 3), side(76, 3), side(59, 4)), (89, 114, 118));
     }
 }
