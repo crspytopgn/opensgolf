@@ -6,8 +6,10 @@
 //! the clips do not use. The copy is a sprite like any other, so its cast shadow, its reflection, the lamps' light, the
 //! mist and the pixel-art scaler all follow without knowing about it.
 //!
-//! The golfers' right hand carries the club; the left one is free, and it has palette entries of its own (the glove), so
-//! where it is in each frame is read from the picture ([`Hold`]). The shaft rises from that hand past the shoulder.
+//! The golfers' right hand carries the club; the left one is free. In the art that arm hangs and swings, so in the copy it is
+//! painted out ([`without_arm`]: the hand has palette entries of its own, the glove) and drawn bent, the hand round the
+//! shaft in front of the left shoulder. Hand, shaft and canopy are one stiff piece in space ([`Carry`]), on
+//! that side of the head: it rises and falls with the chest and sways with each step.
 use crate::app::{App, GlSprite};
 use sg_core::bodies::Outfit;
 use sg_core::sprites::{Frame, Kind, Sprite};
@@ -31,10 +33,9 @@ const CLEAR: u8 = 255;
 const UP: f32 = 0.766;
 const AWAY: f32 = 0.643;
 /// The umbrella against the golfer, whose picture is one high: how wide it reaches from its middle, how high its dome
-/// stands, and how far its near edge hangs below the top of the head.
+/// stands.
 const REACH: f32 = 0.44;
 const DOME: f32 = 0.18;
-const OVER: f32 = 0.06;
 
 /// The panels' colours, two for each umbrella.
 const COLOURS: [[[u8; 3]; 2]; 8] = [
@@ -90,156 +91,243 @@ fn facing(view: i32) -> (f32, f32) {
     (c, s)
 }
 
-/// Where the umbrella is held in one frame, in the picture's pixels.
-#[derive(Clone, Copy, Debug, PartialEq)]
-struct Hold {
-    /// The top of the head and its middle.
-    head: (f32, f32),
-    /// The left hand, and whether the shaft is drawn over the body (else behind it).
-    hand: (f32, f32),
-    near: bool,
+/// A place round the golfer: across the screen to the right, away from the viewer along the ground, and up.
+type Place = [f32; 3];
+
+fn dot(a: Place, b: Place) -> f32 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 
-/// The middle of the pixels of `rows` whose entry is one of `which`, and how many there are.
-fn middle(idx: &[u8], w: usize, rows: std::ops::Range<usize>, which: impl Fn(u8) -> bool) -> (f32, f32, usize) {
-    let (mut x, mut y, mut n) = (0, 0, 0);
-    for r in rows {
-        for (c, _) in idx[r * w..(r + 1) * w].iter().enumerate().filter(|(_, &i)| which(i)) {
-            (x, y, n) = (x + c, y + r, n + 1);
-        }
-    }
-    let k = n.max(1) as f32;
-    (x as f32 / k + 0.5, y as f32 / k + 0.5, n)
+fn cross(a: Place, b: Place) -> Place {
+    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
 }
 
-/// Where the umbrella is held in every frame of a clip, and how high the golfer's picture is.
-fn holds(s: &Sprite, female: bool) -> Option<(Vec<Hold>, f32)> {
+/// `a` and `k` times `b`.
+fn along(a: Place, b: Place, k: f32) -> Place {
+    [a[0] + k * b[0], a[1] + k * b[1], a[2] + k * b[2]]
+}
+
+fn unit(a: Place) -> Place {
+    along([0.0; 3], a, 1.0 / dot(a, a).sqrt().max(1e-6))
+}
+
+/// Where a place is in the picture: across, and up.
+fn seen(p: Place) -> (f32, f32) {
+    (p[0], UP * p[2] + AWAY * p[1])
+}
+
+/// How an umbrella is carried in a clip. The lean is to the front and the sway is what each step adds, in degrees: to and
+/// fro with every step, and from side to side with every other as the weight goes from foot to foot.
+#[derive(Clone, Copy)]
+struct Carry {
+    lean: f32,
+    to_and_fro: f32,
+    side: f32,
+}
+
+/// Walking, walking tired and standing, in the order of `HELD_IN`.
+const CARRY: [Carry; 3] = [
+    Carry { lean: -4.0, to_and_fro: 3.0, side: 4.0 },
+    Carry { lean: 3.0, to_and_fro: 4.0, side: 6.0 },
+    Carry { lean: -7.0, to_and_fro: 0.0, side: 1.5 },
+];
+
+/// The arm that holds it, from the middle of the chest, by the golfer's height: to the front, to the left and up.
+const SHOULDER: Place = [0.0, 0.13, 0.08];
+const ELBOW: Place = [-0.02, 0.19, -0.1];
+const HAND: Place = [0.11, 0.17, 0.01];
+/// The shaft from the hand to the middle of the rim, and the handle below the hand.
+const SHAFT_LONG: f32 = 0.75;
+const HANDLE_LONG: f32 = 0.07;
+
+/// The entries of a golfer's shirt and skin, light to dark.
+const SHIRT: std::ops::Range<u8> = 0..20;
+const SKIN: std::ops::Range<u8> = 40..60;
+
+/// A golfer's clip as the umbrella needs it: the middle of the chest in every frame (the picture's pixels) and how high
+/// the golfer is.
+struct Figure {
+    chests: Vec<(f32, f32)>,
+    tall: f32,
+}
+
+fn figure(s: &Sprite, club_from: u8) -> Option<Figure> {
     let (w, h, per) = (s.w as usize, s.h as usize, s.frames_per_view.max(1) as usize);
     let frames: Vec<&[u8]> = (0..s.frames.len()).map(|i| s.indexed(i)).collect::<Option<_>>()?;
-    if s.views != 8 || frames.len() < 8 * per || frames.iter().any(|f| f.len() != w * h) {
+    if s.views != 8 || frames.len() != 8 * per || frames.iter().any(|f| f.len() != w * h) {
         return None;
     }
-    // the glove's entries, and those of the club and the shoes after them (the club can be held higher than the head)
-    let glove = if female { 90..97 } else { 80..87 };
-    let body = |i: u8| i < glove.end;
-    let glove = |i: u8| glove.contains(&i);
-    let heads: Vec<(f32, f32)> = frames
-        .iter()
-        .map(|f| {
-            let top = (0..h).find(|&r| f[r * w..(r + 1) * w].iter().any(|&i| body(i)))?;
-            Some((middle(f, w, top..(top + 5).min(h), body).0, top as f32))
-        })
-        .collect::<Option<_>>()?;
-    let tall = heads.iter().map(|p| s.anchor_y as f32 - p.1).sum::<f32>() / heads.len() as f32;
+    // (the club can be held higher than the head)
+    let top = |f: &&[u8]| (0..h).find(|&r| f[r * w..(r + 1) * w].iter().any(|&i| i < club_from));
+    let tops: Vec<usize> = frames.iter().map(top).collect::<Option<_>>()?;
+    let tall = s.anchor_y as f32 - tops.iter().sum::<usize>() as f32 / tops.len() as f32;
     if tall < 8.0 {
         return None;
     }
-    // the glove where it shows
-    let seen: Vec<Option<(f32, f32)>> =
-        frames.iter().map(|f| Some(middle(f, w, 0..h, glove)).filter(|m| m.2 >= 2).map(|m| (m.0, m.1))).collect();
-    // where the hand is on the body, from every frame that shows it: how far to the front, to the left and up
-    // (least squares over what is seen across the screen: up it a height and a depth look the same)
-    let (mut ff, mut fl, mut ll, mut f, mut l, mut up, mut n) = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
-    for (i, p) in seen.iter().enumerate() {
-        let Some(p) = p else { continue };
-        let (fx, fy) = facing((i / per) as i32);
-        let across = p.0 - heads[i].0;
-        (ff, fl, ll) = (ff + fx * fx, fl - fx * fy, ll + fy * fy);
-        (f, l) = (f + across * fx, l - across * fy);
-        up += s.anchor_y as f32 - p.1;
-        n += 1.0;
-    }
-    let det: f32 = ff * ll - fl * fl;
-    let (front, left, up) = if n >= 8.0 && det > 0.02 * n * n {
-        ((f * ll - l * fl) / det, (l * ff - f * fl) / det, up / n)
-    } else {
-        (0.08 * tall, 0.2 * tall, 0.45 * tall)
+    let shirt = |f: &&[u8]| {
+        let (mut x, mut y, mut n) = (0, 0, 0);
+        for (k, _) in f.iter().enumerate().filter(|(_, i)| SHIRT.contains(i)) {
+            (x, y, n) = (x + k % w, y + k / w, n + 1);
+        }
+        (n > 3).then(|| (x as f32 / n as f32 + 0.5, y as f32 / n as f32 + 0.5))
     };
-    let (front, left) = (front.clamp(-0.1 * tall, 0.3 * tall), left.clamp(0.1 * tall, 0.35 * tall));
-    let hold = |i: usize| {
-        let v = i / per;
-        let (fx, fy) = facing(v as i32);
-        let away = front * fy + left * fx;
-        let guess = (heads[i].0 + front * fx - left * fy, s.anchor_y as f32 - up - AWAY * away);
-        // a view that mostly shows the hand takes it from the picture, and from the frames either side where it is hidden
-        let shows = seen[v * per..(v + 1) * per].iter().flatten().count() * 2 > per;
-        let near = (0..per).flat_map(|d| [(i % per + d) % per, (i % per + per - d) % per]).find_map(|f| seen[v * per + f]);
-        let hand = near.filter(|_| shows).unwrap_or(guess);
-        // (seen from behind, a hand swung in front of the body is out of sight)
-        let before = fy > 0.5 && (hand.0 - heads[i].0).abs() < 0.15 * tall;
-        Hold { head: heads[i], hand, near: away <= 0.05 * tall && !before }
+    let shirts: Vec<(f32, f32)> = frames.iter().map(shirt).collect::<Option<_>>()?;
+    // evened out over the steps either side: a sleeve swinging into sight is not the chest moving
+    let even = |i: usize| {
+        let at = |d: usize| shirts[i / per * per + (i % per + d) % per];
+        let near = [(0, 3.0), (1, 2.0), (2, 1.0), (per - 1, 2.0), (2 * per - 2, 1.0)].map(|(d, k)| (at(d), k / 9.0));
+        near.iter().fold((0.0, 0.0), |a, (p, k)| (a.0 + p.0 * k, a.1 + p.1 * k))
     };
-    Some(((0..frames.len()).map(hold).collect(), tall))
+    Some(Figure { chests: (0..frames.len()).map(even).collect(), tall })
 }
 
-/// The umbrella's panel and shade where it is seen at (x, y up), measured from the middle of its rim, None beside it.
-/// `r` is its reach, `dome` its height and `turn` which way it is turned.
-fn canopy(x: f32, y: f32, r: f32, dome: f32, turn: f32) -> Option<u8> {
-    // the dome is z = dome * (1 - (d / r)^2) over the rim; the line of sight through (x, y) meets it where
-    // y = AWAY * away + UP * z, the root nearer the viewer
-    let (a, b) = (-UP * dome / (r * r), AWAY);
-    let c = UP * dome * (1.0 - (x / r).powi(2)) - y;
-    let root = b * b - 4.0 * a * c;
-    if root < 0.0 {
-        return None;
+/// Takes the hanging left arm out of a frame: the glove and the bare arm above it. Where the body is behind it, its own
+/// colours either side close over the place.
+fn without_arm(idx: &mut [u8], w: usize, tall: f32, glove: std::ops::Range<u8>, chest: (f32, f32)) {
+    let mut arm: Vec<usize> = (0..idx.len()).filter(|&k| glove.contains(&idx[k])).collect();
+    let Some(&low) = arm.last() else { return };
+    // (upwards only: the skin below or level with the hand is a leg's, and above the shoulder the neck's)
+    let top = (chest.1 - 0.06 * tall).max(0.0) as usize;
+    let mut k = 0;
+    while k < arm.len() {
+        let (x, y) = (arm[k] % w, arm[k] / w);
+        k += 1;
+        for (nx, ny) in
+            [(x, y.wrapping_sub(1)), (x.wrapping_sub(1), y.wrapping_sub(1)), (x + 1, y.wrapping_sub(1)), (x.wrapping_sub(1), y), (x + 1, y)]
+        {
+            let n = ny.wrapping_mul(w).wrapping_add(nx);
+            if nx < w && ny < low / w && ny >= top && n < idx.len() && SKIN.contains(&idx[n]) && !arm.contains(&n) {
+                arm.push(n);
+            }
+        }
     }
-    let away = (-b + root.sqrt()) / (2.0 * a);
-    let d = x.hypot(away);
-    let round = away.atan2(x) + turn;
-    // the rim is drawn in between the ribs' tips
-    let panel = round / std::f32::consts::FRAC_PI_4;
-    let mid = (panel - panel.floor() - 0.5).abs() * 2.0;
-    if d > r * (0.92 + 0.08 * mid * mid) {
-        return None;
+    let was = idx.to_vec();
+    for &k in &arm {
+        let row = k / w * w;
+        // (the shirt's and the trousers' entries, with no gap on the way to them)
+        let body = |n: &usize| was[*n] < SKIN.start;
+        let left = (row..k).rev().take_while(|&n| was[n] != CLEAR).find(body);
+        let right = (k + 1..row + w).take_while(|&n| was[n] != CLEAR).find(body);
+        idx[k] = match (left, right) {
+            (Some(l), Some(r)) => was[if k - l <= r - k { l } else { r }],
+            _ => CLEAR,
+        };
     }
-    // lit from the left front and above, as the art is
-    let slope = 2.0 * dome / (r * r);
-    let n = [slope * x, slope * away, 1.0];
-    let long = (n[0] * n[0] + n[1] * n[1] + 1.0).sqrt();
-    let light = (-0.55 * n[0] - 0.35 * n[1] + 0.76 * n[2]) / long;
-    // the ribs and the rim a shade darker
-    let seam = if mid > 0.84 && d > 0.25 * r { 0.12 } else { 0.0 };
-    let shade = ((1.02 - light) * 1.35 + seam).clamp(0.0, 0.999) * SHADES as f32;
-    Some(PANEL[(panel.floor() as i32).rem_euclid(2) as usize] + shade as u8)
+    // a pixel of the arm left by itself goes too
+    let was = idx.to_vec();
+    for k in (0..was.len()).filter(|&k| was[k] < glove.end) {
+        let (x, y) = (k % w, k / w);
+        let near =
+            (y.saturating_sub(1)..(y + 2).min(was.len() / w)).flat_map(|b| (x.saturating_sub(1)..(x + 2).min(w)).map(move |a| b * w + a));
+        if near.filter(|&n| was[n] != CLEAR).count() < 2 {
+            idx[k] = CLEAR;
+        }
+    }
+}
+
+/// An open umbrella about its axis: which way it points, which way it is turned, its reach and its dome's height.
+struct Canopy {
+    axis: Place,
+    turned: [Place; 2],
+    reach: f32,
+    dome: f32,
+}
+
+impl Canopy {
+    fn new(axis: Place, front: Place, reach: f32, dome: f32) -> Canopy {
+        let e = unit(along(front, axis, -dot(front, axis)));
+        Canopy { axis, turned: [e, cross(axis, e)], reach, dome }
+    }
+
+    /// The panel and shade seen at (x, y up) from the middle of the rim, None beside it.
+    fn at(&self, x: f32, y: f32) -> Option<u8> {
+        // the line of sight through (x, y): from = the point on the screen's plane, on towards the viewer
+        let from = [x, AWAY * y, UP * y];
+        let on = [0.0, -UP, AWAY];
+        let line = |e: Place| (dot(from, e), dot(on, e));
+        let (h, (u, v)) = (line(self.axis), (line(self.turned[0]), line(self.turned[1])));
+        // it meets the dome, height = dome * (1 - (d / reach)^2) over the rim, at two places at most
+        let bow = self.dome / (self.reach * self.reach);
+        let a = bow * (u.1 * u.1 + v.1 * v.1);
+        let b = h.1 + 2.0 * bow * (u.0 * u.1 + v.0 * v.1);
+        let c = h.0 - self.dome + bow * (u.0 * u.0 + v.0 * v.0);
+        let root = b * b - 4.0 * a * c;
+        if root < 0.0 {
+            return None;
+        }
+        let meets = if a < 1e-6 { [-c / b, -c / b] } else { [(-b + root.sqrt()) / (2.0 * a), (-b - root.sqrt()) / (2.0 * a)] };
+        // the nearer one is its top; past the rim there, the other is its inside
+        meets.into_iter().enumerate().find_map(|(inside, t)| {
+            let (u, v) = (u.0 + u.1 * t, v.0 + v.1 * t);
+            let d = u.hypot(v);
+            let panel = v.atan2(u) / std::f32::consts::FRAC_PI_4 + 0.5;
+            // the rim is drawn in between the ribs' tips
+            let mid = (panel - panel.floor() - 0.5).abs() * 2.0;
+            if d > self.reach * (0.92 + 0.08 * mid * mid) {
+                return None;
+            }
+            // lit from the left front and above, as the art is
+            let slope = 2.0 * bow;
+            let n = unit(along(along(self.axis, self.turned[0], slope * u), self.turned[1], slope * v));
+            let light = dot(n, [-0.55, -0.35, 0.76]);
+            // the ribs a shade darker, and the inside in shadow
+            let seam = if mid > 0.84 && d > 0.25 * self.reach { 0.12 } else { 0.0 };
+            let shade = ((1.02 - light) * 1.35 + seam + 0.5 * inside as f32).clamp(0.0, 0.999) * SHADES as f32;
+            Some(PANEL[(panel.floor() as i32).rem_euclid(2) as usize] + shade as u8)
+        })
+    }
 }
 
 /// A golfer's clip with an umbrella `open` this far in the left hand, or None for a clip it cannot be read from.
-fn with_umbrella(s: &Sprite, female: bool, open: f32) -> Option<Sprite> {
-    let (holds, tall) = holds(s, female)?;
+fn with_umbrella(s: &Sprite, female: bool, carry: Carry, open: f32) -> Option<Sprite> {
+    // the left hand's entries, and those of the club and the shoes after them
+    let glove = if female { 90..97 } else { 80..87 };
+    let Figure { chests, tall } = figure(s, glove.end)?;
     // folded, it is narrower and stands taller
-    let r = REACH * tall * open;
+    let reach = REACH * tall * open;
     let dome = DOME * tall * (1.0 + 1.6 * (1.0 - open));
-    let near_edge = AWAY * REACH * tall;
     let (w, h, per) = (s.w as usize, s.h as usize, s.frames_per_view.max(1) as usize);
-    // the middle of each frame's rim, on a whole pixel so that it does not shimmer: it keeps its place over a view's steps
-    // but for the head's rise and fall
-    let rims: Vec<(f32, f32)> = holds
-        .iter()
-        .enumerate()
-        .map(|(i, hold)| {
-            let view = &holds[i / per * per..((i / per + 1) * per).min(holds.len())];
-            let across = view.iter().map(|h| h.head.0 * 0.75 + h.hand.0 * 0.25).sum::<f32>() / view.len() as f32;
-            (across.floor() + 0.5, (hold.head.1 + OVER * tall - near_edge).floor() + 0.5)
+    // each frame's umbrella: its hand and the middle of its rim from the chest, and the canopy on its axis. It is one stiff
+    // piece: the canopy goes where the hand and the lean of the shaft put it
+    let place = |v: usize, p: Place| {
+        let (fx, fy) = facing(v as i32);
+        [tall * (p[0] * fx - p[1] * fy), tall * (p[0] * fy + p[1] * fx), tall * p[2]]
+    };
+    let held: Vec<(Place, Place, Canopy)> = (0..s.frames.len())
+        .map(|i| {
+            let v = i / per;
+            let step = (i % per) as f32 / per as f32 * std::f32::consts::TAU;
+            let front = (carry.lean + carry.to_and_fro * (2.0 * step).sin()).to_radians().tan();
+            // (a little to the right too: it is up beside the head, and its near half is over it)
+            let left = (-2.0 + carry.side * step.sin()).to_radians().tan();
+            let axis = unit(place(v, [front, left, 1.0]));
+            let hand = place(v, HAND);
+            let ahead = place(v, [1.0, 0.0, 0.0]);
+            (hand, along(hand, axis, SHAFT_LONG * tall), Canopy::new(axis, ahead, reach, dome))
         })
         .collect();
     // the pictures grow by what reaches out of them
-    let out_by = |f: &dyn Fn(&(f32, f32)) -> f32| rims.iter().map(f).fold(0.0, f32::max).ceil() as usize + 1;
-    let before = out_by(&|p| r - p.0);
-    let after = out_by(&|p| p.0 + r - w as f32);
-    let over = out_by(&|p| near_edge.max(UP * dome) + 2.0 - p.1);
+    let rim = |i: usize| {
+        let (x, up) = seen(held[i].1);
+        (chests[i].0 + x, chests[i].1 - up)
+    };
+    let out_by = |f: &dyn Fn((f32, f32)) -> f32| (0..held.len()).map(|i| f(rim(i))).fold(0.0, f32::max).ceil() as usize + 1;
+    let before = out_by(&|p| reach - p.0);
+    let after = out_by(&|p| p.0 + reach - w as f32);
+    let over = out_by(&|p| (reach.max(dome) + 2.0) - p.1);
     let (nw, nh) = (w + before + after, h + over);
     let mut out =
         Sprite { w: nw as u32, h: nh as u32, anchor_x: s.anchor_x + before as i32, anchor_y: s.anchor_y + over as i32, ..s.clone() };
     for (i, f) in out.frames.iter_mut().enumerate() {
         let Frame::Indexed { idx, pal, kind: Kind::Person, .. } = f else { return None };
-        let hold = holds[i];
         let v = i / per;
-        let rim = (rims[i].0 + before as f32, rims[i].1 + over as f32);
-        let hand = (hold.hand.0 + before as f32, hold.hand.1 + over as f32);
+        without_arm(idx, w, tall, glove.clone(), chests[i]);
         let mut to = vec![CLEAR; nw * nh];
         for y in 0..h {
             to[(y + over) * nw + before..(y + over) * nw + before + w].copy_from_slice(&idx[y * w..(y + 1) * w]);
         }
+        let chest = (chests[i].0 + before as f32, chests[i].1 + over as f32);
+        let (hand, rim, canopy) = &held[i];
         let mut put = |x: f32, y: f32, c: u8, under: bool| {
             if x >= 0.0 && y >= 0.0 && (x as usize) < nw && (y as usize) < nh {
                 let at = &mut to[y as usize * nw + x as usize];
@@ -248,27 +336,57 @@ fn with_umbrella(s: &Sprite, female: bool, open: f32) -> Option<Sprite> {
                 }
             }
         };
-        // the shaft from the hand to under the dome, and a little of the handle below it
-        let from = (hand.1 + 2.0).floor();
-        let to_y = rim.1.floor();
-        let rows = (from - to_y).max(1.0) as usize;
-        for k in 0..=rows {
-            let y = from - k as f32;
-            let t = ((hand.1 - y) / (hand.1 - rim.1).max(1.0)).clamp(-0.2, 1.0);
-            let below = y > hand.1 - 1.0;
-            put(hand.0 + (rim.0 - hand.0) * t, y, if below { HANDLE } else { SHAFT }, !hold.near);
+        // a line between two places, `wide` pixels across
+        let mut line = |a: Place, b: Place, wide: usize, c: u8, under: bool| {
+            let (a, b) = (seen(a), seen(b));
+            let n = ((b.0 - a.0).abs().max((b.1 - a.1).abs()) * 1.5).ceil().max(1.0) as usize;
+            for k in 0..=n {
+                let t = k as f32 / n as f32;
+                let (x, y) = (chest.0 + a.0 + (b.0 - a.0) * t, chest.1 - a.1 - (b.1 - a.1) * t);
+                for d in 0..wide {
+                    put(x + d as f32 - 0.5 * (wide - 1) as f32, y, c, under);
+                }
+            }
+        };
+        // what is further away than the middle of the body goes behind it
+        let far = |a: Place, b: Place| a[1] + b[1] > 0.0;
+        let (shoulder, elbow) = (place(v, SHOULDER), place(v, ELBOW));
+        // the side of the arm turned to the light is the lighter
+        let shade = |range: std::ops::Range<u8>, lit: bool| range.start + range.len() as u8 * if lit { 7 } else { 13 } / 20;
+        let lit = shoulder[0] < 0.0;
+        let thick = if tall > 26.0 { 2 } else { 1 };
+        let tip = along(*rim, canopy.axis, dome + 1.0);
+        let shaft = |line: &mut dyn FnMut(Place, Place, usize, u8, bool)| {
+            line(*hand, tip, 1, SHAFT, far(*hand, *hand));
+            line(along(*hand, canopy.axis, -HANDLE_LONG * tall), *hand, 1, HANDLE, far(*hand, *hand));
+        };
+        let arm = |line: &mut dyn FnMut(Place, Place, usize, u8, bool)| {
+            line(shoulder, elbow, thick, shade(SHIRT, lit), far(shoulder, elbow));
+            line(elbow, *hand, thick, shade(SKIN, lit), far(elbow, *hand));
+            line(*hand, *hand, 2, glove.start + 3, far(*hand, *hand));
+        };
+        // (behind the body only what is still clear is painted, so there the nearer comes first)
+        if far(*hand, *hand) {
+            arm(&mut line);
+            shaft(&mut line);
+        } else {
+            shaft(&mut line);
+            arm(&mut line);
         }
-        let turn = -(v as f32) * std::f32::consts::FRAC_PI_4 + 0.3;
-        for y in 0..nh {
-            for x in 0..nw {
-                let (dx, dy) = (x as f32 + 0.5 - rim.0, rim.1 - (y as f32 + 0.5));
-                if let Some(c) = canopy(dx, dy, r, dome, turn) {
+        let middle = seen(*rim);
+        // (nothing of it is further from the middle than this)
+        let far = reach.max(dome) + 1.0;
+        let span = |mid: f32, n: usize| (mid - far).max(0.0) as usize..((mid + far).max(0.0) as usize + 1).min(n);
+        for y in span(chest.1 - middle.1, nh) {
+            for x in span(chest.0 + middle.0, nw) {
+                let (dx, dy) = (x as f32 + 0.5 - chest.0 - middle.0, chest.1 - middle.1 - (y as f32 + 0.5));
+                if let Some(c) = canopy.at(dx, dy) {
                     put(x as f32, y as f32, c, false);
                 }
             }
         }
-        // its point
-        put(rim.0, rim.1 - UP * dome - 1.0, SHAFT, false);
+        let point = seen(tip);
+        put(chest.0 + point.0, chest.1 - point.1, SHAFT, false);
         let mut p = **pal;
         paint(&mut p, &Outfit::default());
         *f = Frame::Indexed { w: nw as u32, h: nh as u32, idx: to, pal: Arc::new(p), kind: Kind::Person };
@@ -294,12 +412,12 @@ impl App {
     }
 
     /// The copy of golfer clip `body` with an umbrella opened as picture `k` of `OPEN`, made on first use.
-    fn umbrella_clip(&mut self, body: usize, female: bool, k: usize) -> Option<usize> {
+    fn umbrella_clip(&mut self, body: usize, female: bool, carry: Carry, k: usize) -> Option<usize> {
         if let Some(&made) = self.fx.umbrellas.made.get(&(body, k)) {
             return made;
         }
         // (golfers drawn from a content pack's sheet keep the sheet's pictures)
-        let made = if self.pack_art.contains_key(&body) { None } else { with_umbrella(&self.sprites[body].s, female, OPEN[k]) };
+        let made = if self.pack_art.contains_key(&body) { None } else { with_umbrella(&self.sprites[body].s, female, carry, OPEN[k]) };
         let si = made.map(|s| {
             let n = s.frames.len();
             self.sprites.push(GlSprite { s, tex: vec![None; n] });
@@ -328,8 +446,8 @@ impl App {
         for pi in 0..self.props.len() {
             let Some(gi) = self.props[pi].golfer else { continue };
             let (id, _) = self.club.drawn[gi];
-            let look = HELD_IN.into_iter().map(|b| id - b).find(|l| (0..9).contains(l));
-            let (Some(body), Some(look), false) = (self.props[pi].body, look, self.props[pi].hidden) else {
+            let look = HELD_IN.into_iter().zip(CARRY).map(|(b, c)| (id - b, c)).find(|(l, _)| (0..9).contains(l));
+            let (Some(body), Some((look, carry)), false) = (self.props[pi].body, look, self.props[pi].hidden) else {
                 // both hands on the club, or off the course: it is put down
                 held.remove(&gi);
                 continue;
@@ -343,7 +461,7 @@ impl App {
             if shown.is_none() && !up {
                 held.remove(&gi);
             }
-            if let Some(si) = shown.and_then(|k| self.umbrella_clip(body, look >= WOMEN_FROM, k)) {
+            if let Some(si) = shown.and_then(|k| self.umbrella_clip(body, look >= WOMEN_FROM, carry, k)) {
                 self.props[pi].body = Some(si);
             }
         }
@@ -358,7 +476,7 @@ const WOMEN_FROM: i32 = 5;
 mod tests {
     use super::*;
 
-    /// A walking clip of 8 views of two frames: a plain figure 24 high whose gloved hand is at its left side.
+    /// A walking clip of 8 views of two frames: a plain figure 24 high whose bare left arm hangs at its side, the hand in a glove.
     fn walker() -> Sprite {
         let (w, h, foot) = (24usize, 28usize, 26usize);
         let frames = (0..16)
@@ -366,11 +484,18 @@ mod tests {
                 let (fx, fy) = facing(i / 2);
                 let mut idx = vec![CLEAR; w * h];
                 for y in 2..foot {
-                    idx[y * w + 10..y * w + 14].fill(if y < 6 { 65 } else { 5 });
+                    idx[y * w + 10..y * w + 14].fill(match y {
+                        0..6 => 65,
+                        6..16 => 5,
+                        _ => 25,
+                    });
                 }
                 // on the far side of the body the hand is out of sight
                 if fx < 0.5 {
                     let x = (12.0 - 5.0 * fy).round() as usize;
+                    for y in 11..14 {
+                        idx[y * w + x - 1..y * w + x + 1].fill(45);
+                    }
                     idx[14 * w + x - 1..14 * w + x + 1].fill(83);
                 }
                 Frame::Indexed { w: w as u32, h: h as u32, idx, pal: Arc::new([0; 768]), kind: Kind::Person }
@@ -388,58 +513,93 @@ mod tests {
         }
     }
 
-    #[test]
-    fn the_hand_is_found_where_it_shows_and_worked_out_where_it_does_not() {
-        let (holds, tall) = holds(&walker(), false).unwrap();
-        assert_eq!(tall, 24.0);
-        // towards the viewer the left hand is on the screen's right, and away on its left
-        assert!((holds[2].hand.0 - 17.0).abs() < 0.6, "{:?}", holds[2]);
-        assert!((holds[10].hand.0 - 7.0).abs() < 0.6, "{:?}", holds[10]);
-        // walking to the right, it is behind the body
-        assert!(!holds[6].near && holds[14].near);
-        assert!((holds[6].hand.0 - 12.0).abs() < 1.5, "{:?}", holds[6]);
+    /// Where the pixels of `entries` are in frame `i` of the umbrella's picture, from the golfer's feet (across, up).
+    fn middle_of(u: &Sprite, i: usize, entries: std::ops::Range<u8>) -> Option<(f32, f32)> {
+        let w = u.w as usize;
+        let at: Vec<usize> = (0..u.indexed(i)?.len()).filter(|&k| entries.contains(&u.indexed(i).unwrap()[k])).collect();
+        let mean = |f: &dyn Fn(usize) -> usize| at.iter().map(|&k| f(k) as f32).sum::<f32>() / at.len() as f32 + 0.5;
+        (!at.is_empty()).then(|| (mean(&|k| k % w) - u.anchor_x as f32, u.anchor_y as f32 - mean(&|k| k / w)))
     }
 
     #[test]
-    fn an_umbrella_covers_the_head_and_leaves_the_golfer() {
-        let s = walker();
-        for open in OPEN {
-            let u = with_umbrella(&s, false, open).unwrap();
-            assert_eq!((u.views, u.frames_per_view, u.frames.len()), (8, 2, 16));
-            let (dx, dy) = ((u.anchor_x - s.anchor_x) as usize, (u.anchor_y - s.anchor_y) as usize);
-            for i in 0..16 {
-                let (a, b) = (s.indexed(i).unwrap(), u.indexed(i).unwrap());
-                let (w, nw) = (s.w as usize, u.w as usize);
-                assert_eq!(b.len(), nw * u.h as usize);
-                // from the shoulders down everything is as it was but for the shaft
-                for y in 9..s.h as usize {
-                    for x in 0..w {
-                        let (was, now) = (a[y * w + x], b[(y + dy) * nw + x + dx]);
-                        assert!(now == was || now == SHAFT || now == HANDLE, "open {open} frame {i} at {x}, {y}: {was} {now}");
-                    }
-                }
-                // and nothing of it is cut off at the picture's edges
-                let panel = |c: u8| (PANEL[0]..SHAFT).contains(&c);
-                assert!(b.iter().any(|&c| panel(c)));
-                assert!(!b[..nw].iter().any(|&c| panel(c)));
-                assert!(b.chunks(nw).all(|r| !panel(r[0]) && !panel(r[nw - 1])));
+    fn the_hand_is_at_the_shoulder_and_the_umbrella_over_the_head() {
+        let u = with_umbrella(&walker(), false, CARRY[0], 1.0).unwrap();
+        for i in 0..16 {
+            let (view, (fx, fy)) = (i / 2, facing(i as i32 / 2));
+            let (x, up) = middle_of(&u, i, PANEL[0]..SHAFT).unwrap();
+            assert!(x.abs() < 5.0 && up > 20.0, "view {view}: {x} {up}");
+            // facing the viewer the hand shows, held chest high (never low, where it hung); facing away the body hides it
+            let hand = middle_of(&u, i, 80..87);
+            if fy < -0.5 {
+                let (x, up) = hand.unwrap();
+                assert!((8.0..18.0).contains(&up) && x * fx >= -1.0 && x.abs() < 6.0, "view {view}: {x} {up}");
+            }
+            if fy > 0.9 {
+                assert!(hand.is_none(), "view {view}: {hand:?}");
             }
         }
+    }
+
+    #[test]
+    fn the_hanging_arm_is_painted_out() {
+        let (w, s) = (24, walker());
+        for i in 0..16 {
+            let was = s.indexed(i).unwrap();
+            let mut idx = was.to_vec();
+            without_arm(&mut idx, w, 24.0, 80..87, (12.0, 10.0));
+            for (k, (&a, &b)) in was.iter().zip(&idx).enumerate() {
+                // over the body its own colour closes the place, beside it nothing is left; all else is as it was
+                let want = match a {
+                    80..87 | 40..60 if (10..14).contains(&(k % w)) => 5,
+                    80..87 | 40..60 => CLEAR,
+                    _ => a,
+                };
+                assert_eq!(b, want, "frame {i} at {}, {}", k % w, k / w);
+            }
+        }
+    }
+
+    #[test]
+    fn no_umbrella_is_cut_off_at_the_edges() {
+        for (carry, open) in CARRY.into_iter().flat_map(|c| OPEN.map(|o| (c, o))) {
+            let u = with_umbrella(&walker(), false, carry, open).unwrap();
+            assert_eq!((u.views, u.frames_per_view, u.frames.len()), (8, 2, 16));
+            let w = u.w as usize;
+            for i in 0..16 {
+                let b = u.indexed(i).unwrap();
+                assert_eq!(b.len(), w * u.h as usize);
+                let panel = |c: u8| (PANEL[0]..SHAFT).contains(&c);
+                assert!(b.iter().any(|&c| panel(c)));
+                assert!(!b[..w].iter().any(|&c| panel(c)));
+                assert!(b.chunks(w).all(|r| !panel(r[0]) && !panel(r[w - 1])));
+            }
+        }
+    }
+
+    #[test]
+    fn a_tilted_canopy_shows_its_side() {
+        let seen_of = |lean: f32| {
+            let axis = unit([0.0, lean, 1.0]);
+            let c = Canopy::new(axis, [1.0, 0.0, 0.0], 10.0, 4.0);
+            (-15..15).flat_map(|y| (-15..15).map(move |x| (x, y))).filter(|&(x, y)| c.at(x as f32, y as f32).is_some()).count()
+        };
+        // tipped towards the viewer more of its top shows, tipped away less
+        assert!(seen_of(-0.3) > seen_of(0.0) && seen_of(0.0) > seen_of(0.3));
     }
 
     #[test]
     fn other_pictures_are_left_alone() {
         // a sheet without palette entries, a clip of four views, and one with nobody in it
         let plain = Frame::Rgba(sg_core::assets::Rgba::new(24, 28));
-        assert!(with_umbrella(&Sprite { frames: vec![plain; 16], ..walker() }, false, 1.0).is_none());
-        assert!(with_umbrella(&Sprite { views: 4, ..walker() }, false, 1.0).is_none());
+        assert!(with_umbrella(&Sprite { frames: vec![plain; 16], ..walker() }, false, CARRY[0], 1.0).is_none());
+        assert!(with_umbrella(&Sprite { views: 4, ..walker() }, false, CARRY[0], 1.0).is_none());
         let mut s = walker();
         for f in &mut s.frames {
             if let Frame::Indexed { idx, .. } = f {
                 idx.fill(CLEAR);
             }
         }
-        assert!(with_umbrella(&s, false, 1.0).is_none());
+        assert!(with_umbrella(&s, false, CARRY[0], 1.0).is_none());
     }
 
     #[test]

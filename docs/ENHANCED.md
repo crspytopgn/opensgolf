@@ -587,9 +587,13 @@ only: moods and play are the same with or without, the *Weather that matters* mo
   the art's camera angle and painted at the art's own pixels into a copy of the clip's frames in memory (`NormalWalk`,
   `TiredWalk` and `sq`), in palette entries the clips do not use. The copy is a sprite like any other, so its cast
   shadow, its reflections, the lamplight, the mist and the pixel-art scaler need nothing of their own.
-- **The hand.** The right hand has the club. The left has palette entries of its own (the glove), so where it is in each
-  frame is read from the picture; in the views where the body hides it, it is worked out from the views that show it, and
-  the shaft is drawn behind the body.
+- **The arm.** The right hand has the club. The left arm hangs and swings in the art, so in the copy it is painted out (the
+  glove has palette entries of its own, and the bare arm is the skin above it), the body's own colours closing over the
+  place, and drawn bent with the hand in front of the left shoulder.
+- **The movement.** Hand, shaft and canopy are one stiff piece in space, turned to each of the eight views, so the umbrella is
+  seen from its own angle in each and is behind the golfer who walks away. It follows the chest (evened out over the
+  steps) and stands to the left, over that shoulder, with its near half over the head. It rests back a little and rocks by a
+  few degrees with each step: more for a tired golfer, hardly at all for one standing still (`CARRY`).
 - **The colours** go with the outfit: eight pairs, so a golfer keeps the same umbrella.
 - **Cost**: a copy of a clip takes about 5 ms and 300 KB per opening, made when first needed; drawing costs nothing more
   than the golfer did.
