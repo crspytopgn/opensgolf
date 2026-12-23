@@ -22,16 +22,23 @@ fn settings_json() -> serde_json::Value {
 
 /// The extras new games start with (all off when none were saved).
 pub fn saved() -> Extras {
-    from_saved(&settings_json()[SETTINGS_KEY])
+    let v = settings_json();
+    from_saved(&v[SETTINGS_KEY], &v[crate::extras::SETTINGS_KEY])
 }
 
 /// The extras of settings.json's `extras` value. Ticks saved before Golfers who quit come back (0.9.15) that are the
-/// OpenSGolf preset's get it too, as the preset now ticks it; any other ticks read it as off.
-fn from_saved(v: &serde_json::Value) -> Extras {
-    let mut e: Extras = serde_json::from_value(v.clone()).unwrap_or_default();
+/// OpenSGolf preset's get it too, as the preset now ticks it; any other ticks read it as off. The same for Staff reach
+/// (0.8.4) and Hole boundaries (0.8.7), whose keys are left out when off: the interface ticks saved beside them (`ui`)
+/// say whether the file is older than they are, by a tick that came in the same version.
+fn from_saved(v: &serde_json::Value, ui: &serde_json::Value) -> Extras {
+    let e: Extras = serde_json::from_value(v.clone()).unwrap_or_default();
     if v.is_object() && v.get(COMEBACKS_KEY).is_none() {
-        let with = Extras { comebacks: true, ..e };
-        e.comebacks = is_opensgolf_preset(&with);
+        let before = |tick: &str| ui.is_object() && ui.get(tick).is_none();
+        let with =
+            Extras { comebacks: true, staff_reach: e.staff_reach || before("staff_names"), bounds: e.bounds || before("fast_speed"), ..e };
+        if is_opensgolf_preset(&with) {
+            return with;
+        }
     }
     e
 }
@@ -1268,14 +1275,27 @@ mod tests {
             v.as_object_mut().unwrap().remove(COMEBACKS_KEY);
             v
         };
-        assert!(from_saved(&old(Extras { comebacks: false, ..Extras::OPENSGOLF })).comebacks);
-        assert!(!from_saved(&old(Extras { tees: false, comebacks: false, ..Extras::OPENSGOLF })).comebacks);
-        assert!(!from_saved(&old(Extras::LOOKS)).comebacks);
-        assert!(!from_saved(&serde_json::Value::Null).comebacks, "no ticks saved: the original");
+        let ui = serde_json::to_value(Settings::HELPERS).unwrap();
+        let before = |ticks: &[&str]| {
+            let mut v = ui.clone();
+            ticks.iter().for_each(|k| drop(v.as_object_mut().unwrap().remove(*k)));
+            v
+        };
+        assert!(from_saved(&old(Extras { comebacks: false, ..Extras::OPENSGOLF }), &ui).comebacks);
+        assert!(!from_saved(&old(Extras { tees: false, comebacks: false, ..Extras::OPENSGOLF }), &ui).comebacks);
+        assert!(!from_saved(&old(Extras::LOOKS), &ui).comebacks);
+        assert!(!from_saved(&serde_json::Value::Null, &ui).comebacks, "no ticks saved: the original");
         // unticked since: the key is written, so it stays off
         let mut v = serde_json::to_value(Extras { comebacks: false, ..Extras::OPENSGOLF }).unwrap();
         v[COMEBACKS_KEY] = false.into();
-        assert!(!from_saved(&v).comebacks);
+        assert!(!from_saved(&v, &ui).comebacks);
+        // the preset as 0.8.6 and 0.8.3 saved it: still the preset
+        let e = Extras { comebacks: false, bounds: false, ..Extras::OPENSGOLF };
+        assert_eq!(from_saved(&old(e), &before(&["fast_speed"])), Extras::OPENSGOLF);
+        let e = Extras { staff_reach: false, ..e };
+        assert_eq!(from_saved(&old(e), &before(&["fast_speed", "staff_names"])), Extras::OPENSGOLF);
+        // unticked by the player in a version that had them: left as they are
+        assert_eq!(from_saved(&old(e), &ui), e);
     }
 
     #[test]

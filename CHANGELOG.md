@@ -34,6 +34,12 @@ Enhanced graphics and HD.
   beam while quitting or scowl while joining your club, and the face could change halfway through the message.
 - **Bigger faces when you point at a golfer:** the name tag under the pointer (with *People screen, name tags and live
   scorecards* on) shows the golfer's face three times as large, so you can see how they feel at a glance.
+- **A preset stays a preset when you update:** if you chose *Original + helpers* or *OpenSGolf* in an older version and
+  never changed a tick, updating now switches on the helpers added to that preset since. Before, the game could show your
+  choice as *Custom* and leave the new helpers off.
+- **First start with your own SimGolf files, and on Android:** the check for updates, the interface at the screen's edges on
+  wide screens and edge scrolling now start on, as they always should have. If you installed that way before, you can tick
+  them in *Preferences > More* and *Extras*.
 
 ## 0.9.27 (22 December 2026)
 

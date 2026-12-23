@@ -434,17 +434,21 @@ Select Difficulty (the world map for Sandbox Mode) has a **Game** box next to Co
 - **Original**: every OpenSGolf extra off and Classic graphics; the game exactly as it was. A new player starts here.
 - **Original + helpers** (recommended): every helper and every look on, nothing that changes how the game plays.
 - **OpenSGolf**: the helpers and looks, plus OpenSGolf's own additions to play with: weather that matters, forward and
-  middle tees, a second course once your 18 holes are open, higher staff limits, turning buildings, buyable animals and
-  golfers who quit coming back (not more visitors, hardcore, left-handed golfers, set par, the cut content, the calendar
+  middle tees, a second course once your 18 holes are open, hole boundaries, higher staff limits, staff reach that grows
+  with the map, turning buildings, buyable animals and golfers who quit coming back (not more visitors, hardcore, left-handed golfers, set par, the cut content, the calendar
   or the sandbox switches, which you tick yourself).
 - **Custom**: your own mix, as you ticked it in Preferences. Once you have a mix of your own, Custom brings it back after
   you tried a preset; until then the Game box skips it.
 
-Every preset leaves alone what is yours to choose: the two pauses, the update check, the controls ticks (zoom
-towards the pointer, drag to place, right-drag panning: the *Original* and *Modern controls* presets of Change keys set
-those; and mouse aim and swing, which no preset sets) and *Fix the original game's bugs*. Only *Original* also turns Enhanced graphics off; the others leave your
+Every preset leaves alone what is yours to choose: when the game pauses (in the background, on big news, while you aim, and
+*Nothing stops fast play*), the update check, the title music, every tick of the Controls page but *Redo* (the *Original*
+and *Modern controls* presets of Change keys set zoom towards the pointer, drag to place and right-drag panning), the
+interface at the screen's edges, playing upright, the first-person view, home names only under the pointer, the dark
+launcher, *Beyond your land* and *Fix the original game's bugs*. Only *Original* also turns Enhanced graphics off; the others leave your
 graphics as they are. The box says **Custom** whenever your ticks are no preset (also with every extra off but Enhanced
-graphics on). The choice is saved and is what new games start with. The same choice is the first line of the extras box
+graphics on). The choice is saved and is what new games start with.
+A preset stays a preset when you update: helpers a later version adds to it come on by themselves, unless you have changed
+a tick of your own. The same choice is the first line of the extras box
 (below), so you can change it later, also during a game.
 
 ### How would you like to play? and What's new
@@ -496,7 +500,7 @@ golfers' thoughts**, **Advisor and first-time messages**, **Ambient animals** an
   files*), *Content packs...*, and *Language:* when a translation is installed.
 - **Mods...**: the same Mods and content packs screen as *Game files... > Content packs...* (see *Content packs* below).
 - **More...**: *Fix the original game's bugs* (on by default; docs/FIXES.md), *Check for updates when the game starts*
-  (off by default), *Check for updates now* (where the title menu has its button), *Search options...*, *Report a
+  (on by default), *Check for updates now* (where the title menu has its button), *Search options...*, *Report a
   problem...* (see *Reporting a problem*), *Launcher...* (see *The launcher*), *What's new...*, *Support OpenSGolf...* (see *Supporting OpenSGolf*; under it, a note of your own total time played, kept only on
   your device; the title menu shows it too, in the bottom left corner on the free graphics and at the top middle on the
   original's, once you have played a minute), *Join the Discord...* (opens the [community Discord](https://discord.gg/DVsBzGN4dC)'s invite in your
@@ -648,7 +652,7 @@ On the **Gameplay** page:
   member comes anyway, plays and pays the usual green fee (and may apply for membership afterwards, as any visitor may).
   The odds are `WALK_IN_ODDS` in sg-core's golfer.rs. With the extra off no draw is made, so a game plays exactly as
   before.
-- **Curved ground.** *(Light change)* Fairways, greens, bunkers, woods, water and flower beds with flowing edges, rounded
+- **Curved ground.** *(Small change)* Fairways, greens, bunkers, woods, water and flower beds with flowing edges, rounded
   tees, and creeks and paths as smooth lines, in Classic, HD and Enhanced graphics. You build on the same tiles; a ball plays from the ground you see
   it on. The first-person view still shows the tiles' own edges.
   The stone walls follow the shores and stand round a raised tee's pad; a building's lot and its walls stay square.
@@ -1177,7 +1181,7 @@ compare pixel for pixel with the build before the extras).
   When he holes out the ticker gives his score against par next to the hole's stroke average, and Hole Stats can send
   him out again. Nothing goes in the round records. His skills must be handed out first (start a practice round from
   the Player panel once). Test hook: `--edit "N:H,1"` sends him out on hole H with the shots aimed at the pin.
-- **Challenges and the design lab** (a Play page tick, off by default): *Information, Challenges* lists six aims to
+- **Challenges and the design lab** (a Play page tick; off, on in the helper presets): *Information, Challenges* lists six aims to
   take on. Click one (or press 1 to 6) to take it on and again to give it up. *Perfect par 3*: a par 3 rated Outstanding
   (fun 60% or more). *Signature par 5*: a par 5 of 500 yards or more rated Outstanding that golfers average 6 or less
   on. *Tough but fair*: a hole golfers average a stroke or more over par on and still rate Very good (40%). *Balanced
