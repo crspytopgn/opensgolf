@@ -292,6 +292,13 @@ pub enum Column {
     Other,
 }
 
+/// The three faces of a golfer's portrait, as `Club::attitude` numbers them.
+pub mod face {
+    pub const HAPPY: u8 = 0;
+    pub const NEUTRAL: u8 = 1;
+    pub const UPSET: u8 = 2;
+}
+
 /// What the golfers did this tick that the game around them must show or book.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum Event {
@@ -304,12 +311,16 @@ pub enum Event {
     Thought { g: usize, id: u32, arg: i32 },
     /// A message for the ticker (0x40cb00): its text and who says it, as the exe's speaker code (-1 nobody, a golfer slot,
     /// -k a building kind k's picture, -2/-3/-20/-21/-22 a PopUpIcons piece, -4 the course site, -5 the bare ball).
-    /// `priority` as 0x40cb00 takes it: a negative one delays the message by that many frames.
+    /// `priority` as 0x40cb00 takes it: a negative one delays the message by that many frames. `face` is the face the
+    /// words call for (`face`), None for the golfer's own at that moment; only the picture beside the message reads it
+    /// (docs/FIXES.md 19).
     Message {
         text: String,
         speaker: i32,
         #[serde(default)]
         priority: i32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        face: Option<u8>,
     },
     /// A golfer finished a hole (employees serving them note it): the hole, strokes taken, mood and fee paid.
     HoleDone { g: usize, hole: i32, strokes: i32, mood: i32, fee: i32 },
@@ -727,11 +738,16 @@ impl Club {
     /// A ticker message with its speaker (see `Event::Message`). As the exe's 0x40cb00, a priority below 1 is refused while
     /// the ticker is busy; returns whether it was posted.
     pub(crate) fn message_by(&mut self, text: String, speaker: i32, priority: i32) -> bool {
+        self.message_as(text, speaker, priority, None)
+    }
+
+    /// `message_by` with the face its words call for (`face`), good news or bad.
+    pub(crate) fn message_as(&mut self, text: String, speaker: i32, priority: i32, face: Option<u8>) -> bool {
         if priority < 1 && self.ticker_busy {
             return false;
         }
         self.ticker_busy = true;
-        self.out.push(Event::Message { text, speaker, priority });
+        self.out.push(Event::Message { text, speaker, priority, face });
         true
     }
 
@@ -813,12 +829,17 @@ impl Club {
     /// furious, queasy, nauseous. It refines `attitude` by the newest thought, the mood and the needs, and only reads the
     /// golfer: play and saves are the same whatever it says.
     pub fn expression(&self, g: usize) -> usize {
+        self.expression_as(g, self.attitude(g))
+    }
+
+    /// `expression` for a golfer shown with the face `attitude` (a message's own, `Event::Message`).
+    pub fn expression_as(&self, g: usize, attitude: i32) -> usize {
         use crate::mood::ev;
         let gg = &self.g[g];
         // the levels at which the exe's golfers begin to complain (hunger and thirst past 15, fatigue past 0x9f)
         let need = gg.hunger.max(gg.thirst);
         let unwell = if need > 23 { 11 } else { 10 };
-        match (self.attitude(g), gg.thoughts[0] as u32) {
+        match (attitude, gg.thoughts[0] as u32) {
             (0, _) => match gg.mood {
                 8.. => 0,
                 5..=7 => 3,
@@ -1514,7 +1535,7 @@ impl Club {
             if self.year == 0 && self.fees_this_year == 0 {
                 // the exe's first-fee lesson (0x4c7444, 0x4c7408, 0x4c73cc, 0x4c7374, 0x4c7334)
                 let text = trf("STR_MSG_FIRST_GREENS_FEE", &[("GOLFER", &self.name(g)), ("FEE", &(fee * 100))]);
-                self.message_by(text, g as i32, 1);
+                self.message_as(text, g as i32, 1, Some(face::HAPPY));
             }
             self.fees_this_year += fee;
             self.holes[hu].fees += fee;
@@ -1580,7 +1601,7 @@ impl Club {
                 let r = crate::vips::mood_remark(self.g[g].mood);
                 // the exe's 0x4c71c0 and the closing quote 0x4c4e54
                 let text = trf("STR_MSG_VIP_LAST_HOLE", &[("WHO", &w), ("VISITOR", &self.vip_name(g)), ("REMARK", &r)]);
-                self.message_by(text, g as i32, 1);
+                self.message_as(text, g as i32, 1, Some(crate::vips::mood_face(self.g[g].mood)));
             }
         }
         let nhu = nh.clamp(0, 18) as usize;
@@ -1692,7 +1713,7 @@ impl Club {
             _ => trf("STR_MSG_MEMBER_PLATINUM", &[("GOLFER", &name)]),
         };
         // the exe posts this with priority 0 and upgrades only when it shows (0x406670); here it always shows
-        self.message_by(text, g as i32, 1);
+        self.message_as(text, g as i32, 1, Some(face::HAPPY));
         // the club's fanfare, slot 0x38 (effects/tada 3.wav), with the message: heard in the original's recording on
         // issue #162 (the clip matches it almost exactly), which the port had left silent
         self.sound(0x38, None);
@@ -2008,7 +2029,7 @@ impl Club {
             text += &trf("STR_MSG_QUIT_RESIGNS", &[("GOLFER", &name), ("HIS", &hh)]);
             self.member_mut(g).level &= !7;
         }
-        self.message_by(text, g as i32, 1);
+        self.message_as(text, g as i32, 1, Some(face::UPSET));
         let hu = h.clamp(0, 18) as usize;
         self.member_mut(g).holes[hu] |= 4;
         self.member_mut(g).gone = 0xff;
@@ -2692,7 +2713,7 @@ impl Club {
         if self.g[g].mood < 0 && self.g[g].vip() != 0x20 {
             let h = self.g[g].hole;
             let text = trf("STR_MSG_LEAVING_WAITING", &[("GOLFER", &self.name(g)), ("PARTNER", &self.name(p)), ("HOLE", &h)]);
-            self.message_by(text, g as i32, 1);
+            self.message_as(text, g as i32, 1, Some(face::UPSET));
             self.sound(0x29, None);
             self.g[g].pause = 0;
             if let Some(hr) = self.hole_rec(h) {
@@ -4321,7 +4342,13 @@ pub(crate) mod tests {
     /// (the hash was taken on the code before it), the club saved to the byte.
     #[test]
     fn nine_holes_without_the_new_visitors_are_bit_identical() {
-        let (club, events) = nine_hole_run(Default::default(), 20_000);
+        let (club, mut events) = nine_hole_run(Default::default(), 20_000);
+        // (the face beside a message is newer than the hash, and only the picture)
+        for e in events.iter_mut() {
+            if let Event::Message { face, .. } = e {
+                *face = None;
+            }
+        }
         let json = serde_json::to_string(&club).unwrap();
         let ev = serde_json::to_string(&events).unwrap();
         // (a change to the game's own behaviour or text with everything off retakes these on purpose)

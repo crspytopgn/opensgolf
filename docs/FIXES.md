@@ -30,6 +30,7 @@ their code was read). Each entry says whether the port had the bug, why, and wha
 | 11 | A click on the zoomed-out Golfers panel list picks the wrong golfer | yes | original | setting |
 | 17 | The chosen theme pack is forgotten when the game starts again | yes | original | setting |
 | 18 | The County commissioner keeps offering land after every tract is bought | yes | original | setting |
+| 19 | The golfer's face beside a message does not match what it says | yes | original | setting |
 | 10 | Other checks: sprite queue cap, more than 32 golfers drawn, full accomplishment history, Shift+T, Esc in Preferences and the world map, the ball's shadow | no | | |
 
 ## 1. Water above sea level (black triangles at waterfalls and on slopes)
@@ -212,3 +213,16 @@ land: once every tract is bought, purchases stops going up, his mark stops risin
 few game days. On a fast speed the question (which stops the game) came about every 50 seconds. With the setting he no
 longer comes once no tract has out-of-bounds land left (`Club::land_sold_out`, set from `tracts::for_sale`; vips.rs
 `vip_check`), and an approval still waiting from before the last tract was bought is let go (app.rs `club_tick`).
+
+## 19. The wrong face beside a message
+
+The message box draws its golfer with the face of the newest reaction (golf.exe 0x40d4bb calls the portrait 0x45c200, which
+asks 0x4675d0 for the row on every frame), whatever the message says. A golfer who last holed a long putt smiled while
+quitting or while a visitor refused the club, one who last found the sand scowled while joining it, a great shot's photo
+showed the mood from before the shot, and a face changed under a message still on screen. With the setting a message that
+is good or bad news brings its own face (`Event::Message`'s `face`, crates/sg-core/src/golfer.rs): happy for the first
+greens fee, a membership, a visitor's yes, a hole or match won, a great shot, a hole in one, and a snack, drink, rest or
+wildlife enjoyed; upset for a golfer quitting, a visitor's no, a hole or match lost and a bad shot; neutral for arrivals and
+ties; and by the remark where one is quoted. Any other message keeps the golfer's own face, as it was when the message came
+up (`App::message_look`, crates/simgolf/src/message_ui.rs). Only the picture changes: play and saves are the same. The
+golfer card, the labels and the thought bubbles still show the newest reaction, as they should.

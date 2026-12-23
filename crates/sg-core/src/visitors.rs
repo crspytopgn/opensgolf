@@ -188,13 +188,31 @@ impl VisitorDef {
             "STR_VISITOR_PRO_REMARK_4",
         ];
         const CELEBRITY: [&str; 3] = ["STR_VISITOR_CELEBRITY_REMARK_0", "STR_VISITOR_CELEBRITY_REMARK_1", "STR_VISITOR_CELEBRITY_REMARK_2"];
-        let pick = |n: usize| mood.clamp(0, 8) as usize * n / 9;
         if !self.remarks.is_empty() {
-            return text(&self.remarks[pick(self.remarks.len())]);
+            return text(&self.remarks[pick(mood, self.remarks.len())]);
         }
         let own: &[&'static str] = if self.kind == VisitorKind::TouringPro { &PRO } else { &CELEBRITY };
-        text(own[pick(own.len())])
+        text(own[pick(mood, own.len())])
     }
+
+    /// The face that goes with `remark`: happy for the better half of the lines, upset for the worse, neutral for the middle.
+    pub fn remark_face(&self, mood: i32) -> u8 {
+        let n = match (self.remarks.len(), self.kind) {
+            (0, VisitorKind::TouringPro) => 5,
+            (0, _) => 3,
+            (n, _) => n,
+        };
+        match (pick(mood, n) * 2 + 1).cmp(&n) {
+            std::cmp::Ordering::Less => crate::golfer::face::UPSET,
+            std::cmp::Ordering::Equal => crate::golfer::face::NEUTRAL,
+            std::cmp::Ordering::Greater => crate::golfer::face::HAPPY,
+        }
+    }
+}
+
+/// Which of `n` lines, worst first, a visitor says at mood `mood`: they are spread over moods 0..8.
+fn pick(mood: i32, n: usize) -> usize {
+    mood.clamp(0, 8) as usize * n / 9
 }
 
 /// data/visitors.toml, `[visits]`: how often the visitors come, what they wait for and what they bring.
@@ -660,7 +678,7 @@ impl Club {
             }
         };
         self.visits.last[v.kind.index()] = self.tick.max(1);
-        self.message_by(said, p2 as i32, 1);
+        self.message_as(said, p2 as i32, 1, Some(crate::golfer::face::NEUTRAL));
         self.sound(ARRIVAL_SOUND, None);
     }
 
@@ -699,13 +717,15 @@ impl Club {
                 text("STR_VISITOR_CELEBRITY_REMARK_1")
             }
         };
-        let remark = entry(kind, gg.famous).map_or_else(fallback, |v| v.remark(gg.mood));
+        let visitor = entry(kind, gg.famous);
+        let remark = visitor.map_or_else(fallback, |v| v.remark(gg.mood));
+        let look = visitor.map_or(crate::golfer::face::NEUTRAL, |v| v.remark_face(gg.mood));
         let said = if kind == KIND_TOURING_PRO {
             trf("STR_VISITOR_PRO_RATES", &[("NAME", &name), ("REMARK", &remark)])
         } else {
             trf("STR_VISITOR_CELEBRITY_SAYS", &[("JOB", &job), ("NAME", &name), ("REMARK", &remark)])
         };
-        self.message_by(said, g as i32, 1);
+        self.message_as(said, g as i32, 1, Some(look));
     }
 
     /// A celebrity's crowd: whether the arrivals make one more golfer now beyond their own rule (one golfer a tick while
