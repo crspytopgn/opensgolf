@@ -132,6 +132,8 @@ enum Glass {
     Round,
     /// The half round that stands on the window's lower edge.
     Arch,
+    /// What lies between four corners, from the window's top left: a pane on a slope, such as a glass roof.
+    Quad([(f32, f32); 4]),
 }
 
 /// A window of the original art as marked by hand: its place, what of it is glass, and whether it is always lit.
@@ -159,8 +161,18 @@ fn marks() -> &'static HashMap<u64, Vec<Mark>> {
     })
 }
 
-/// One window of window_marks.txt: `x,y,w,h,slope` and its letters.
+/// One window of window_marks.txt: `x,y,w,h,slope` and its letters, or four corners `x,y;x,y;x,y;x,y`.
 fn mark(s: &str) -> Option<Mark> {
+    if s.contains(';') {
+        let corner = |c: &str| c.split_once(',').and_then(|(x, y)| Some((x.parse().ok()?, y.parse().ok()?)));
+        let c: [(f32, f32); 4] = s.trim_end_matches('a').split(';').map(corner).collect::<Option<Vec<_>>>()?.try_into().ok()?;
+        let least = |f: fn(&(f32, f32)) -> f32| c.iter().map(f).fold(f32::MAX, f32::min).floor();
+        let most = |f: fn(&(f32, f32)) -> f32| c.iter().map(f).fold(f32::MIN, f32::max).ceil();
+        let (x, y) = (least(|c| c.0), least(|c| c.1));
+        let (w, h) = ((most(|c| c.0) - x) as i32, (most(|c| c.1) - y) as i32);
+        let glass = Glass::Quad(c.map(|(cx, cy)| (cx - x, cy - y)));
+        return Some(Mark { win: Window { x: x as i32, y: y as i32, w, h, slope: 0, score: 0.0 }, glass, always: s.ends_with('a') });
+    }
     let at = s.trim_end_matches(|c: char| c.is_ascii_alphabetic());
     let letters = &s[at.len()..];
     let n: Vec<i32> = at.split(',').map(|v| v.parse().ok()).collect::<Option<_>>()?;
@@ -230,6 +242,15 @@ fn marked_glass(img: &Rgba, m: &Mark) -> Vec<usize> {
         Glass::Yellow => on(&|[r, _, b]| r > b + 40),
         Glass::Round => oval(ww, wh, wh),
         Glass::Arch => oval(ww, wh, 2 * wh),
+        Glass::Quad(c) => {
+            // a pixel is in when its middle is on the same side of all four edges
+            let side = |i: usize, e: usize| {
+                let (px, py, a, b) = ((i % ww) as f32 + 0.5, (i / ww) as f32 + 0.5, c[e], c[(e + 1) % 4]);
+                (b.0 - a.0) * (py - a.1) - (b.1 - a.1) * (px - a.0)
+            };
+            let within = |i: usize| (0..4).all(|e| side(i, e) >= 0.0) || (0..4).all(|e| side(i, e) <= 0.0);
+            (0..ww * wh).map(within).collect()
+        }
         Glass::Blue => {
             let blue = on(&|[r, g, b]| g.max(b) > r + 2 && b > g - 14);
             solid_patches(close_gaps(blue, &on(&|[r, g, b]| r <= b + 12 && r + g + b > 0), ww), ww, 12)
@@ -843,6 +864,10 @@ mod tests {
         assert!(!dark.contains(&(3 * 12 + 4)));
         let round = marked_glass(&img, &mark("4,3,5,5,0o").expect("a window"));
         assert_eq!(round.len(), 21, "the corners are wall");
+        let roof = marked_glass(&img, &mark("2,1;6,1;8,3;4,3").expect("a window"));
+        assert_eq!(roof.len(), 10, "two rows of five, leaning: a middle on the edge is in");
+        assert!(roof.contains(&(12 + 2)) && !roof.contains(&(2 * 12 + 2)));
+        assert!(mark("2,1;6,1;8,3").is_none());
         let arch = marked_glass(&img, &mark("2,3,8,4,0h").expect("a window"));
         assert!(arch.contains(&(6 * 12 + 2)) && !arch.contains(&(3 * 12 + 2)) && arch.contains(&(3 * 12 + 6)));
         assert!(mark("4,3,4,6,0a").is_some_and(|m| m.always && m.glass == Glass::All));
