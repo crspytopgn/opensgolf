@@ -99,7 +99,7 @@ fn stands(tall: &[f32]) -> Vec<f32> {
     let mut sorted: Vec<f32> = tall.iter().copied().filter(|&t| t > 0.0).collect();
     sorted.sort_by(f32::total_cmp);
     let middle = sorted.get(sorted.len() / 2).copied().unwrap_or(1.0).max(1.0);
-    tall.iter().map(|t| ((t / middle - 0.45) / 0.2).clamp(0.0, 1.0)).collect()
+    tall.iter().map(|t| ((t / middle - 0.4) / 0.1).clamp(0.0, 1.0)).collect()
 }
 
 impl Flipped {
@@ -405,7 +405,7 @@ mod tests {
 
     #[test]
     fn beds_beside_a_building_are_left_out_of_its_mirror_image() {
-        assert_eq!(stands(&[0.0, 30.0, 40.0, 100.0, 120.0, 110.0, 90.0, 60.0]), [0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 1.0]);
+        assert_eq!(stands(&[0.0, 30.0, 35.0, 100.0, 120.0, 110.0, 90.0, 60.0]), [0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 1.0]);
     }
 
     #[test]
