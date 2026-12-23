@@ -269,6 +269,11 @@ picture's own outline.
 The shadows follow the ground: over slopes and steps each is cut along the tiles, every piece at its tile's own height, and
 it ends where the land does, so none hangs down the cliff or in the sky (with the *Beyond your land* extra's blurred land it
 goes on past the property).
+A tile hidden behind higher land takes no shadow, so none shows through a hill.
+
+The art's own painted shadows (below) end at the land too: near an edge each is cut to the parts with land behind them on the
+screen (`SeenLand`, kept while the view's turn and the ground stay the same), hills and steps included, and a ball out past the edge loses its shadow. Classic paints them whole over
+the black, as the original does, except with the *Beyond your land* extra's sky.
 
 The outlines go into a mask (a render target at half the screen's size, white, darkened under each outline, so overlapping
 shadows do not darken the ground twice), which a full-screen pass multiplies into the frame with a cool shade colour, after

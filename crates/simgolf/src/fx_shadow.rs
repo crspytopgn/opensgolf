@@ -20,8 +20,10 @@ use crate::gfx::{Gfx, Mode, Uniforms, Vert};
 use miniquad::*;
 use sg_core::assets::Rgba;
 use sg_core::sprites::SPRITE_UNITS_PER_PIXEL;
-use sg_core::terrain::{Terrain, TILE_SIZE};
+use sg_core::terrain::{Terrain, HEIGHT_STEP, TILE_SIZE};
+use std::cell::RefCell;
 use std::collections::HashMap;
+use std::rc::Rc;
 
 /// Transparent pixels round each outline, room for the blur.
 const PAD: usize = 10;
@@ -49,6 +51,8 @@ pub struct CastState {
     mask: Option<(TextureId, RenderPass, (u32, u32))>,
     /// (sprite, frame index) -> the softened outline.
     outlines: HashMap<(usize, usize), Outline>,
+    /// The land as the view sees it (`App::seen_land`), None when the ground has changed since.
+    pub(crate) land: Option<Rc<SeenLand>>,
 }
 
 /// Whether the art's own shadow frames are hidden (the cast shadows replace them while the sun moves).
@@ -176,32 +180,41 @@ fn cut(shape: &[Corner], axis: usize, at: f32, sign: f32) -> Vec<Corner> {
     out
 }
 
+/// The tiles some corners span: the first and the last each way.
+fn tiles_of<'a>(t: &Terrain, corners: impl Iterator<Item = &'a Corner> + Clone) -> ((i32, i32), (i32, i32)) {
+    let range = |k: usize| corners.clone().fold((f32::MAX, f32::MIN), |(lo, hi), c| (lo.min(c[k]), hi.max(c[k])));
+    let ((x0, x1), (z0, z1)) = (range(0), range(1));
+    (t.tile_of(x0, z0), t.tile_of(x1, z1))
+}
+
+/// The height of the ground under some corners when it is all land and level, else None.
+fn level_ground<'a>(t: &Terrain, corners: impl Iterator<Item = &'a Corner> + Clone, land: impl Fn(i32, i32) -> bool) -> Option<f32> {
+    let ((a0, b0), (a1, b1)) = tiles_of(t, corners);
+    if !t.inside(a0, b0) || !t.inside(a1, b1) {
+        return None;
+    }
+    let first = t.tile_levels(a0, b0)[0];
+    let level = |a: i32, b: i32| {
+        t.tile_levels(a, b).iter().all(|&l| l == first) && (t.steps.is_empty() || !t.steps.contains_key(&t.tile_index(a, b)))
+    };
+    let all = (b0..=b1).all(|b| (a0..=a1).all(|a| land(a, b) && level(a, b)));
+    all.then_some(first as f32 * HEIGHT_STEP)
+}
+
 /// Lays a convex shape on the ground: cut along the tiles, each piece at its tile's own height, and nothing where there is no
 /// `land`. `emit` gets each piece and its corners' heights; on level land the shape stays whole.
 fn drape(t: &Terrain, shape: &[Corner], land: impl Fn(i32, i32) -> bool, mut emit: impl FnMut(&[Corner], &[f32])) {
-    let range = |k: usize| shape.iter().fold((f32::MAX, f32::MIN), |(lo, hi), c| (lo.min(c[k]), hi.max(c[k])));
-    let ((x0, x1), (z0, z1)) = (range(0), range(1));
-    let ((a0, b0), (a1, b1)) = (t.tile_of(x0, z0), t.tile_of(x1, z1));
-    let tiles = || (b0..=b1).flat_map(move |b| (a0..=a1).map(move |a| (a, b)));
+    if let Some(y) = level_ground(t, shape.iter(), &land) {
+        emit(shape, &vec![y; shape.len()]);
+        return;
+    }
+    let ((a0, b0), (a1, b1)) = tiles_of(t, shape.iter());
     // a tile's height at a point of it (a hair inside, so an edge shared with a step takes this tile's side)
     let height = |a: i32, b: i32, c: &Corner| {
         let (x, z) = t.tile_centre(a, b);
         let h = TILE_SIZE * 0.499;
         t.height_at(c[0].clamp(x - h, x + h), c[1].clamp(z - h, z + h))
     };
-    let first = {
-        let (x, z) = t.tile_centre(a0, b0);
-        t.height_at(x, z)
-    };
-    let level = |a: i32, b: i32| {
-        let (x, z) = t.tile_centre(a, b);
-        let h = TILE_SIZE * 0.5;
-        [(-h, -h), (h, -h), (-h, h), (h, h)].iter().all(|d| (height(a, b, &[x + d.0, z + d.1, 0.0, 0.0]) - first).abs() < 0.01)
-    };
-    if tiles().all(|(a, b)| land(a, b) && level(a, b)) {
-        emit(shape, &vec![first; shape.len()]);
-        return;
-    }
     let h = TILE_SIZE * 0.5;
     for b in b0..=b1 {
         let z = t.tile_centre(a0, b).1;
@@ -220,7 +233,238 @@ fn drape(t: &Terrain, shape: &[Corner], land: impl Fn(i32, i32) -> bool, mut emi
     }
 }
 
+/// A corner of a picture facing the viewer: where it is on the screen (world units right and up) and the corner itself.
+type Seen = ([f32; 2], Vert);
+
+/// The size of the squares the screen is parted in to find the land in a place (world units).
+const CELL: f32 = TILE_SIZE;
+
+/// The club's land as it is seen on the screen: triangles facing the viewer (their corners counter-clockwise), listed by the
+/// square of the screen they are in. Kept while the view's turn and tilt and the ground stay the same.
+pub(crate) struct SeenLand {
+    right: [f32; 3],
+    up: [f32; 3],
+    tris: Vec<[[f32; 2]; 3]>,
+    cells: HashMap<(i32, i32), Vec<u32>>,
+    /// The squares looked at so far: whether land fills the whole of each.
+    full: RefCell<HashMap<(i32, i32), bool>>,
+}
+
+/// Parts a convex shape by the line from `a` to `b`: what is to its left and what is to its right.
+fn part(shape: &[Seen], a: [f32; 2], b: [f32; 2]) -> (Vec<Seen>, Vec<Seen>) {
+    let len = (b[0] - a[0]).hypot(b[1] - a[1]).max(1e-6);
+    // (a hair's breadth counts as on the line, so no slivers are cut along shared edges)
+    let side = |p: &[f32; 2]| {
+        let d = ((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])) / len;
+        if d.abs() < 1e-3 {
+            0.0
+        } else {
+            d
+        }
+    };
+    let (mut left, mut right) = (Vec::new(), Vec::new());
+    for (i, p) in shape.iter().enumerate() {
+        let q = &shape[(i + 1) % shape.len()];
+        let (dp, dq) = (side(&p.0), side(&q.0));
+        if dp >= 0.0 {
+            left.push(*p);
+        }
+        if dp <= 0.0 {
+            right.push(*p);
+        }
+        if dp * dq < 0.0 {
+            let t = dp / (dp - dq);
+            let m = |a: f32, b: f32| a + (b - a) * t;
+            let v = Vert {
+                pos: std::array::from_fn(|k| m(p.1.pos[k], q.1.pos[k])),
+                uv: std::array::from_fn(|k| m(p.1.uv[k], q.1.uv[k])),
+                normal: p.1.normal,
+                color: std::array::from_fn(|k| m(p.1.color[k], q.1.color[k])),
+            };
+            let c = ([m(p.0[0], q.0[0]), m(p.0[1], q.0[1])], v);
+            left.push(c);
+            right.push(c);
+        }
+    }
+    (left, right)
+}
+
+/// The area of a shape on the screen, positive with its corners counter-clockwise.
+fn area(p: impl ExactSizeIterator<Item = [f32; 2]> + Clone) -> f32 {
+    p.clone().zip(p.cycle().skip(1)).map(|(a, b)| a[0] * b[1] - b[0] * a[1]).sum::<f32>() * 0.5
+}
+
+/// The parts of convex shapes (`rest`) inside triangles, each part once however the triangles overlap.
+fn inside<'a>(mut rest: Vec<Vec<Seen>>, tris: impl Iterator<Item = &'a [[f32; 2]; 3]>) -> Vec<Vec<Seen>> {
+    let size = |s: &[Seen]| area(s.iter().map(|p| p.0)).abs();
+    let mut out = Vec::new();
+    for t in tris {
+        let mut next = Vec::with_capacity(rest.len());
+        for shape in rest {
+            let apart = (0..2).any(|k| {
+                let (lo, hi) = shape.iter().fold((f32::MAX, f32::MIN), |(l, h), p| (l.min(p.0[k]), h.max(p.0[k])));
+                let (tl, th) = t.iter().fold((f32::MAX, f32::MIN), |(l, h), p| (l.min(p[k]), h.max(p[k])));
+                hi <= tl || lo >= th
+            });
+            // (or all of it past one of the triangle's sides)
+            let past = |i: usize| {
+                let (a, b) = (t[i], t[(i + 1) % 3]);
+                shape.iter().all(|(p, _)| (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]) <= 0.0)
+            };
+            if apart || (0..3).any(past) {
+                next.push(shape);
+                continue;
+            }
+            let (whole, mut within, mut outside) = (shape.clone(), shape, Vec::new());
+            for i in 0..3 {
+                let (l, r) = part(&within, t[i], t[(i + 1) % 3]);
+                if r.len() >= 3 && size(&r) > 1e-3 {
+                    outside.push(r);
+                }
+                within = l;
+                if within.len() < 3 {
+                    break;
+                }
+            }
+            if within.len() < 3 || size(&within) <= 1e-3 {
+                next.push(whole);
+                continue;
+            }
+            out.push(within);
+            next.extend(outside);
+        }
+        rest = next;
+        if rest.is_empty() {
+            break;
+        }
+    }
+    out
+}
+
+impl SeenLand {
+    fn new(right: [f32; 3], up: [f32; 3]) -> SeenLand {
+        SeenLand { right, up, tris: Vec::new(), cells: HashMap::new(), full: Default::default() }
+    }
+
+    fn seen(&self, p: [f32; 3]) -> [f32; 2] {
+        let dot = |a: &[f32; 3]| a[0] * p[0] + a[1] * p[1] + a[2] * p[2];
+        [dot(&self.right), dot(&self.up)]
+    }
+
+    /// The squares of the screen some points span.
+    fn span(points: impl Iterator<Item = [f32; 2]> + Clone) -> impl Iterator<Item = (i32, i32)> + Clone {
+        let range = |k: usize| {
+            let (lo, hi) = points.clone().fold((f32::MAX, f32::MIN), |(l, h), p| (l.min(p[k]), h.max(p[k])));
+            (lo / CELL).floor() as i32..=(hi / CELL).floor() as i32
+        };
+        let (xs, ys) = (range(0), range(1));
+        ys.flat_map(move |y| xs.clone().map(move |x| (x, y)))
+    }
+
+    fn add(&mut self, a: [f32; 3], b: [f32; 3], c: [f32; 3]) {
+        let t = [self.seen(a), self.seen(b), self.seen(c)];
+        if area(t.iter().copied()) > 1e-2 {
+            for cell in Self::span(t.iter().copied()) {
+                self.cells.entry(cell).or_default().push(self.tris.len() as u32);
+            }
+            self.tris.push(t);
+        }
+    }
+
+    fn cell(&self, cell: (i32, i32)) -> &[u32] {
+        self.cells.get(&cell).map_or(&[], |v| v)
+    }
+
+    /// Whether land fills a whole square of the screen.
+    fn full(&self, cell: (i32, i32)) -> bool {
+        *self.full.borrow_mut().entry(cell).or_insert_with(|| {
+            let (x, y) = (cell.0 as f32 * CELL, cell.1 as f32 * CELL);
+            let square = [[x, y], [x + CELL, y], [x + CELL, y + CELL], [x, y + CELL]].map(|p| (p, Vert::default()));
+            let parts = inside(vec![square.to_vec()], self.cell(cell).iter().map(|&i| &self.tris[i as usize]));
+            parts.iter().map(|s| area(s.iter().map(|p| p.0)).abs()).sum::<f32>() > CELL * CELL * 0.9999
+        })
+    }
+
+    /// The parts of a picture (four corners facing the viewer, as `Gfx::quad` takes them) with land behind them, as
+    /// triangles; None when that is the whole of it.
+    pub(crate) fn cut(&self, q: &[Vert; 4]) -> Option<Vec<Vert>> {
+        let c = q.map(|v| (self.seen(v.pos), v));
+        let cells = Self::span(c.iter().map(|c| c.0));
+        if cells.clone().all(|cell| self.full(cell)) {
+            return None;
+        }
+        let mut near: Vec<u32> = cells.flat_map(|cell| self.cell(cell).iter().copied()).collect();
+        near.sort_unstable();
+        near.dedup();
+        let parts = inside(vec![vec![c[0], c[1], c[2]], vec![c[0], c[2], c[3]]], near.iter().map(|&i| &self.tris[i as usize]));
+        let mut out = Vec::new();
+        for s in parts {
+            for i in 1..s.len() - 1 {
+                out.extend_from_slice(&[s[0].1, s[i].1, s[i + 1].1]);
+            }
+        }
+        Some(out)
+    }
+}
+
 impl App {
+    /// Whether the shadows end where the land does: with Enhanced graphics, or the Beyond your land line's sky, and no
+    /// blurred land past the property to fall on. (The original paints them over the black, where they cannot be seen.)
+    pub(crate) fn shadows_end(&self) -> bool {
+        (crate::fx::active() || crate::extras::sky_beyond()) && !crate::extras::land_beyond()
+    }
+
+    /// Whether a world point is over the club's land.
+    pub(crate) fn fx_on_land_at(&self, x: f32, z: f32) -> bool {
+        let (a, b) = self.terrain.tile_of(x, z);
+        self.fx_on_land(a, b)
+    }
+
+    /// The land the painted shadows can lie on, as this view sees it, or None when they do not end at an edge
+    /// (`shadows_end`).
+    pub(crate) fn seen_land(&mut self) -> Option<Rc<SeenLand>> {
+        if !self.shadows_end() {
+            return None;
+        }
+        let mv = self.mv;
+        let (right, up) = ([mv[0], mv[4], mv[8]], [mv[1], mv[5], mv[9]]);
+        if let Some(l) = self.fx.cast.land.as_ref().filter(|l| l.right == right && l.up == up) {
+            return Some(l.clone());
+        }
+        let t = &self.terrain;
+        let mut land = SeenLand::new(right, up);
+        let h = TILE_SIZE * 0.5;
+        // the corners of a tile (north-west, north-east, south-west, south-east)
+        let corners = |a: i32, b: i32| {
+            let (x, z) = t.tile_centre(a, b);
+            let l = t.tile_levels(a, b).map(|v| v as f32 * HEIGHT_STEP);
+            [[x - h, l[0], z - h], [x + h, l[1], z - h], [x - h, l[2], z + h], [x + h, l[3], z + h]]
+        };
+        for (a, b) in (0..t.h).flat_map(|b| (0..t.w).map(move |a| (a, b))).filter(|&(a, b)| self.fx_on_land(a, b)) {
+            let c = corners(a, b);
+            land.add(c[0], c[2], c[3]);
+            land.add(c[0], c[3], c[1]);
+            // and the faces of the steps down to the tiles beside it
+            for (da, db, i, j, k, m) in [(1, 0, 1, 3, 0, 2), (0, 1, 2, 3, 0, 1), (-1, 0, 0, 2, 1, 3), (0, -1, 0, 1, 2, 3)] {
+                if !self.fx_on_land(a + da, b + db) {
+                    continue;
+                }
+                let o = corners(a + da, b + db);
+                let (p0, p1, q0, q1) = (c[i], c[j], o[k], o[m]);
+                if p0[1] > q0[1] || p1[1] > q1[1] {
+                    // (both ways round: the one facing the viewer is kept)
+                    land.add(p0, q0, q1);
+                    land.add(p0, q1, p1);
+                    land.add(p0, q1, q0);
+                    land.add(p0, p1, q1);
+                }
+            }
+        }
+        let land = Rc::new(land);
+        self.fx.cast.land = Some(land.clone());
+        Some(land)
+    }
+
     /// The softened outline of a sprite's frame.
     fn fx_outline(&mut self, g: &mut Gfx, si: usize, frame_index: usize) -> Outline {
         if let Some(&t) = self.fx.cast.outlines.get(&(si, frame_index)) {
@@ -319,29 +563,29 @@ impl App {
             };
             let (l0, r0, b0) = (-pad, w + pad, h + pad);
             let base = base_row(ay, h);
-            let mut v: Vec<Vert> = Vec::with_capacity(6 * (BANDS + 1));
-            let mut lay = |shape: [Corner; 4]| {
-                drape(
-                    &self.terrain,
-                    &shape,
-                    |a, b| beyond || self.fx_on_land(a, b),
-                    |c, ys| {
-                        let p = |i: usize| Vert::new(c[i][0], ys[i] + 0.5, c[i][1], c[i][2], c[i][3]).col(col);
-                        for i in 1..c.len() - 1 {
-                            v.extend_from_slice(&[p(0), p(i), p(i + 1)]);
-                        }
-                    },
-                )
-            };
+            let mut shapes: Vec<[Corner; 4]> = Vec::with_capacity(BANDS + 1);
             for (n, m) in mids.windows(2).enumerate() {
                 let y = |n: usize| base * n as f32 / BANDS as f32 - pad;
                 let (y0, y1) = (y(n), y(n + 1).min(ay));
-                lay([at(l0, y0, m[0]), at(r0, y0, m[0]), at(r0, y1, m[1]), at(l0, y1, m[1])]);
+                shapes.push([at(l0, y0, m[0]), at(r0, y0, m[0]), at(r0, y1, m[1]), at(l0, y1, m[1])]);
             }
             // (a hair under the ground point: what is below it lies on the ground as the picture has it)
             let foot = base - pad + 1e-3;
             if foot < b0 {
-                lay([at(l0, foot, 0.0), at(r0, foot, 0.0), at(r0, b0, 0.0), at(l0, b0, 0.0)]);
+                shapes.push([at(l0, foot, 0.0), at(r0, foot, 0.0), at(r0, b0, 0.0), at(l0, b0, 0.0)]);
+            }
+            let mut v: Vec<Vert> = Vec::with_capacity(6 * (BANDS + 1));
+            let mut lay = |c: &[Corner], ys: &[f32]| {
+                let p = |i: usize| Vert::new(c[i][0], ys[i] + 0.5, c[i][1], c[i][2], c[i][3]).col(col);
+                for i in 1..c.len() - 1 {
+                    v.extend_from_slice(&[p(0), p(i), p(i + 1)]);
+                }
+            };
+            // where there is land in sight (none shows through a hill in front)
+            let land = |a: i32, b: i32| (beyond || self.fx_on_land(a, b)) && self.behind_land(a, b) <= HEIGHT_STEP;
+            match level_ground(&self.terrain, shapes.iter().flatten(), land) {
+                Some(y) => shapes.iter().for_each(|s| lay(s, &[y; 4])),
+                None => shapes.iter().for_each(|s| drape(&self.terrain, s, land, &mut lay)),
             }
             if !v.is_empty() {
                 quads.push((tex, v));
@@ -447,9 +691,7 @@ mod tests {
         let (cx, cz) = t.tile_centre(3, 3);
         let r = TILE_SIZE;
         let shape = [[cx - r, cz - r, 0.0, 0.0], [cx + r, cz - r, 1.0, 0.0], [cx + r, cz + r, 1.0, 1.0], [cx - r, cz + r, 0.0, 1.0]];
-        let area = |c: &[Corner]| {
-            (0..c.len()).map(|i| (c[i], c[(i + 1) % c.len()])).map(|(a, b)| a[0] * b[1] - b[0] * a[1]).sum::<f32>().abs() * 0.5
-        };
+        let area = |c: &[Corner]| area(c.iter().map(|c| [c[0], c[1]])).abs();
         let run = |t: &Terrain, edge: i32| {
             let (mut n, mut sum, mut right, mut top) = (0, 0.0, f32::MIN, f32::MIN);
             drape(
@@ -470,8 +712,38 @@ mod tests {
         assert!(n == 1 && (sum - 4.0).abs() < 0.01);
         let (_, sum, right, _) = run(&t, 3);
         assert!((sum - 3.0).abs() < 0.01 && right <= cx + r * 0.5 + 0.01, "{sum} {right}");
+        // and at the map's own border nothing past it is looked at
+        let out: Vec<Corner> = shape.iter().map(|c| [c[0] - 3.5 * r, c[1] - 3.5 * r, c[2], c[3]]).collect();
+        let mut sum_out = 0.0;
+        drape(&t, &out, |a, b| t.inside(a, b), |c, _| sum_out += area(c));
+        assert!((sum_out / (r * r) - 1.0).abs() < 0.01, "{sum_out}");
         t.corner[4 * 9 + 4] = 2;
         let (n, sum, _, top) = run(&t, 7);
         assert!(n > 1 && (sum - 4.0).abs() < 0.01 && top > 1.0, "{n} {sum} {top}");
+    }
+    #[test]
+    fn a_painted_shadow_keeps_only_what_has_land_behind_it() {
+        let mut land = SeenLand::new([1.0, 0.0, 0.0], [0.0, 1.0, 0.0]);
+        let p = |x: f32, y: f32| [x, y, 0.0];
+        // land from x 0 to 10, and a hill over part of it (seen twice there); a face turned away is left out
+        land.add(p(0.0, 0.0), p(10.0, 0.0), p(10.0, 10.0));
+        land.add(p(0.0, 0.0), p(10.0, 10.0), p(0.0, 10.0));
+        land.add(p(4.0, 2.0), p(8.0, 2.0), p(6.0, 6.0));
+        land.add(p(10.0, 0.0), p(20.0, 10.0), p(20.0, 0.0));
+        assert_eq!(land.tris.len(), 3);
+        let v = |x: f32, y: f32| Vert::new(x, y, 0.0, x / 20.0, y / 20.0);
+        let out = land.cut(&[v(2.0, 8.0), v(14.0, 8.0), v(14.0, 1.0), v(2.0, 1.0)]).unwrap();
+        let sum: f32 = out.chunks(3).map(|t| area(t.iter().map(|v| [v.pos[0], v.pos[1]])).abs()).sum();
+        assert!((sum - 8.0 * 7.0).abs() < 0.05, "{sum}");
+        assert!(out.iter().all(|v| v.pos[0] <= 10.01 && (v.uv[0] - v.pos[0] / 20.0).abs() < 1e-4));
+        // and a picture on land that fills the screen round it is left whole
+        let p = |x: f32, y: f32| [x * CELL, y * CELL, 0.0];
+        land.add(p(3.0, 3.0), p(9.0, 3.0), p(9.0, 9.0));
+        land.add(p(3.0, 3.0), p(9.0, 9.0), p(3.0, 9.0));
+        let v = |x: f32, y: f32| Vert::new(x * CELL, y * CELL, 0.0, 0.0, 0.0);
+        assert!(land.cut(&[v(4.5, 6.5), v(6.5, 6.5), v(6.5, 4.5), v(4.5, 4.5)]).is_none());
+        let v = |x: f32, y: f32| Vert::new(x, y, 0.0, 0.0, 0.0);
+        // off the land altogether nothing is left
+        assert!(land.cut(&[v(12.0, 8.0), v(14.0, 8.0), v(14.0, 1.0), v(12.0, 1.0)]).unwrap().is_empty());
     }
 }

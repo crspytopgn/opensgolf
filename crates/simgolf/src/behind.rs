@@ -37,6 +37,7 @@ impl App {
     /// The ground or the view changed: looked at again in the next frame.
     pub(crate) fn behind_clear(&mut self) {
         self.behind.key = None;
+        self.fx.cast.land = None;
     }
 
     /// Called each frame with the view's turn and tilt known (`self.mv`).

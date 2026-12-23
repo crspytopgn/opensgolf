@@ -350,6 +350,7 @@ impl App {
             items.push((mv[2] * x + mv[6] * y + mv[10] * z, i));
         }
         items.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+        let land = if crate::fx_shadow::hide_art_shadows() { None } else { self.seen_land() };
         let quad = |app: &mut App, g: &mut Gfx, si: Option<usize>, pi: usize, shadow: bool| {
             let Some(si) = si else { return };
             let mut p = app.props[pi].clone();
@@ -528,10 +529,16 @@ impl App {
                     None => v,
                 }
             };
+            // the art's painted shadow ends where the land does, as the cast ones do (fx_shadow.rs)
+            let land = land.as_ref().filter(|_| shadow && !soft);
+            let put = |g: &mut Gfx, tex: miniquad::TextureId, q: [Vert; 4]| match land.and_then(|l| l.cut(&q)) {
+                Some(v) => g.tris(Mode::Flat, Some(tex), u, &v),
+                None => g.quad(Mode::Flat, Some(tex), u, q),
+            };
             let draw = |g: &mut Gfx, tex: miniquad::TextureId| match bend {
                 Some(bend) => {
                     for q in crate::fx_nature::strips(l, r, t, b, bend) {
-                        g.quad(Mode::Flat, Some(tex), u, q.map(|(x, y, tu, tv)| c(x, y, tu, tv)));
+                        put(g, tex, q.map(|(x, y, tu, tv)| c(x, y, tu, tv)));
                     }
                 }
                 // tilted, a building is drawn in the columns of its shape (views.rs Warp), each reshaped evenly
@@ -548,7 +555,7 @@ impl App {
                         for k in 0..ROWS {
                             let (v0, v1) = (k as f32 / ROWS as f32, (k + 1) as f32 / ROWS as f32);
                             let (y0, y1) = (t + (b - t) * v0, t + (b - t) * v1);
-                            g.quad(Mode::Flat, Some(tex), u, [c(x0, y0, u0, v0), c(x1, y0, u1, v0), c(x1, y1, u1, v1), c(x0, y1, u0, v1)]);
+                            put(g, tex, [c(x0, y0, u0, v0), c(x1, y0, u1, v0), c(x1, y1, u1, v1), c(x0, y1, u0, v1)]);
                         }
                     }
                 }
@@ -571,7 +578,7 @@ impl App {
                         );
                     }
                 }
-                None => g.quad(Mode::Flat, Some(tex), u, [c(l, t, 0.0, 0.0), c(r, t, 1.0, 0.0), c(r, b, 1.0, 1.0), c(l, b, 0.0, 1.0)]),
+                None => put(g, tex, [c(l, t, 0.0, 0.0), c(r, t, 1.0, 0.0), c(r, b, 1.0, 1.0), c(l, b, 0.0, 1.0)]),
             };
             draw(g, tex);
             if let Some((sil, col)) = shine {
@@ -796,7 +803,10 @@ impl App {
                 continue;
             }
             let half = side / 2.0;
-            quad(g, ground, -half, 1.0 - half, side, side, black);
+            // (a ball out over the land's edge has nothing under it to shade)
+            if !self.shadows_end() || self.fx_on_land_at(bx, bz) {
+                quad(g, ground, -half, 1.0 - half, side, side, black);
+            }
             let lift = match smooth {
                 // the height between ticks, not stepped to whole pixels
                 Some((_, _, h)) => self.ball_height_px(h) * px,

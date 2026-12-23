@@ -11,7 +11,7 @@ Enhanced graphics and HD.
 ## Unreleased
 
 - **Shadows stay on the land** (Enhanced graphics): shadows from trees, buildings and golfers at the edge of the course no
-  longer hang in the sky or down the cliff, and they now follow slopes.
+  longer hang in the sky or down the cliff, whatever the time of day, and they now follow slopes.
 - **Fuller shadows:** with the time of day on, a shadow no longer thins to a line when the sun is low at the side, as at
   sunset. It keeps the width of the tree, building or golfer that casts it.
 
