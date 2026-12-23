@@ -171,6 +171,8 @@ pub struct Settings {
     pub fx_sun_shafts: bool,
     /// A wet sheen and drips on buildings, rocks and carts in and after rain (fx_wet.rs; the port's own). Off by default.
     pub fx_wet_shine: bool,
+    /// Golfers hold an umbrella while they walk and wait in the rain (fx_umbrella.rs; the port's own).
+    pub fx_umbrellas: bool,
     /// The rain, snow and heat waves the Weather that matters extra plays are drawn while it is on, with *Rain* and *Heat
     /// waves* off too (fx_light.rs `fx_draws_rain`; the port's own).
     pub fx_played_weather: bool,
@@ -257,6 +259,7 @@ impl Settings {
         fx_sunlit: true,
         fx_sun_shafts: true,
         fx_wet_shine: false,
+        fx_umbrellas: true,
         fx_played_weather: true,
         render_scale: RENDER_AUTO,
     };
@@ -644,6 +647,7 @@ pub const OPTIONS: &[OptionEntry] = &[
     tick!("fx_sunlit", "STR_ENHANCED_FX_SUNLIT", ATMOSPHERE, fx_sunlit),
     tick!("fx_sun_shafts", "STR_ENHANCED_FX_SUN_SHAFTS", ATMOSPHERE, fx_sun_shafts),
     tick!("fx_wet_shine", "STR_ENHANCED_FX_WET_SHINE", WEATHER, fx_wet_shine),
+    tick!("fx_umbrellas", "STR_ENHANCED_FX_UMBRELLAS", WEATHER, fx_umbrellas),
     tick!("pixel_perfect", "STR_ENHANCED_PIXEL_PERFECT", DISPLAY, pixel_perfect, Reload::Art),
 ];
 
@@ -659,6 +663,8 @@ fn settings_json() -> serde_json::Value {
 /// The options that were off by default until 0.9.28 (or came on in it): settings saved before then keep them off.
 const ON_FROM_0_9_28: [&str; 8] =
     ["fx_time_of_day", "fx_night_sky", "fx_fireworks", "fx_tracks", "fx_life_beyond", "fx_sun_shafts", "fx_played_weather", "fx_sunlit"];
+/// And those that came on after it.
+const ON_SINCE: [&str; 1] = ["fx_umbrellas"];
 
 /// The settings saved in settings.json (Enhanced off when there are none).
 pub fn saved() -> Settings {
@@ -666,11 +672,11 @@ pub fn saved() -> Settings {
 }
 
 /// The settings of settings.json's `enhanced` value. An option missing there reads as its default, but for those of
-/// `ON_FROM_0_9_28`: a player's saved look does not change with an update.
+/// `ON_FROM_0_9_28` and `ON_SINCE`: a player's saved look does not change with an update.
 fn from_json(v: &serde_json::Value) -> Settings {
     let mut v = v.clone();
     if let Some(o) = v.as_object_mut() {
-        for k in ON_FROM_0_9_28 {
+        for k in ON_FROM_0_9_28.into_iter().chain(ON_SINCE) {
             o.entry(k).or_insert(serde_json::Value::Bool(false));
         }
     }
@@ -1052,6 +1058,7 @@ pub fn desc_key(key: &str) -> Option<&'static str> {
         "fx_sunlit" => "STR_ENHANCED_DESC_FX_SUNLIT",
         "fx_sun_shafts" => "STR_ENHANCED_DESC_FX_SUN_SHAFTS",
         "fx_wet_shine" => "STR_ENHANCED_DESC_FX_WET_SHINE",
+        "fx_umbrellas" => "STR_ENHANCED_DESC_FX_UMBRELLAS",
         "fx_played_weather" => "STR_ENHANCED_DESC_FX_PLAYED_WEATHER",
         "fx_mist" => "STR_ENHANCED_DESC_FX_MIST",
         "fx_wind" => "STR_ENHANCED_DESC_FX_WIND",

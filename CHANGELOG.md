@@ -8,6 +8,13 @@ Almost everything OpenSGolf adds to the original game is **off until you switch 
 unless you choose otherwise. Most of it is in Preferences: *Extras* holds the extras and presets (also on the title menu), *Graphics* holds
 Enhanced graphics and HD.
 
+## Unreleased
+
+- **Umbrellas in the rain** (Enhanced graphics): when it rains, golfers put up an umbrella to walk and wait, and put it down
+  to play their shot. There are eight colours, and each golfer keeps their own. It is only for show: moods and play stay the
+  same. It is a new tick on the Weather page and needs rain, from *Rain* or *Weather that matters*. It starts on, or off if
+  you have used Enhanced graphics before.
+
 ## 0.9.28 (23 December 2026)
 
 - **Sunlit trees and buildings** (Enhanced graphics): the bright side of trees and buildings now turns with the sun. At

@@ -611,7 +611,7 @@ On the **Gameplay** page:
   of it is gentle, a flavour rather than a punishment: over a year it costs a club about 3% of its takings.
   - *Rain*: wet ground holds a rolling ball (it rolls about 15% less on tees, fairways and greens; the golfers putt a
     little harder for the slow greens), about one golfer in ten stays away, and about three in ten of those who tee off
-    start a point less happy (no umbrella). The ground dries through the next day, as the Enhanced wet ground does, and
+    start a point less happy (no umbrella; those Enhanced graphics draws are only for show). The ground dries through the next day, as the Enhanced wet ground does, and
     its soft, lush turf takes the bounce out of a landing ball, so approach shots hold better.
   - *Snow* (the late-winter cold snap of early March, where the place gets snow, and a morning's dusting): balls stop
     almost dead, a quarter of the golfers stay away, half of those who come start a point less happy, and the odd golfer
