@@ -998,8 +998,8 @@ pub struct FxWorld {
     /// Near-water tiles (fx_reflect.rs): per tile, the water's height when water is within a few tiles.
     pub(crate) water_near: Vec<Option<f32>>,
     pub(crate) water_near_key: u64,
-    /// The foot of each building picture's front walls (fx_reflect.rs `foot`), by sprite and frame.
-    pub(crate) mirror_feet: HashMap<(usize, usize), f32>,
+    /// How each building's picture is mirrored (fx_reflect.rs), by sprite and frame.
+    pub(crate) mirror_feet: HashMap<(usize, usize), crate::fx_reflect::Outline>,
     /// Tiles with water of more than one level within reach (a stream stepping down a slope): nothing is mirrored there
     /// (fx_reflect.rs), as a reflection made for one level would show on the water below it.
     pub(crate) water_mixed: Vec<bool>,

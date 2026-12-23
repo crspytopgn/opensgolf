@@ -51,11 +51,27 @@ pub(crate) fn target(g: &mut Gfx, slot: &mut Option<(TextureId, RenderPass, (u32
 ///
 /// The picture is flipped whole about one level. Following the walls' own foot along the ground instead bends whatever
 /// stands before or behind it (a hotel's wing behind its garden leans over), and a flat picture does not say which is which.
+/// Beds and lawns beside the walls, seen from above in the picture, are left out ([`stands`]).
 #[derive(Default)]
 pub(crate) struct Flipped {
-    /// The level a building is flipped about ([`foot`]), up from its anchor, and how high above it the building starts to
-    /// fade and is gone ([`walls`]); none for the rest.
-    walls: Option<(f32, (f32, f32))>,
+    /// How a building is flipped; none for the rest.
+    walls: Option<Walls>,
+}
+
+struct Walls {
+    /// The level it is flipped about ([`foot`]), up from its anchor.
+    foot: f32,
+    /// How high above that it starts to fade and is gone ([`walls`]).
+    fade: (f32, f32),
+    /// Across the picture, evenly from its left to its right edge: how much of each column shows ([`stands`]).
+    shown: Vec<f32>,
+}
+
+/// What is read from a building's picture for its mirror image, kept in `FxWorld::mirror_feet`.
+#[derive(Clone)]
+pub(crate) struct Outline {
+    foot: f32,
+    shown: Vec<f32>,
 }
 
 /// A corner of a mirrored picture: its place (x, y up from the mirrored ground point), its texture's u, v and how much of it
@@ -77,20 +93,34 @@ fn foot(mut lows: Vec<f32>) -> f32 {
     lows.get(lows.len() * 6 / 10).copied().unwrap_or(0.0)
 }
 
+/// How much of each column of a building's picture shows in the water, from how tall the columns are: none of one much lower
+/// than the middle one, which holds a bed or a piece of lawn beside the walls.
+fn stands(tall: &[f32]) -> Vec<f32> {
+    let mut sorted: Vec<f32> = tall.iter().copied().filter(|&t| t > 0.0).collect();
+    sorted.sort_by(f32::total_cmp);
+    let middle = sorted.get(sorted.len() / 2).copied().unwrap_or(1.0).max(1.0);
+    tall.iter().map(|t| ((t / middle - 0.45) / 0.2).clamp(0.0, 1.0)).collect()
+}
+
 impl Flipped {
     /// The quads of a picture spanning l..r and b..t; one standing on a point bends as `bend` says (fx_nature.rs `strips`).
     pub(crate) fn quads(&self, l: f32, r: f32, t: f32, b: f32, bend: Bend) -> Vec<[Corner; 4]> {
-        let Some((foot, (full, gone))) = self.walls else {
+        let Some(Walls { foot, fade: (full, gone), shown }) = &self.walls else {
             // fainter towards the top
             let faint = |y: f32| 1.0 - 0.3 * (y / t.max(1e-3)).clamp(0.0, 1.0);
             return strips(l, r, t, b, bend).into_iter().map(|q| q.map(|(x, y, u, v)| (x, -y, u, v, faint(y)))).collect();
         };
-        let row = |y: f32, a: f32| {
-            let y = y.clamp(b, t);
-            [(l, 0.0), (r, 1.0)].map(|(x, u)| (x, 2.0 * foot - y, u, (t - y) / (t - b), a))
+        let columns = (shown.len() - 1).max(1);
+        // a column's points: where it is gone, where it starts to fade, and its lowest
+        let points = |c: usize| {
+            let u = c as f32 / columns as f32;
+            [(foot + gone, 0.0), (foot + full, shown[c]), (b, shown[c])].map(|(y, a)| {
+                let y = y.clamp(b, t);
+                (l + (r - l) * u, 2.0 * foot - y, u, (t - y) / (t - b), a)
+            })
         };
-        let rows = [row(foot + gone, 0.0), row(foot + full, 1.0), row(b, 1.0)];
-        rows.windows(2).map(|w| [w[0][0], w[0][1], w[1][1], w[1][0]]).collect()
+        let columns: Vec<_> = (0..=columns).map(points).collect();
+        columns.windows(2).flat_map(|w| [0, 1].map(|k| [w[0][k], w[1][k], w[1][k + 1], w[0][k + 1]])).collect()
     }
 }
 
@@ -105,13 +135,21 @@ impl App {
         let sp = &self.sprites[si].s;
         // (the same in every frame of a view, or it would jump as a mill's wheel turns)
         let fi = sp.frame_index(view, 0);
-        let foot = *self.fx.mirror_feet.entry((si, fi)).or_insert_with(|| {
-            let img = sp.frame(fi);
-            let rows = crate::views::outline_rows(img.w as usize, img.h as usize, &img.px);
-            foot(rows.iter().flatten().map(|r| sp.anchor_y as f32 - r.0).collect())
-        });
+        let Outline { foot, shown } = self
+            .fx
+            .mirror_feet
+            .entry((si, fi))
+            .or_insert_with(|| {
+                let img = sp.frame(fi);
+                let rows = crate::views::outline_rows(img.w as usize, img.h as usize, &img.px);
+                Outline {
+                    foot: foot(rows.iter().flatten().map(|r| sp.anchor_y as f32 - r.0).collect()),
+                    shown: stands(&rows.iter().map(|r| r.map_or(0.0, |r| r.0 - r.1)).collect::<Vec<_>>()),
+                }
+            })
+            .clone();
         let (full, gone) = walls(sp.w as f32, sp.h as f32);
-        Flipped { walls: Some((foot * k, (full * k, gone * k))) }
+        Flipped { walls: Some(Walls { foot: foot * k, fade: (full * k, gone * k), shown }) }
     }
 
     /// Whether any of the course's water is on the screen (or just off it), `mvp` the view's.
@@ -356,13 +394,18 @@ mod tests {
         // walls standing at about -20, a garden before them and the eaves beside them
         let foot = foot(vec![60.0, -20.0, -22.0, -18.0, -20.0, -60.0, -55.0, -20.0, -21.0, 40.0]);
         assert_eq!(foot, -20.0);
-        let q = Flipped { walls: Some((foot, (50.0, 100.0))) }.quads(-90.0, 80.0, 140.0, -60.0, STILL);
+        let q = Flipped { walls: Some(Walls { foot, fade: (50.0, 100.0), shown: vec![1.0, 1.0] }) }.quads(-90.0, 80.0, 140.0, -60.0, STILL);
         // two quads, meeting: fading, then the wall whole, 50 up it 50 down in the water
         assert_eq!(q.len(), 2);
         assert_eq!((q[0][0].1, q[0][0].4), (-120.0, 0.0));
         assert_eq!((q[1][0].1, q[1][0].4), (-70.0, 1.0));
         assert_eq!((q[0][3], q[0][2]), (q[1][0], q[1][1]));
         assert_eq!((q[1][2].0, q[1][2].1, q[1][2].2, q[1][2].3), (80.0, 20.0, 1.0, 1.0));
+    }
+
+    #[test]
+    fn beds_beside_a_building_are_left_out_of_its_mirror_image() {
+        assert_eq!(stands(&[0.0, 30.0, 40.0, 100.0, 120.0, 110.0, 90.0, 60.0]), [0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 1.0]);
     }
 
     #[test]
