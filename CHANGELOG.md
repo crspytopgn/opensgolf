@@ -10,9 +10,10 @@ Enhanced graphics and HD.
 
 ## 0.9.29 (not yet released)
 
-- **Chimney smoke** (Enhanced graphics): on cold mornings and evenings thin smoke rises from the chimneys of the
-  buildings that have one, such as the links clubhouse, the pub and the houses, and drifts with the wind. It is a new tick on
-  the Atmosphere page and needs *Time of day*. It starts on, or off if you have used Enhanced graphics before.
+- **Chimney smoke** (Enhanced graphics): when an evening is cold enough for a fire, faint smoke rises from some of the
+  chimneys, such as the links clubhouse's, the pub's and the houses', and drifts with the wind. A few are lit again at
+  dawn, and in the snow some burn all day. It is a new tick on the Atmosphere page and needs *Time of day*. It starts on, or
+  off if you have used Enhanced graphics before.
 
 ## 0.9.28 (23 December 2026)
 

@@ -114,7 +114,7 @@ decoded terrain light (`sg_core::terrain::Lighting`, `light_direction`) and the 
 | Life beyond your land (`life-beyond`) | on | With the *Beyond your land* extra's blurred land: cars on the road to the club, a train now and then, and after dark lit windows, street lamps and a town's lights (see *Life beyond your land*). |
 | Reflections in the puddles (`puddle-reflections`) | off | After rain, the trees, buildings and golfers standing by a puddle mirrored in it, rippled by the rain rings (see *Puddle reflections, sun shafts and wet shine*). |
 | Sunlit trees and buildings (`sunlit`) | on | With the time of day: the bright side of trees and buildings turns with the sun, golden at sunset, the other side cooler (see *Sunlit trees and buildings*). |
-| Chimney smoke (`chimney-smoke`) | on | With the time of day: on cold mornings and evenings thin smoke rises from the chimneys of the buildings that have one and drifts with the wind (see *Chimney smoke*). |
+| Chimney smoke (`chimney-smoke`) | on | With the time of day: on cold evenings, and some mornings, a faint smoke rises from some of the buildings' chimneys and drifts with the wind (see *Chimney smoke*). |
 | Sun shafts (`sun-shafts`) | on | With the time of day: soft beams of warm light slanting through the trees at dawn and golden hour, along the cast shadows, stronger in the morning mist (see *Puddle reflections, sun shafts and wet shine*). |
 | Wet shine (`wet-shine`) | off | In and after rain, buildings, rocks and trees a little darker with a pale sheen of the sky along their tops, drying as the ground dries (see *Puddle reflections, sun shafts and wet shine*). |
 | The weather the game plays (`played-weather`) | on | While the *Weather that matters* extra is on, the rain, snow and heat waves it plays are drawn, with *Rain* and *Heat waves* off too. Without the extra it does nothing. |
@@ -763,25 +763,28 @@ Stills: `SG_FX_HOUR=0.8` (golden hour) or `0.86` (sunset) with `--fx-set time-of
 ### Chimney smoke (0.9.29)
 
 `chimney-smoke`, Atmosphere, on by default (settings saved before 0.9.29 keep it off); `fx_smoke.rs`. With the time of day,
-a thin pale smoke rises from the chimneys in the cold:
+a thin, faint smoke rises from the chimneys in the cold:
 
-- **When**: from the golden hour, through the night, to mid-morning. In the parkland in March, April, September and
-  October, a few weeks longer on the links, less in the desert and only in early March and late October, never in the
-  tropics. All day while snow lies or falls. Rain thins it. Each chimney starts and stops at its own moment.
+- **When**: only when it is cold enough for a fire. That is mostly March and October, with a little of April and
+  September; the links' season is somewhat longer, the desert's nights are only cool, and the tropics have none. Each
+  night is milder or colder by its own hash, and the colder it is the more fires are lit. Each chimney has its own habit
+  (some on any cool evening, others only on the coldest), and a building's second chimney is lit less often.
+  Fires are lit round dusk and die down towards the middle of the night; at dawn fewer are lit, and they are out soon after
+  sunrise. While snow lies or falls, some burn all day. Rain thins the smoke.
 - **Where**: the chimneys are marked by hand for each building's picture and each of its four views in
   `chimney_marks.txt` (places only, none of the art), found by the picture's outline as the windows at night are. A
   building whose picture has no chimney does not smoke. In the original art these have one: the links clubhouse, pub and
   hotel, the parkland's upgraded hotel and snack bars, the desert's snack bars, the water mill and the houses of
   the parkland, desert and links. The parkland and desert clubhouses have none. In the free art set: both clubhouses,
   the pub and the houses. Art from packs smokes when its outline is one of these.
-- **How**: 22 soft puffs over each chimney, from hashes and the effects' clock, rising, widening and fading over nine
+- **How**: 20 soft puffs over each chimney, from hashes and the effects' clock, rising, widening and fading over nine
   seconds, leaning with the day's wind (*Wind*; straight up without it) and lit as the building is. Drawn right after its
   building, so what stands nearer covers it. Sizes are in the art's pixels, so the smoke zooms with the buildings.
 
 Not drawn: smoke in the water's reflections, and the first-person view's models.
 
 Stills: `SG_FX_HOUR=0.05` or `0.9`, `SG_FX_MONTH=3.4`, `SG_FX_WIND=0.45,0` with `--fx-set time-of-day=on,chimney-smoke=on`;
-`SG_FX_SMOKE=K` sets how strongly they smoke (0 to 1) whatever the hour and the month.
+`SG_FX_SMOKE=K` sets how cold the night is (0 to 1; at 1 nearly every chimney is lit) whatever the month.
 
 ### Performance
 

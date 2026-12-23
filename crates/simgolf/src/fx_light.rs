@@ -108,7 +108,7 @@ pub struct Atmos {
     pub ice: f32,
     /// The dawn's sprinklers (0 off .. 1 in full spray; fx_dawn.rs).
     pub sprinklers: f32,
-    /// How strongly the chimneys smoke (0 none .. 1; fx_smoke.rs).
+    /// How cold the night is for the chimneys' fires (0 none lit .. 1; fx_smoke.rs).
     pub smoke: f32,
     /// The night sky (fx_stars.rs): how bright the stars are (0 none .. 1).
     pub stars: f32,
@@ -489,6 +489,11 @@ impl App {
         (day, p.unwrap_or(t / dt as f32 + DAY_START).rem_euclid(1.0))
     }
 
+    /// The night's number, the same from one noon to the next, so an evening and the morning after it belong together.
+    pub(crate) fn fx_night_number(&self) -> u32 {
+        (self.game_tick as f32 / day_ticks() as f32 + DAY_START + 0.5) as u32
+    }
+
     /// How far through its day (0..1) the game's clock is.
     pub(crate) fn fx_day_fraction(&self) -> f32 {
         let dt = day_ticks();
@@ -687,11 +692,8 @@ impl App {
             a.sprinklers = crate::fx_dawn::sprinklers_at(phase, &a);
         }
         if s.chimney_smoke && s.time_of_day {
-            // the chimneys' smoke (fx_smoke.rs): after the winter, whose snow keeps the fires in all day
-            a.smoke = match std::env::var("SG_FX_SMOKE").ok().and_then(|v| v.parse::<f32>().ok()) {
-                Some(k) => k.clamp(0.0, 1.0),
-                None => crate::fx_smoke::smoke_at(self.fx_month(), self.exe_theme(), phase, &a),
-            };
+            // the chimneys' smoke (fx_smoke.rs): after the winter, whose snow keeps fires in all day
+            a.smoke = self.fx_chill(&a);
         }
         if s.night_sky && s.time_of_day {
             // the stars (fx_stars.rs): after the rain and the winter's snowfall, which hide them
