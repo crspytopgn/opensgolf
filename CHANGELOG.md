@@ -8,6 +8,13 @@ Almost everything OpenSGolf adds to the original game is **off until you switch 
 unless you choose otherwise. Most of it is in Preferences: *Extras* holds the extras and presets (also on the title menu), *Graphics* holds
 Enhanced graphics and HD.
 
+## 0.9.29 (not yet released)
+
+- **Chimney smoke** (Enhanced graphics): when an evening is cold enough for a fire, faint smoke rises from some of the
+  chimneys, such as the links clubhouse's, the pub's and the houses', and drifts with the wind. A few are lit again at
+  dawn, and in the snow some burn all day. It is a new tick on the Atmosphere page and needs *Time of day*. It starts on, or
+  off if you have used Enhanced graphics before.
+
 ## 0.9.28 (23 December 2026)
 
 - **Sunlit trees and buildings** (Enhanced graphics): the bright side of trees and buildings now turns with the sun. At

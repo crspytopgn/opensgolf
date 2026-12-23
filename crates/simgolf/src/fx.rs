@@ -124,6 +124,8 @@ pub struct FxSettings {
     pub puddle_reflections: bool,
     /// Trees and buildings lit from the sun's side, with the time of day (fx_relight.rs; the port's own).
     pub sunlit: bool,
+    /// Smoke from the buildings' chimneys on cold mornings and evenings, with the time of day (fx_smoke.rs; the port's own).
+    pub chimney_smoke: bool,
     /// Soft beams of light through the trees at dawn and golden hour (fx_shafts.rs; the port's own).
     pub sun_shafts: bool,
     /// A wet sheen on buildings, rocks and carts in and after rain (fx_wet.rs; the port's own).
@@ -192,6 +194,7 @@ impl Default for FxSettings {
             life_beyond: false,
             puddle_reflections: false,
             sunlit: false,
+            chimney_smoke: false,
             sun_shafts: false,
             wet_shine: false,
             played_weather: false,
@@ -258,7 +261,7 @@ macro_rules! flag {
     };
 }
 
-static OPTIONS: [FxOption; 57] = [
+static OPTIONS: [FxOption; 58] = [
     FxOption { key: "effects", label: "STR_FX_EFFECTS", choices: ON_OFF, get: |s| s.enabled as usize, set: |s, v| s.enabled = v != 0 },
     FxOption {
         key: "scaler",
@@ -331,6 +334,7 @@ static OPTIONS: [FxOption; 57] = [
     flag!("life-beyond", "STR_FX_LIFE_BEYOND", life_beyond),
     flag!("puddle-reflections", "STR_FX_PUDDLE_REFLECTIONS", puddle_reflections),
     flag!("sunlit", "STR_FX_SUNLIT", sunlit),
+    flag!("chimney-smoke", "STR_FX_CHIMNEY_SMOKE", chimney_smoke),
     flag!("sun-shafts", "STR_FX_SUN_SHAFTS", sun_shafts),
     flag!("wet-shine", "STR_FX_WET_SHINE", wet_shine),
     flag!("played-weather", "STR_FX_PLAYED_WEATHER", played_weather),
@@ -463,6 +467,7 @@ pub fn from_enhanced(e: &crate::enhanced::Settings) -> FxSettings {
     s.life_beyond = e.fx_life_beyond;
     s.puddle_reflections = e.fx_puddle_reflections;
     s.sunlit = e.fx_sunlit;
+    s.chimney_smoke = e.fx_chimney_smoke;
     s.sun_shafts = e.fx_sun_shafts;
     s.wet_shine = e.fx_wet_shine;
     s.played_weather = e.fx_played_weather;
@@ -1017,6 +1022,8 @@ pub struct FxWorld {
     pub(crate) water_mixed: Vec<bool>,
     /// How far the clouds have drifted (fx_light.rs; world units, within one period of their noise).
     pub(crate) cloud_acc: [f32; 2],
+    /// (sprites, sprite_index) lengths they were read for, and (sprite, view) -> its chimneys (fx_smoke.rs).
+    pub(crate) chimneys: ((usize, usize), HashMap<(usize, i32), Vec<(f32, f32)>>),
     /// The evening lights: windows' glow per sprite frame (fx_night.rs).
     pub(crate) night: crate::fx_night::NightState,
     /// The lamps of the frame and their light on the water (fx_lamplight.rs).
