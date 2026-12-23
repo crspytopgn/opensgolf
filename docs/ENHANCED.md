@@ -340,9 +340,9 @@ water's own sprites) is drawn mirrored into a render target (half the frame's si
 an upright object's mirror image is its own picture flipped on the screen about the reflection of its ground point in
 the water's plane (the nearest water's height), so each sprite is drawn flipped there, bending with the wind as the
 sprite does, a little darker and fading towards its top. A building's front walls stand nearer the viewer than its
-middle, so its picture is flipped column by column about the foot of those walls, read from its outline (never steeper
-than a wall along the tiles), and fades out above them: from lower down, as the water sees it, the roof is hidden. Tennis
-courts, spas, pools and putting greens, mostly open ground, are flipped whole. At night the lit windows are drawn into the
+middle, so its picture is flipped about the foot of those walls, read from its outline, and fades out above them: from
+lower down, as the water sees it, the roof is hidden. Tennis courts, spas, pools and putting greens, mostly open ground,
+are flipped about their middle. At night the lit windows are drawn into the
 mirrored walls. The water shader samples that target at its own pixel moved by
 the waves' slope, so the reflections ripple and only show on the water itself (not on the bank art, which the water
 shader already tells apart). Objects in front of the water mirror onto the land in front of them, as in life, so the

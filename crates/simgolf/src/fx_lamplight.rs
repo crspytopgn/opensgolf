@@ -264,7 +264,7 @@ impl App {
                     if let Item::Windows(_, _, glow) = l.item {
                         // drawn out down the water, fainter the further (the windows themselves are in the mirrored
                         // building, fx_reflect.rs)
-                        for (down, a) in [(0.75, 0.2), (0.5, 0.3), (0.25, 0.4), (0.0, 0.4)] {
+                        for (down, a) in [(0.75, 0.15), (0.5, 0.22), (0.25, 0.28), (0.0, 0.2)] {
                             lay(glow, crate::fx_night::GLOW_PAD as f32 * k, down * STREAK, [1.0, 0.82, 0.62, a * night]);
                         }
                     }
