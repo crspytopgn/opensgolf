@@ -354,6 +354,19 @@ reflections show where the trees and buildings stand behind the water from the c
 up to 2.8 times stronger as the sun gets low and warm (golden hour) and draws a thin line of water lapping in and out at
 the shore, with the wet sheen behind it. The pixel-art scaler is held off for the reflections' pass (`fx::pause_scaler`).
 
+**Hills** (`crates/simgolf/src/fx_hills.rs`). The land that rises behind water is drawn into the same target first, under
+the sprites, in the ground's own pictures. The camera looks down at about 40 degrees and the game's hills are far less steep
+than that, so a true mirror would show none of them. The land is therefore mirrored as somebody low by the shore sees it,
+as the buildings are: every point is drawn nearer to the bank before it by up to 12 units for each unit it rises above that
+bank, and never past it, so that a hill's height counts and not how far back it is. The rise is mirrored 1.6 times as high,
+as the bank's rocks and sand lie over the first of the water and would hide the lower hills. Level land stays where it is, and
+beside level land the picture is the same as without this. What stands on a hill (its lamps and lit windows too) moves with
+it, even further from the water than the four tiles. Land counts within 12 tiles of the bank along the view, fading over the
+last third, and a hill grows fainter towards its top. It takes the ground's light, shadows, hollows, clouds, autumn and snow
+(worked out per corner from the light map). The land is found when the ground is built, and again when the view turns; water
+of two levels close together mirrors nothing, as with the sprites. No tick of its own. `SG_FX_NO_HILLS=1` leaves the
+hills out, for comparisons.
+
 ### Water
 
 `crates/simgolf/src/fx_water.rs` and the water shader (`fx_glsl.rs`, `water_fs`), the port's own: the options on the
@@ -842,8 +855,9 @@ lookups per water pixel are small), 2 ms of CPU either way (the life and spray a
 
 ### Limitations
 
-- The reflections mirror the sprites, not the terrain (a hill behind a lake is not mirrored), and a reflection is the
-  sprite flipped, not the far side of the object.
+- A reflection is the sprite flipped, not the far side of the object. Hills are mirrored as they look from low by the
+  shore, not as this camera would see them (*Water reflections*); the paths, walls and grass tufts on them, and a Giant
+  map's rock and snow, are left out.
 - The windows are found by shape and shade in the art, so a gap in the stonework may still glow here and there, and some
   windows (light curtained panes, glass on a wall in deep shade) stay dark; HD packs are not searched (the windows glow only in the classic art), nor recoloured for the
   seasons.

@@ -118,13 +118,14 @@ impl App {
         // something at (x, z), `lift` above the ground and `half` its width wide: where it is mirrored, or None away from water
         // and off the screen
         let place = |app: &App, x: f32, z: f32, lift: f32, half: f32, item: Item| -> Option<Mirrored> {
-            let level = app.fx_mirror_level(x, z)?;
-            let y = app.terrain.height_at(x, z) + lift;
-            let (cx, cy) = crate::fx_reflect::mirrored_at(&mvp, x, y, z, level)?;
+            let crate::fx_reflect::Mirror { level, moved, higher, .. } = app.fx_mirror(x, z)?;
+            let y = app.terrain.height_at(x, z) + lift + higher;
+            let (mx, mz) = (x + moved.0, z + moved.1);
+            let (cx, cy) = crate::fx_reflect::mirrored_at(&mvp, mx, y, mz, level)?;
             let half = half * proj.0[0].abs();
             (cx.abs() - half < 1.2 && (-1.6..=1.6).contains(&cy)).then_some(Mirrored {
                 key: m[2] * x + m[6] * y + m[10] * z,
-                at: [x, y, z],
+                at: [mx, y, mz],
                 level,
                 across: (cx, half),
                 up: cy,
@@ -142,7 +143,7 @@ impl App {
                 let p = &self.props[i];
                 let Some(si) = p.body.filter(|_| p.object && stands(p)) else { continue };
                 let (x, z, lift, wide) = (p.x, p.z, p.lift, half(self, p, si));
-                if self.fx_mirror_level(x, z).is_none() {
+                if self.fx_mirror(x, z).is_none() {
                     continue;
                 }
                 let p = p.clone();
