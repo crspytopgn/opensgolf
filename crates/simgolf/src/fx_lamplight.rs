@@ -243,23 +243,28 @@ impl App {
                     }
                 }
                 Item::Windows(i, tex, _) | Item::Before(i, tex) => {
-                    let p = &self.props[i];
+                    let p = self.props[i].clone();
                     let Some(si) = p.body else { continue };
-                    let sp = &self.sprites[si].s;
                     let k = SPRITE_UNITS_PER_PIXEL * p.scale;
+                    let view = self.prop_view(&p, si, quarter);
+                    let flipped = self.fx_flipped(&p, si, view, k);
+                    let sp = &self.sprites[si].s;
                     let (ax, ay) = (sp.anchor_x as f32 * k, sp.anchor_y as f32 * k);
                     let (left, right, top, foot) = (-ax, sp.w as f32 * k - ax, ay, ay - sp.h as f32 * k);
                     let flip = if p.mirror { -1.0 } else { 1.0 };
                     let (ox, oy) = (p.shift.0 * px, -p.shift.1 * px);
+                    let still = crate::fx_nature::Bend { lean: 0.0, curve: 1.0, flip: false };
                     let mut lay = |tex: TextureId, e: f32, down: f32, c: [f32; 4]| {
-                        let v = |cx: f32, cy: f32, tu: f32, tv: f32| at(cx * flip + ox, cy + oy + down, tu, tv, c);
-                        let (l, r, t, b) = (left - e, right + e, top + e, foot - e);
-                        g.quad(Mode::Flat, Some(tex), &u, [v(l, t, 0.0, 0.0), v(r, t, 1.0, 0.0), v(r, b, 1.0, 1.0), v(l, b, 0.0, 1.0)]);
+                        for q in flipped.quads(left - e, right + e, top + e, foot - e, still) {
+                            let v = q.map(|(cx, cy, tu, tv, a)| at(cx * flip + ox, oy + down - cy, tu, tv, [c[0], c[1], c[2], c[3] * a]));
+                            g.quad(Mode::Flat, Some(tex), &u, v);
+                        }
                     };
                     lay(tex, 0.0, 0.0, [0.0, 0.0, 0.0, 1.0]);
                     if let Item::Windows(_, _, glow) = l.item {
-                        // drawn out down the water, fainter the further, and sharpest in its own place
-                        for (down, a) in [(0.75, 0.25), (0.5, 0.4), (0.25, 0.6), (0.0, 1.0)] {
+                        // drawn out down the water, fainter the further (the windows themselves are in the mirrored
+                        // building, fx_reflect.rs)
+                        for (down, a) in [(0.75, 0.2), (0.5, 0.3), (0.25, 0.4), (0.0, 0.4)] {
                             lay(glow, crate::fx_night::GLOW_PAD as f32 * k, down * STREAK, [1.0, 0.82, 0.62, a * night]);
                         }
                     }

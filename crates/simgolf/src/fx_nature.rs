@@ -50,6 +50,13 @@ pub fn has_windows(rel: &str) -> bool {
     kind_of(rel) == Kind::Building && !layer.iter().chain(&sign).any(|k| n.contains(k)) && !picture.iter().any(|k| n.starts_with(k))
 }
 
+/// Whether a building's picture (from its file, as `has_windows`) is walls and a roof rather than open ground with a fence
+/// round it: the tennis courts, the spa, the pool and the putting green.
+pub fn has_walls(rel: &str) -> bool {
+    let n = rel.to_ascii_lowercase();
+    has_windows(rel) && !["/ten", "/spa", "swim", "putt"].iter().any(|k| n.contains(k))
+}
+
 /// A sprite's kind from its file (the path under Flics/, any case).
 pub fn kind_of(rel: &str) -> Kind {
     let n = rel.to_ascii_lowercase();
@@ -124,6 +131,8 @@ pub struct NatureState {
     kinds: Vec<Kind>,
     /// Whether each sprite is a building's body, which can have windows.
     windowed: Vec<bool>,
+    /// Whether each is one with walls (`has_walls`).
+    walled: Vec<bool>,
     /// (sprites, sprite_index) lengths the kinds were made for.
     made_for: (usize, usize),
     /// (sprite, frame index) -> (the classic texture it was made from, the season it shows, the recoloured texture).
@@ -517,12 +526,14 @@ impl App {
         if n.made_for != (self.sprites.len(), self.sprite_index.len()) {
             n.kinds = vec![Kind::Other; self.sprites.len()];
             n.windowed = vec![false; self.sprites.len()];
+            n.walled = vec![false; self.sprites.len()];
             for (key, v) in &self.sprite_index {
                 if let Some(i) = *v {
                     if i < n.kinds.len() {
                         let file = key.split('|').next().unwrap_or("");
                         n.kinds[i] = kind_of(file);
                         n.windowed[i] = has_windows(file);
+                        n.walled[i] = has_walls(file);
                     }
                 }
             }
@@ -534,6 +545,11 @@ impl App {
     /// Whether sprite `si` is the body of a building (`has_windows`, cached with its kind).
     pub(crate) fn fx_has_windows(&mut self, si: usize) -> bool {
         self.fx_kind(si) == Kind::Building && self.fx.nature.windowed.get(si).copied().unwrap_or(false)
+    }
+
+    /// Whether sprite `si` is a building with walls (`has_walls`).
+    pub(crate) fn fx_walled(&mut self, si: usize) -> bool {
+        self.fx_kind(si) == Kind::Building && self.fx.nature.walled.get(si).copied().unwrap_or(false)
     }
 
     /// The colour salt of sprite `si` (its file and palette).
@@ -793,6 +809,7 @@ mod tests {
         for other in ["bldgs/links/CastleL2_dirt", "bldgs/park/100DRL1", "Bldgs/1Drive", "bldgs/park/Houseconst", "Trees/Oak"] {
             assert!(!has_windows(other), "{other}");
         }
+        assert!(has_walls("Bldgs/Park/clubL1.flc") && !has_walls("bldgs/park/tenL1") && !has_walls("bldgs/park/puttL1"));
         assert_eq!(kind_of("Bldgs/Park/clubL1Shadow.flc"), Kind::Other);
     }
 

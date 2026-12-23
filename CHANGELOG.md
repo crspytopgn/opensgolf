@@ -15,6 +15,8 @@ Enhanced graphics and HD.
   specks of light. The castle, hotels, shops and houses show whole lit windows.
 - **Lights on the water at night** (Enhanced graphics, with the time of day on): lamps and lit windows beside a pond, river or
   the sea now shine on it in warm streaks that ripple with the waves.
+- **Buildings mirrored properly in water** (Enhanced graphics): a hotel, shop, clubhouse or house by the water now shows its
+  walls in it, day and night, where only a grey roof showed before. After dark its lit windows glow in the reflection too.
 - **Shadows in the lamplight** (Enhanced graphics, with the time of day on): golfers, staff and animals passing a lamp at
   night cast a soft shadow away from it, which turns and stretches as they walk by.
 - **Shadows stay on the land** (Enhanced graphics): shadows from trees, buildings and golfers at the edge of the course no

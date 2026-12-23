@@ -6,8 +6,11 @@
 //! hour and draws the water lapping at the shore.
 //!
 //! The mirror image of an upright object is the same picture flipped on the screen about the reflection of its ground
-//! point in the water's plane, so each sprite is drawn as it is, flipped, at that point (no art is edited).
-use crate::app::App;
+//! point in the water's plane, so each sprite is drawn as it is, flipped, at that point (no art is edited). A building
+//! stands on a whole lot, its front walls nearer the viewer than its middle, so its picture is flipped column by column
+//! about the foot of its walls instead ([`Flipped`]).
+use crate::app::{App, Prop};
+use crate::fx_nature::{strips, Bend};
 use crate::gfx::{Gfx, Mat4, Mode, Uniforms, Vert};
 use miniquad::*;
 use sg_core::sprites::SPRITE_UNITS_PER_PIXEL;
@@ -40,7 +43,100 @@ pub(crate) fn target(g: &mut Gfx, slot: &mut Option<(TextureId, RenderPass, (u32
     (t, p)
 }
 
+/// How a sprite's picture lies in the water, up the screen from its mirrored ground point.
+///
+/// Anything standing on a point is flipped about that point. A building is flipped about the foot of its front walls,
+/// column by column, so the walls and their windows lie in the water in front of them. The roof slopes away from the viewer
+/// and is hidden behind the walls when seen from lower down, as it is in the water: the picture fades out above them.
+#[derive(Default)]
+pub(crate) struct Flipped {
+    /// The points of a building's foot across the picture, (x, y up) from its anchor ([`feet`]); none for the rest.
+    foot: Vec<(f32, f32)>,
+    /// How high above its foot a building starts to fade, and where it is gone.
+    fade: (f32, f32),
+}
+
+/// A corner of a mirrored picture: its place (x, y up from the mirrored ground point), its texture's u, v and how much of it
+/// the water shows.
+pub(crate) type Corner = (f32, f32, f32, f32, f32);
+
+/// Where a building `w` wide and `h` high (sprite pixels) starts to fade in the water and where it is gone, above its foot.
+/// How high its walls are is not known: about a third of a picture as wide as it is high, more of a tower.
+fn walls(w: f32, h: f32) -> (f32, f32) {
+    let full = (0.28 * h).max(h - WALL_SLOPE * w);
+    (full, full + 0.24 * h)
+}
+
+/// The slope on the screen of walls that run along the tiles, at the original's angle of about 40 degrees down.
+const WALL_SLOPE: f32 = 0.643;
+
+/// The foot of a building's front walls across its picture, from the lowest pixels of its columns, (x, y up) each: as those
+/// run, but never steeper than a wall on the ground can, so that eaves and overhangs take the foot of the wall below them.
+fn feet(lows: &[(f32, f32)]) -> Vec<(f32, f32)> {
+    let foot = |x: f32| lows.iter().map(|l| l.1 + WALL_SLOPE * (l.0 - x).abs()).fold(f32::MAX, f32::min);
+    lows.iter().map(|&(x, _)| (x, foot(x))).collect()
+}
+
+impl Flipped {
+    /// The foot at `x`, its ends held beyond them.
+    fn foot(&self, x: f32) -> f32 {
+        let f = &self.foot;
+        match f.iter().position(|p| p.0 >= x) {
+            None => f.last().map_or(0.0, |p| p.1),
+            Some(0) => f[0].1,
+            Some(k) => {
+                let (a, b) = (f[k - 1], f[k]);
+                a.1 + (b.1 - a.1) * (x - a.0) / (b.0 - a.0).max(1e-6)
+            }
+        }
+    }
+
+    /// The quads of a picture spanning l..r and b..t; one standing on a point bends as `bend` says (fx_nature.rs `strips`).
+    pub(crate) fn quads(&self, l: f32, r: f32, t: f32, b: f32, bend: Bend) -> Vec<[Corner; 4]> {
+        // fainter towards the top
+        let faint = |y: f32| 1.0 - 0.3 * (y / t.max(1e-3)).clamp(0.0, 1.0);
+        if self.foot.is_empty() {
+            return strips(l, r, t, b, bend).into_iter().map(|q| q.map(|(x, y, u, v)| (x, -y, u, v, faint(y)))).collect();
+        }
+        let mut xs = vec![l];
+        xs.extend(self.foot.iter().map(|p| p.0).filter(|&x| x > l && x < r));
+        xs.push(r);
+        // a column's points: where it is gone, where it starts to fade, and its lowest
+        let points = |x: f32| {
+            let foot = self.foot(x);
+            [(foot + self.fade.1, 0.0), (foot + self.fade.0, 1.0), (b, 1.0)].map(|(y, a)| {
+                let y = y.clamp(b, t);
+                (x, 2.0 * foot - y, (x - l) / (r - l), (t - y) / (t - b), a)
+            })
+        };
+        let cols: Vec<_> = xs.into_iter().map(points).collect();
+        cols.windows(2).flat_map(|w| [0, 1].map(|k| [w[0][k], w[1][k], w[1][k + 1], w[0][k + 1]])).collect()
+    }
+}
+
 impl App {
+    /// How prop `p`'s picture (sprite `si` in `view`, drawn `k` world units to a pixel) lies in the water.
+    pub(crate) fn fx_flipped(&mut self, p: &Prop, si: usize, view: i32, k: f32) -> Flipped {
+        // (a waving flag or a lit sign goes with the building it is on)
+        let (si, frame) = p.shape_of.map_or((si, p.frame), |m| (m, 0));
+        if p.foot <= 0.0 || p.level || !self.fx_walled(si) {
+            return Flipped::default();
+        }
+        let sp = &self.sprites[si].s;
+        let fi = sp.frame_index(view, frame);
+        let kept = self.fx.mirror_feet.entry((si, fi)).or_insert_with(|| {
+            let (ax, ay) = (sp.anchor_x as f32, sp.anchor_y as f32);
+            let img = sp.frame(fi);
+            let w = img.w as usize;
+            let rows = crate::views::outline_rows(w, img.h as usize, &img.px);
+            let x = |k: usize| (k * w.saturating_sub(1) / crate::views::BASE_COLUMNS) as f32 - ax;
+            let lows: Vec<_> = rows.iter().enumerate().filter_map(|(k, r)| r.map(|r| (x(k), ay - r.0))).collect();
+            feet(&lows)
+        });
+        let (from, gone) = walls(sp.w as f32, sp.h as f32);
+        Flipped { foot: kept.iter().map(|&(x, y)| (x * k, y * k)).collect(), fade: (from * k, gone * k) }
+    }
+
     /// Whether any of the course's water is on the screen (or just off it), `mvp` the view's.
     pub(crate) fn fx_water_in_sight(&self, mvp: &[f32; 16]) -> bool {
         let t = &self.terrain;
@@ -220,8 +316,9 @@ impl App {
             }
             // (whole textures: the atlas is Classic's, atlas.rs)
             .id;
-            let tex = self.fx_season_texture(g, si, fi, tex).unwrap_or(tex);
-            let bend = self.fx_sway(si, fi, x, z).unwrap_or(crate::fx_nature::Bend { lean: 0.0, curve: 1.0, flip: false });
+            let plain = tex;
+            let tex = self.fx_season_texture(g, si, fi, plain).unwrap_or(plain);
+            let bend = self.fx_sway(si, fi, x, z).unwrap_or(Bend { lean: 0.0, curve: 1.0, flip: false });
             let tint = self.fx_sprite_tint(x, z, false).unwrap_or([1.0; 4]);
             let sp = &self.sprites[si].s;
             let (w, h, ax, ay) = (sp.w as f32, sp.h as f32, sp.anchor_x as f32, sp.anchor_y as f32);
@@ -237,16 +334,30 @@ impl App {
             // picture the right way up, or its nose would point along the mirrored line (issue #147), over the same span
             // below that point as the flipped picture: drawn at its own height it covered its shadow and looked like one
             let lies_level = p.level;
-            for q in crate::fx_nature::strips(l, r, t, b, bend) {
-                let v = q.map(|(cx, cy, tu, tv)| {
-                    let cx = cx * flip;
-                    // fainter towards the top, a little darker than the thing itself
-                    let a = 0.95 * (1.0 - 0.3 * (cy / t.max(1e-3)).clamp(0.0, 1.0));
-                    let c = [tint[0] * 0.95, tint[1] * 0.95, tint[2] * 0.97, a];
-                    let cy = if lies_level { t + b - cy } else { cy };
-                    Vert::new(bx + rx * cx - ux * cy, by + ry * cx - uy * cy, bz + rz * cx - uz * cy, tu, tv).col(c)
+            // (`cy` up from the mirrored ground point)
+            let at = |(cx, cy, tu, tv): (f32, f32, f32, f32), c: [f32; 4]| {
+                let cx = cx * flip;
+                Vert::new(bx + rx * cx + ux * cy, by + ry * cx + uy * cy, bz + rz * cx + uz * cy, tu, tv).col(c)
+            };
+            let flipped = self.fx_flipped(&p, si, view, k);
+            for q in flipped.quads(l, r, t, b, bend) {
+                // a little darker than the thing itself
+                let v = q.map(|(cx, cy, tu, tv, a)| {
+                    let cy = if lies_level { -t - b - cy } else { cy };
+                    at((cx, cy, tu, tv), [tint[0] * 0.95, tint[1] * 0.95, tint[2] * 0.97, 0.95 * a])
                 });
                 g.quad(Mode::Flat, Some(tex), &u, v);
+            }
+            // a building's lit windows, bright in the mirrored walls too (fx_night.rs)
+            if s.window_lights && p.object {
+                if let Some(glow) = self.fx_window_glow(g, si, fi, plain) {
+                    let e = crate::fx_night::GLOW_PAD as f32 * k;
+                    for q in flipped.quads(l - e, r + e, t + e, b - e, bend) {
+                        let night = self.fx.atmos.night;
+                        let v = q.map(|(cx, cy, tu, tv, a)| at((cx, cy, tu, tv), [0.95, 0.9, 0.82, 0.9 * a * night]));
+                        g.quad(Mode::Flat, Some(glow), &u, v);
+                    }
+                }
             }
         }
         g.flush();
@@ -254,5 +365,44 @@ impl App {
         g.ctx.end_render_pass();
         g.ctx.begin_pass(back, PassAction::Nothing);
         Some(tex)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const STILL: Bend = Bend { lean: 0.0, curve: 1.0, flip: false };
+
+    #[test]
+    fn a_buildings_walls_are_mirrored_from_their_feet() {
+        // a box's two front walls meeting at its near corner, and the eaves over its left end
+        let slope = |x: f32| -40.0 + WALL_SLOPE * f32::abs(x);
+        let foot = feet(&[(-90.0, 60.0), (-80.0, slope(80.0)), (0.0, -40.0), (80.0, slope(80.0))]);
+        let f = Flipped { foot, fade: (50.0, 100.0) };
+        assert_eq!((f.foot(0.0), f.foot(-80.0)), (-40.0, slope(80.0)));
+        assert!((f.foot(-90.0) - slope(90.0)).abs() < 1e-3, "the eaves stand on the wall's foot");
+        assert_eq!(f.foot(500.0), slope(80.0), "the ends are held");
+        // two quads a column, meeting: the wall whole, then fading; its foot stays where it is
+        let q = f.quads(-90.0, 80.0, 140.0, -40.0, STILL);
+        assert_eq!(q.len(), 6);
+        let near = q[3];
+        assert_eq!((near[2].0, near[2].1, near[2].3, near[2].4), (0.0, -40.0, 1.0, 1.0));
+        assert_eq!((near[1].1, near[1].4), (-90.0, 1.0), "50 up the wall is 50 down");
+        assert_eq!((q[2][1].1, q[2][1].4), (-140.0, 0.0), "and gone at 100");
+        assert_eq!((near[1], near[2]), (q[5][0], q[5][3]));
+    }
+
+    #[test]
+    fn a_tower_shows_more_of_itself_than_a_wide_building() {
+        assert!((walls(250.0, 200.0).0 - 56.0).abs() < 1e-3);
+        assert!(walls(60.0, 200.0).0 > 150.0);
+    }
+
+    #[test]
+    fn what_stands_on_a_point_is_flipped_about_it() {
+        let q = Flipped::default().quads(-5.0, 5.0, 20.0, -2.0, STILL);
+        assert_eq!(q.len(), 1);
+        assert_eq!((q[0][0].1, q[0][2].1), (-20.0, 2.0));
     }
 }
