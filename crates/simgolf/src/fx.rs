@@ -124,6 +124,8 @@ pub struct FxSettings {
     pub puddle_reflections: bool,
     /// Trees and buildings lit from the sun's side, with the time of day (fx_relight.rs; the port's own).
     pub sunlit: bool,
+    /// Bunkers lit as the bowls they are (fx_bunker.rs), with the per-pixel light.
+    pub bunkers: bool,
     /// Soft beams of light through the trees at dawn and golden hour (fx_shafts.rs; the port's own).
     pub sun_shafts: bool,
     /// A wet sheen on buildings, rocks and carts in and after rain (fx_wet.rs; the port's own).
@@ -192,6 +194,7 @@ impl Default for FxSettings {
             life_beyond: false,
             puddle_reflections: false,
             sunlit: false,
+            bunkers: false,
             sun_shafts: false,
             wet_shine: false,
             played_weather: false,
@@ -258,7 +261,7 @@ macro_rules! flag {
     };
 }
 
-static OPTIONS: [FxOption; 57] = [
+static OPTIONS: [FxOption; 58] = [
     FxOption { key: "effects", label: "STR_FX_EFFECTS", choices: ON_OFF, get: |s| s.enabled as usize, set: |s, v| s.enabled = v != 0 },
     FxOption {
         key: "scaler",
@@ -331,6 +334,7 @@ static OPTIONS: [FxOption; 57] = [
     flag!("life-beyond", "STR_FX_LIFE_BEYOND", life_beyond),
     flag!("puddle-reflections", "STR_FX_PUDDLE_REFLECTIONS", puddle_reflections),
     flag!("sunlit", "STR_FX_SUNLIT", sunlit),
+    flag!("bunkers", "STR_FX_BUNKERS", bunkers),
     flag!("sun-shafts", "STR_FX_SUN_SHAFTS", sun_shafts),
     flag!("wet-shine", "STR_FX_WET_SHINE", wet_shine),
     flag!("played-weather", "STR_FX_PLAYED_WEATHER", played_weather),
@@ -463,6 +467,7 @@ pub fn from_enhanced(e: &crate::enhanced::Settings) -> FxSettings {
     s.life_beyond = e.fx_life_beyond;
     s.puddle_reflections = e.fx_puddle_reflections;
     s.sunlit = e.fx_sunlit;
+    s.bunkers = e.fx_bunkers;
     s.sun_shafts = e.fx_sun_shafts;
     s.wet_shine = e.fx_wet_shine;
     s.played_weather = e.fx_played_weather;
@@ -1003,6 +1008,8 @@ pub struct FxWorld {
     /// The mowing map (fx_mow.rs) and what it was made from.
     pub(crate) mow: Option<TextureId>,
     pub(crate) mow_key: u64,
+    /// The bunkers' bowls (fx_bunker.rs).
+    pub(crate) bunkers: crate::fx_bunker::BunkerState,
     /// The reflections' target (fx_reflect.rs), its pass and size, and whether it was drawn this frame.
     pub(crate) reflect: Option<(TextureId, RenderPass, (u32, u32))>,
     /// The puddles' reflections' target (fx_reflect.rs with `puddles`), its pass and size.
@@ -1090,6 +1097,7 @@ impl App {
         self.fx.mist_level = mist_level(&self.terrain);
         self.fx_lightmap(g, false);
         self.fx_detail_map(g);
+        self.fx_bunker_map(g);
         if s.reflections {
             self.fx_water_near();
         }
@@ -1378,7 +1386,10 @@ impl App {
         // (the water has no puddles: their slot holds the lights mirrored in it)
         let lights_tex = lights.map_or(prefl, |l| l.0);
         let water_imgs = |t: TextureId| [t, lm, clouds, detail, reflt, lights_tex, cast];
-        let ground_imgs = |t: TextureId| [t, lm, clouds, detail, mow.unwrap_or(reflt), prefl, cast];
+        // (the terrain does not read the cast shadows' mask either: their slot holds the bunkers' bowls, fx_bunker.rs)
+        let bowls = self.fx_bunker_uniform();
+        let bowls_tex = bowls.map_or(cast, |b| b.0);
+        let ground_imgs = |t: TextureId| [t, lm, clouds, detail, mow.unwrap_or(reflt), prefl, bowls_tex];
         let mut u = u;
         if mow.is_some() {
             u.fx4 = self.fx_mow_uniform(upp);
@@ -1386,6 +1397,8 @@ impl App {
         // the water's own options (fx_water.rs): in slots the water shader does not otherwise use (fx_glsl.rs water_fs)
         let mut uw = u;
         uw.fx4 = [0.0; 4];
+        // the terrain's own: the bowls, no shadows' mask
+        u.shade = bowls.map_or([0.0; 4], |b| b.1);
         // the lamps' and windows' light on it, and the target's pixels to a world unit
         if let Some((_, area)) = lights {
             uw.fx2 = area;
@@ -1434,6 +1447,7 @@ impl App {
             // occlusion, wet ground, the seasons, which the land outside is built with already) reaches out there.
             let mut ub = u;
             ub.fx4 = [0.0; 4];
+            ub.shade = [0.0; 4];
             ub.lm_rect = [0.0; 4];
             ub.params[1] = 0.0;
             ub.params[2] = 0.0;
@@ -1475,6 +1489,7 @@ impl App {
         }
         let mut uo = u;
         uo.fx4 = [0.0; 4];
+        uo.shade = [0.0; 4];
         uo.params[3] = overlay.alpha_ref;
         crate::gfx::nearer(&mut uo.mvp, proj, 25.0);
         for b in self.high_batches.iter().chain(&self.path_batches).chain(&self.mud_batches) {

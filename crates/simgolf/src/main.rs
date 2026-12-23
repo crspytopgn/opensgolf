@@ -59,6 +59,7 @@ mod fx;
 mod fx_bake;
 mod fx_ball;
 mod fx_beyond_life;
+mod fx_bunker;
 mod fx_crowd;
 mod fx_dawn;
 mod fx_fireworks;

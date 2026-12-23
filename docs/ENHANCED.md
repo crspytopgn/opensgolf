@@ -114,6 +114,7 @@ decoded terrain light (`sg_core::terrain::Lighting`, `light_direction`) and the 
 | Life beyond your land (`life-beyond`) | on | With the *Beyond your land* extra's blurred land: cars on the road to the club, a train now and then, and after dark lit windows, street lamps and a town's lights (see *Life beyond your land*). |
 | Reflections in the puddles (`puddle-reflections`) | off | After rain, the trees, buildings and golfers standing by a puddle mirrored in it, rippled by the rain rings (see *Puddle reflections, sun shafts and wet shine*). |
 | Sunlit trees and buildings (`sunlit`) | on | With the time of day: the bright side of trees and buildings turns with the sun, golden at sunset, the other side cooler (see *Sunlit trees and buildings*). |
+| Sunlit bunkers (`bunkers`) | on | Bunkers lit as the bowls they are: the lip on the sun's side shades the sand, the far side catches the light, turning with the time of day. Needs the per-pixel terrain light (see *Sunlit bunkers*). |
 | Sun shafts (`sun-shafts`) | on | With the time of day: soft beams of warm light slanting through the trees at dawn and golden hour, along the cast shadows, stronger in the morning mist (see *Puddle reflections, sun shafts and wet shine*). |
 | Wet shine (`wet-shine`) | off | In and after rain, buildings, rocks and trees a little darker with a pale sheen of the sky along their tops, drying as the ground dries (see *Puddle reflections, sun shafts and wet shine*). |
 | The weather the game plays (`played-weather`) | on | While the *Weather that matters* extra is on, the rain, snow and heat waves it plays are drawn, with *Rain* and *Heat waves* off too. Without the extra it does nothing. |
@@ -759,6 +760,25 @@ art (under a porch, beside a chimney) stays where it was painted, only lighter o
 
 Stills: `SG_FX_HOUR=0.8` (golden hour) or `0.86` (sunset) with `--fx-set time-of-day=on,sunlit=on`.
 
+### Sunlit bunkers (after 0.9.28)
+
+`bunkers`, Atmosphere, on by default (settings saved before it keep it off); `fx_bunker.rs` and `bunker` in `fx_glsl.rs`. The
+per-pixel light takes the ground's normals from the corner heights, so the sand's dished tiles were lit as level ground. Now
+each bunker and pot bunker is lit as a bowl:
+
+- **The shape** is read from the pictures on the ground: in each blend piece, what is nearer to the plain sand's colour than
+  to that of the ground at the round piece's corners. So it follows the sand as it is drawn, capes and all, in the original
+  art, the free set and packs. A pot bunker is the rounded pit its picture always shows, and with *Curved ground* the sand
+  ends at that extra's own collar. The outline is softened into a bowl, steep under the lip and level in the middle, and
+  kept in a map (16 texels a tile, fewer on larger courses) made again only when a bunker or the ground by it changes.
+- **The light**: the side facing the light gains, the side facing away loses, and each pixel looks up towards the light for
+  the lip's shadow, longer as the sun sinks. The light is on the left or right as the cast shadows have the sun, but always
+  from behind: the original paints its relief that way, and a hollow lit from the front reads as a mound. Rain and dusk
+  fade it with the hills' shadows; without the time of day it is the classic midday.
+- **Not changed**: waste and grass bunkers, the first-person view, the ground's heights, the ball's lie and roll.
+
+Stills: `SG_FX_HOUR=0.08`, `0.5` or `0.84` with `--fx-set time-of-day=on,bunkers=on`.
+
 ### Performance
 
 The cost is per pixel and small: the terrain shader adds one light-map fetch and the light per pixel; water about a dozen
@@ -849,7 +869,8 @@ lookups per water pixel are small), 2 ms of CPU either way (the life and spray a
   seasons.
 - The wind bends the bodies, not the art's shadow frames or the cast shadows (a pin flag's shadow does flip with the flag).
 
-- The light map follows the heights and water, not the sand bunkers' dished centres (the mesh's own normals still light them).
+- The light map follows the heights and water, not the bunkers, whose bowls are lit by *Sunlit bunkers* alone: with that off they
+  are lit as level ground. Waste and grass bunkers always are.
 - The cast shadows are a sprite's outline laid flat from its ground point: a building's depth is not modelled (the part of
   it behind the ground point casts as if it stood on it), and on a slope the shadow lies in the plane of its ground point.
 - Haze veils the ground only; the sprites standing in it are tinted for light, rain and clouds only. Mist veils both.
@@ -1002,7 +1023,7 @@ tab the browser stopped drawing does not count) it takes one step down, saves it
 5. the course is drawn at 50% (never below about 1280 × 720);
 6. the heaviest effects go (cast shadows, reflections, bloom, grass, the gallery, effects quality to low);
 7. the lighter ones that still work on every pixel go (grading, sharpening, tilt-shift, terrain light, the water shader,
-   haze, clouds, mist, softened shadows, the puddles' reflections, sunlit trees and buildings, sun shafts, wet shine);
+   haze, clouds, mist, softened shadows, the puddles' reflections, sunlit trees and buildings, sunlit bunkers, sun shafts, wet shine);
 8. Enhanced itself.
 
 Any of them can be switched on again in Preferences. Issue #55 was this: on some machines switching Enhanced on in the
