@@ -3,10 +3,10 @@
 //! of light on the ground, and on parkland and tropical courses fireflies drift over the rough and near the water at dusk.
 //! The lights fade out again at dawn. Without the time of day there is no evening, and nothing here draws.
 //!
-//! The windows are found in the art itself: a building frame's dark glass panes (dark, neutral or bluish pixels framed by
-//! light wall or frame pixels, in small patches) and its turquoise stained glass make a mask, cached per frame, which is
-//! drawn warm over the building with a soft halo (the bloom picks it up on the desktop). Which windows are lit, where the
-//! path lamps stand and where the fireflies fly come from render-side hashes, the same each time.
+//! The windows are found in the art itself: a building frame's upright darker panes with plain, lighter wall along all four
+//! sides, and its bright blue or turquoise glass, make a mask, cached per frame, which is drawn warm over the building with
+//! a soft halo (the bloom picks it up on the desktop). Which windows are lit, where the path lamps stand and where the
+//! fireflies fly come from render-side hashes, the same each time.
 use crate::app::App;
 use crate::fx_light::Atmos;
 use crate::gfx::{Gfx, Mode, Uniforms, Vert};
@@ -86,93 +86,217 @@ pub fn night_at(p: f32) -> f32 {
     }
 }
 
-/// The windows of a building frame as a warm glow (padded by GLOW_PAD), or None when it has none. `salt` picks which
-/// windows are lit (about four in five).
-pub fn window_glow(img: &Rgba, salt: u32) -> Option<Rgba> {
-    let (w, h) = (img.w as usize, img.h as usize);
-    let px = |x: usize, y: usize| -> [f32; 4] {
-        let p = &img.px[(y * w + x) * 4..(y * w + x) * 4 + 4];
-        [p[0] as f32 / 255.0, p[1] as f32 / 255.0, p[2] as f32 / 255.0, p[3] as f32 / 255.0]
-    };
-    let mut glass = vec![false; w * h];
-    let mut light = vec![false; w * h];
-    let mut cyan = vec![false; w * h];
-    for y in 0..h {
-        for x in 0..w {
-            let [r, g, b, a] = px(x, y);
-            if a < 0.5 {
+/// A window found in a building frame: its left column's top pixel, its size, and how its top and bottom run (rows down
+/// per two columns: the walls of the art run down to the right, down to the left, or straight across).
+#[derive(Clone, Copy)]
+struct Window {
+    x: i32,
+    y: i32,
+    w: i32,
+    h: i32,
+    slope: i32,
+    score: f32,
+}
+
+impl Window {
+    /// Whether it is large enough for glazing bars, and not a slit or a gap between stones.
+    fn large(&self) -> bool {
+        self.w * self.h >= 20
+    }
+
+    /// Whether its score alone makes it a window: a small one has to be plainer.
+    fn sure(&self) -> bool {
+        self.score > if self.large() { 3.0 } else { 4.0 }
+    }
+
+    /// The top row of column `c` (0 is the left one; -1 and `w` are the columns beside the window).
+    fn top(&self, c: i32) -> i32 {
+        self.y + (c * self.slope).div_euclid(2)
+    }
+}
+
+/// The least score (`window_score`) of a likely window.
+const LIKELY: f32 = 2.4;
+
+/// The windows of a building frame: upright panes of darker glass (glazing bars and all) with plain, lighter wall or frame
+/// along each of their four sides. The wall has to stand out from the glass by much more than it varies itself, so the
+/// joints and shadows of stonework, roof edges, battlements and railings do not pass for windows.
+fn find_windows(img: &Rgba) -> Vec<Window> {
+    let cols = Columns::new(img);
+    let mut found: Vec<Window> = Vec::new();
+    for y in 1..cols.h - 1 {
+        for x in 1..cols.w - 1 {
+            // the top left pane's corner: glass, with something lighter to its left
+            let (Some([first, _]), Some([beside, _])) = (cols.run(x, y, 1), cols.run(x - 1, y, 1)) else { continue };
+            if first >= 0.5 || beside < first + 0.05 {
                 continue;
             }
-            let lum = 0.299 * r + 0.587 * g + 0.114 * b;
-            let (mx, mn) = (r.max(g).max(b), r.min(g).min(b));
-            let sat = if mx > 0.0 { (mx - mn) / mx } else { 0.0 };
-            let k = y * w + x;
-            glass[k] = lum < 0.40 && b >= r - 0.04 && g <= r.max(b) + 0.05;
-            light[k] = lum > 0.52 && sat < 0.5;
-            cyan[k] = b > 0.55 && g > 0.5 && r < 0.45;
-        }
-    }
-    // a light pixel within three to one side
-    let near = |x: usize, y: usize, dx: i32, dy: i32| -> bool {
-        (1..=3).any(|s| {
-            let (xx, yy) = (x as i32 + dx * s, y as i32 + dy * s);
-            xx >= 0 && yy >= 0 && (xx as usize) < w && (yy as usize) < h && light[yy as usize * w + xx as usize]
-        })
-    };
-    let mut win = vec![false; w * h];
-    for y in 0..h {
-        for x in 0..w {
-            let k = y * w + x;
-            if cyan[k] {
-                win[k] = true;
-            } else if glass[k] {
-                let (l, r, u, d) = (near(x, y, -1, 0), near(x, y, 1, 0), near(x, y, 0, -1), near(x, y, 0, 1));
-                win[k] = (l && r) || (u && d) || ((l || r) && (u || d));
-            }
-        }
-    }
-    // small patches only (a pane, not a dark wall); each lit or not
-    let mut core = vec![0f32; w * h];
-    let mut seen = vec![false; w * h];
-    let mut any = false;
-    for start in 0..w * h {
-        if !win[start] || seen[start] {
-            continue;
-        }
-        let mut stack = vec![start];
-        seen[start] = true;
-        let mut pts = Vec::new();
-        while let Some(k) = stack.pop() {
-            pts.push(k);
-            let (x, y) = ((k % w) as i32, (k / w) as i32);
-            for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
-                let (nx, ny) = (x + dx, y + dy);
-                if nx >= 0 && ny >= 0 && (nx as usize) < w && (ny as usize) < h {
-                    let n = ny as usize * w + nx as usize;
-                    if win[n] && !seen[n] {
-                        seen[n] = true;
-                        stack.push(n);
+            for slope in [-1, 0, 1] {
+                for ww in 2..=10 {
+                    for wh in 3..=12 {
+                        if ww > wh + 2 || wh > 5 * ww {
+                            continue;
+                        }
+                        let win = Window { x, y, w: ww, h: wh, slope, score: 0.0 };
+                        if let Some(score) = window_score(&win, &cols) {
+                            found.push(Window { score, ..win });
+                        }
                     }
                 }
             }
         }
-        let (x0, x1) = pts.iter().map(|k| k % w).fold((usize::MAX, 0), |(a, b), x| (a.min(x), b.max(x)));
-        let (y0, y1) = pts.iter().map(|k| k / w).fold((usize::MAX, 0), |(a, b), y| (a.min(y), b.max(y)));
-        // a pane is a compact patch: thin streaks (roof edges, gutters, the outlines of a dark trim) are not windows
-        let area = ((x1 - x0 + 1) * (y1 - y0 + 1)) as f32;
-        if pts.len() > 80 || x1 - x0 > 16 || y1 - y0 > 16 || (pts.len() > 2 && (pts.len() as f32) < 0.4 * area) {
+    }
+    // the best of those that overlap; one that is a little less plain only where a sure window of its size and wall is seen
+    // too, as the windows of a building repeat
+    found.sort_by(|a, b| b.score.total_cmp(&a.score).then((a.y, a.x, a.w, a.h, a.slope).cmp(&(b.y, b.x, b.w, b.h, b.slope))));
+    let mut out: Vec<Window> = Vec::new();
+    for f in found {
+        let clear = |o: &Window| f.x > o.x + o.w || o.x > f.x + f.w || f.y > o.y + o.h || o.y > f.y + f.h;
+        let alike = |o: &Window| f.large() && o.sure() && o.slope == f.slope && (o.w - f.w).abs() <= 1 && (o.h - f.h).abs() <= 1;
+        if out.iter().all(clear) && (f.sure() || out.iter().any(alike)) {
+            out.push(f);
+        }
+    }
+    out
+}
+
+/// A building frame's lightness summed down its columns, so that a run of a column costs the same at any length. Clear
+/// pixels, and those of a colour no wall or glass has (plants, flowers), are counted apart.
+struct Columns {
+    w: i32,
+    h: i32,
+    /// Per column, for each row and one past the last: the lightness, its square and the unfit pixels, of the rows above.
+    sums: Vec<[f32; 3]>,
+}
+
+impl Columns {
+    fn new(img: &Rgba) -> Columns {
+        let (w, h) = (img.w as usize, img.h as usize);
+        let mut sums = vec![[0.0; 3]; w * (h + 1)];
+        for x in 0..w {
+            let mut t = [0f32; 3];
+            for y in 0..h {
+                let p = &img.px[(y * w + x) * 4..(y * w + x) * 4 + 4];
+                let [r, g, b, a] = [p[0], p[1], p[2], p[3]].map(|c| c as f32 / 255.0);
+                let (mx, mn) = (r.max(g).max(b), r.min(g).min(b));
+                if a < 0.5 || g > r.max(b) + 0.06 || (mx - mn > 0.7 * mx && mx > 0.25) {
+                    t[2] += 1.0;
+                } else {
+                    let l = 0.299 * r + 0.587 * g + 0.114 * b;
+                    t = [t[0] + l, t[1] + l * l, t[2]];
+                }
+                sums[x * (h + 1) + y + 1] = t;
+            }
+        }
+        Columns { w: w as i32, h: h as i32, sums }
+    }
+
+    /// The lightness and its square summed over `len` pixels down from (x, y); None when one of them is unfit or outside.
+    fn run(&self, x: i32, y: i32, len: i32) -> Option<[f32; 2]> {
+        if x < 0 || y < 0 || x >= self.w || y + len > self.h {
+            return None;
+        }
+        let k = (x * (self.h + 1) + y) as usize;
+        let (a, b) = (self.sums[k], self.sums[k + len as usize]);
+        (b[2] - a[2] < 0.5).then_some([b[0] - a[0], b[1] - a[1]])
+    }
+}
+
+/// How well a place in a building frame passes for a window (None: it does not).
+fn window_score(win: &Window, cols: &Columns) -> Option<f32> {
+    let (ww, wh) = (win.w, win.h);
+    // the four sides, each its lightness and its square summed
+    let left = cols.run(win.x - 1, win.top(-1), wh)?;
+    let right = cols.run(win.x + ww, win.top(ww), wh)?;
+    let (mut above, mut below, mut inside) = ([0.0; 2], [0.0; 2], 0.0);
+    for c in 0..ww {
+        let (x, y) = (win.x + c, win.top(c));
+        inside += cols.run(x, y, wh)?[0];
+        let (a, b) = (cols.run(x, y - 1, 1)?, cols.run(x, y + wh, 1)?);
+        above = [above[0] + a[0], above[1] + a[1]];
+        below = [below[0] + b[0], below[1] + b[1]];
+    }
+    let inside = inside / (ww * wh) as f32;
+    let least = (left[0].min(right[0]) / wh as f32).min(above[0].min(below[0]) / ww as f32);
+    let contrast = least - inside;
+    // (a dark wall is as often a roof, with a vent or a chimney's top in it)
+    if inside >= 0.5 || contrast <= 0.08 || least < 0.34 {
+        return None;
+    }
+    // a small one has no glazing bars: glass all over
+    let glass = |k: i32| cols.run(win.x + k % ww, win.top(k % ww) + k / ww, 1).is_some_and(|[l, _]| l < inside + 0.5 * contrast);
+    if !win.large() && !(0..ww * wh).all(glass) {
+        return None;
+    }
+    // how much the sides vary, all together
+    let n = 2.0 * (ww + wh) as f32;
+    let sum = |k: usize| (left[k] + right[k] + above[k] + below[k]) / n;
+    let spread = (sum(1) - sum(0) * sum(0)).max(0.0).sqrt();
+    let score = contrast / (spread + 0.03) * ((ww * wh) as f32).powf(0.25);
+    (score > LIKELY).then_some(score)
+}
+
+/// The pixels of a building frame's bright blue panes: the original's turquoise stained glass and the free set's windows,
+/// small solid patches (a blue roof's lighter tiles are single dots or larger).
+fn blue_panes(img: &Rgba) -> Vec<Vec<usize>> {
+    let (w, h) = (img.w as usize, img.h as usize);
+    let mut blue: Vec<bool> = img.px.chunks_exact(4).map(|p| p[3] >= 128 && p[2] > 140 && p[1] > 127 && p[0] < 115).collect();
+    let mut out = Vec::new();
+    for start in 0..w * h {
+        if !std::mem::take(&mut blue[start]) {
             continue;
         }
-        let lit = unit(hash(&[salt, x0 as u32, y0 as u32])) < 0.82;
-        if !lit {
+        let mut pts = vec![start];
+        let mut i = 0;
+        while i < pts.len() {
+            let k = pts[i];
+            i += 1;
+            let (x, y) = (k % w, k / w);
+            for (near, n) in [(x > 0, k.wrapping_sub(1)), (x + 1 < w, k + 1), (y > 0, k.wrapping_sub(w)), (y + 1 < h, k + w)] {
+                if near && std::mem::take(&mut blue[n]) {
+                    pts.push(n);
+                }
+            }
+        }
+        let span = |v: &dyn Fn(usize) -> usize| pts.iter().map(|&k| v(k)).fold((usize::MAX, 0), |(a, b), c| (a.min(c), b.max(c)));
+        let ((x0, x1), (y0, y1)) = (span(&|k| k % w), span(&|k| k / w));
+        let (pw, ph) = (x1 - x0 + 1, y1 - y0 + 1);
+        if pts.len() >= 4 && pw <= 17 && ph <= 17 && pts.len() * 5 >= pw * ph * 2 {
+            out.push(pts);
+        }
+    }
+    out
+}
+
+/// The windows of a building frame as a warm glow (padded by GLOW_PAD), or None when it has none. `salt` picks which
+/// windows are lit (about four in five).
+pub fn window_glow(img: &Rgba, salt: u32) -> Option<Rgba> {
+    let (w, h) = (img.w as usize, img.h as usize);
+    let mut core = vec![0f32; w * h];
+    let mut any = false;
+    for win in find_windows(img) {
+        let (x0, y0) = (win.x as u32, win.y as u32);
+        if unit(hash(&[salt, x0, y0])) >= 0.82 {
             continue;
         }
         // a warmer or a paler light per window
-        let v = 0.8 + 0.2 * unit(hash(&[salt, y0 as u32, x0 as u32, 1]));
-        for k in pts {
-            core[k] = v;
+        let v = 0.8 + 0.2 * unit(hash(&[salt, y0, x0, 1]));
+        let px = || (0..win.w).flat_map(|c| (0..win.h).map(move |r| (win.top(c) + r) as usize * w + (win.x + c) as usize));
+        let lum = |k: usize| 0.299 * img.px[k * 4] as f32 + 0.587 * img.px[k * 4 + 1] as f32 + 0.114 * img.px[k * 4 + 2] as f32;
+        // the glazing bars, lighter than the glass by day, stay a little darker than it
+        let mean = px().map(lum).sum::<f32>() / (win.w * win.h) as f32;
+        for k in px() {
+            core[k] = if lum(k) > mean + 15.0 { 0.65 * v } else { v };
         }
         any = true;
+    }
+    for pts in blue_panes(img) {
+        let (x0, y0) = ((pts[0] % w) as u32, (pts[0] / w) as u32);
+        if unit(hash(&[salt, x0, y0])) < 0.82 {
+            let v = 0.8 + 0.2 * unit(hash(&[salt, y0, x0, 1]));
+            pts.iter().for_each(|&k| core[k] = v);
+            any = true;
+        }
     }
     if !any {
         return None;
@@ -481,17 +605,17 @@ mod tests {
 
     #[test]
     fn a_framed_pane_glows() {
-        // a light wall with a dark 2 x 2 pane in it
+        // a light wall with a dark 3 x 4 pane in it
         let mut img = Rgba::new(10, 10);
         for (k, p) in img.px.chunks_exact_mut(4).enumerate() {
             let (x, y) = (k % 10, k / 10);
-            let pane = (4..6).contains(&x) && (4..6).contains(&y);
+            let pane = (4..7).contains(&x) && (3..7).contains(&y);
             p.copy_from_slice(&if pane { [30, 34, 44, 255] } else { [230, 215, 170, 255] });
         }
         // some salt lights it (four windows in five are lit)
         let lit = (0..20).filter_map(|s| window_glow(&img, s)).next().expect("a lit window");
         let a = |x: usize, y: usize| lit.px[((y + GLOW_PAD) * lit.w as usize + x + GLOW_PAD) * 4 + 3];
-        assert!(a(4, 4) > 180);
+        assert!(a(4, 3) > 180 && a(6, 6) > 180);
         assert!(a(0, 0) < 40);
         assert_eq!(lit.px[3], 0);
         // a plain wall has no windows
@@ -500,5 +624,26 @@ mod tests {
             p.copy_from_slice(&[230, 215, 170, 255]);
         }
         assert!(window_glow(&wall, 1).is_none());
+    }
+
+    #[test]
+    fn stonework_and_railings_do_not_glow() {
+        // rough stone: blocks of many shades with dark joints a pixel or two long among them
+        let mut stone = Rgba::new(60, 60);
+        for (k, p) in stone.px.chunks_exact_mut(4).enumerate() {
+            let (x, y) = ((k % 60) as u32, (k / 60) as u32);
+            let v = if (x * 3 + y * 5) % 17 < 2 { 45 } else { 120 + hash(&[x, y]) % 80 } as u8;
+            p.copy_from_slice(&[v, v, v - 5, 255]);
+        }
+        // white posts with dark gaps, open at the bottom
+        let mut rail = Rgba::new(40, 12);
+        for (k, p) in rail.px.chunks_exact_mut(4).enumerate() {
+            let (x, y) = (k % 40, k / 40);
+            p.copy_from_slice(&if y < 3 || x.is_multiple_of(4) { [235, 235, 230, 255] } else { [35, 38, 45, 255] });
+        }
+        for salt in 0..20 {
+            assert!(window_glow(&stone, salt).is_none());
+            assert!(window_glow(&rail, salt).is_none());
+        }
     }
 }

@@ -394,10 +394,11 @@ pixels): the drawing order, the hit tests and the simulation are untouched.
 
 `crates/simgolf/src/fx_night.rs`, with the time of day only. From sunset (phase 0.84 to 0.935) to just after dawn:
 
-- **Windows.** A building frame's windows are found in its art: dark, neutral or bluish pixels (glass) with light, low
-  saturated pixels (frames, walls) within three pixels on both sides or round a corner, gathered into small compact
-  patches (at most 80 pixels and 16 across, at least 40% of their box filled, so roof edges and dark trim are not
-  taken), plus turquoise stained glass. About four windows in five are lit (a hash of the window), each a slightly
+- **Windows.** A building frame's windows are found in its art: upright panes (2 to 10 pixels wide, 3 to 12 high, their top
+  and bottom level or running with the wall) that are darker than the plain wall or frame along each of their four sides.
+  The wall has to stand out from the glass by several times what it varies itself, so stonework, battlements, roof edges,
+  railings and flowers are not taken; a window a little less plain counts when the building has a sure one like it. Small
+  patches of bright blue or turquoise glass count too. About four windows in five are lit (a hash of the window), each a slightly
   different warm white, with a soft orange halo; the glow is cached per frame and drawn over the building (the bloom
   picks it up on the desktop).
 - **Lamps.** A slim post with a glowing head and a halo beside the two outer corners (on the screen) of each building and
@@ -769,8 +770,8 @@ lookups per water pixel are small), 2 ms of CPU either way (the life and spray a
 
 - The reflections mirror the sprites, not the terrain (a hill behind a lake is not mirrored), and a reflection is the
   sprite flipped, not the far side of the object.
-- The windows are found by colour in the art, so a few dark patches that are not windows glow and a few windows (light
-  grey panes) stay dark; HD packs are not searched (the windows glow only in the classic art), nor recoloured for the
+- The windows are found by shape and shade in the art, so a gap in the stonework may still glow here and there, and some
+  windows (light curtained panes, glass on a wall in deep shade) stay dark; HD packs are not searched (the windows glow only in the classic art), nor recoloured for the
   seasons.
 - The wind bends the bodies, not the art's shadow frames or the cast shadows (a pin flag's shadow does flip with the flag).
 
