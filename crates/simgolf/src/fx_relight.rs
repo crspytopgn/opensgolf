@@ -1,0 +1,466 @@
+//! Enhanced graphics' Sunlit trees and buildings (docs/ENHANCED.md; the port's own): the pictures of trees and buildings are
+//! drawn lit from the left, whatever the hour. Here each picture is read once for the way its parts face (left, right or
+//! at the viewer), and with the time of day its light is moved: the side turned to the sun brightens and warms, the
+//! side turned away dims and cools, following the same sun as the cast shadows. At midday the picture is the art's own.
+use crate::app::App;
+use crate::fx_nature::Kind;
+use crate::gfx::Gfx;
+use miniquad::TextureId;
+use sg_core::assets::Rgba;
+use std::collections::HashMap;
+use std::rc::Rc;
+
+/// Which way a pixel's surface faces along the ground: to the screen's right (-1 left .. 1 right) and at the viewer (0..1).
+pub type Facing = [f32; 2];
+
+/// Where the art's own light comes from along the ground (right, at the viewer): opposite its painted shadows
+/// (fx_light.rs ART_SHADOW_UP_DEG).
+pub const ART_SUN: [f32; 2] = [-0.643, 0.766];
+/// How much of the light from the front or behind counts: less than from the sides, so a sun behind a tree does not turn
+/// it into a dark cut-out.
+const FRONT: f32 = 0.2;
+
+fn blur(v: &[f32], w: usize, h: usize, r: usize) -> Vec<f32> {
+    // three box blurs, near enough a Gaussian
+    let mut a = v.to_vec();
+    let mut b = vec![0.0; a.len()];
+    let line = |src: &[f32], dst: &mut [f32], n: usize, at: &dyn Fn(usize) -> usize| {
+        let k = 1.0 / (2 * r + 1) as f32;
+        let mut sum: f32 = (0..=r.min(n - 1)).map(|i| src[at(i)]).sum();
+        for i in 0..n {
+            dst[at(i)] = sum * k;
+            if i + r + 1 < n {
+                sum += src[at(i + r + 1)];
+            }
+            if i >= r {
+                sum -= src[at(i - r)];
+            }
+        }
+    };
+    for _ in 0..3 {
+        for y in 0..h {
+            line(&a, &mut b, w, &|i| y * w + i);
+        }
+        for x in 0..w {
+            line(&b, &mut a, h, &|i| i * w + x);
+        }
+    }
+    a
+}
+
+struct Pic {
+    w: usize,
+    h: usize,
+    solid: Vec<bool>,
+    rgb: Vec<[f32; 3]>,
+    lum: Vec<f32>,
+}
+
+impl Pic {
+    fn of(img: &Rgba) -> Pic {
+        let px = |c: &[u8]| [c[0] as f32 / 255.0, c[1] as f32 / 255.0, c[2] as f32 / 255.0];
+        let rgb: Vec<[f32; 3]> = img.px.chunks_exact(4).map(px).collect();
+        Pic {
+            w: img.w as usize,
+            h: img.h as usize,
+            solid: img.px.chunks_exact(4).map(|c| c[3] >= 128).collect(),
+            lum: rgb.iter().map(|c| c[0] * 0.3 + c[1] * 0.55 + c[2] * 0.15).collect(),
+            rgb,
+        }
+    }
+
+    /// The brightness against that around it within `r` pixels, in shares of how much it varies there (-1..1).
+    fn relief(&self, r: usize) -> Vec<f32> {
+        let s: Vec<f32> = self.solid.iter().map(|&s| s as u8 as f32).collect();
+        let v: Vec<f32> = self.lum.iter().zip(&s).map(|(l, s)| l * s).collect();
+        let v2: Vec<f32> = self.lum.iter().zip(&s).map(|(l, s)| l * l * s).collect();
+        let (s, v, v2) = (blur(&s, self.w, self.h, r), blur(&v, self.w, self.h, r), blur(&v2, self.w, self.h, r));
+        (0..self.lum.len())
+            .map(|i| {
+                if !self.solid[i] {
+                    return 0.0;
+                }
+                let n = s[i].max(1e-3);
+                let (m, m2) = (v[i] / n, v2[i] / n);
+                ((self.lum[i] - m) / ((m2 - m * m).max(0.0).sqrt() + 0.04) * 0.6).clamp(-1.0, 1.0)
+            })
+            .collect()
+    }
+}
+
+/// A round thing (a tree, a bush): it faces outwards from its middle, its clumps by their own outline and shading.
+pub fn round(img: &Rgba) -> Vec<Facing> {
+    let p = Pic::of(img);
+    let (w, h) = (p.w, p.h);
+    let (mut n, mut mx, mut mxx) = (0f32, 0f32, 0f32);
+    for i in (0..w * h).filter(|&i| p.solid[i]) {
+        let x = (i % w) as f32;
+        n += 1.0;
+        mx += x;
+        mxx += x * x;
+    }
+    if n < 1.0 {
+        return vec![[0.0, 1.0]; w * h];
+    }
+    mx /= n;
+    let half = ((mxx / n - mx * mx).max(0.0).sqrt() * 1.9).max(2.0);
+    let r = ((half * 0.22) as usize).max(1);
+    let cover = blur(&p.solid.iter().map(|&s| s as u8 as f32).collect::<Vec<_>>(), w, h, r);
+    let relief = p.relief(r + 1);
+    (0..w * h)
+        .map(|i| {
+            if !p.solid[i] {
+                return [0.0, 1.0];
+            }
+            let (x, y) = (i % w, i / w);
+            let at = |x: isize| if x < 0 || x >= w as isize { 0.0 } else { cover[y * w + x as usize] };
+            let edge = (at(x as isize - 1) - at(x as isize + 1)) * r as f32 * 1.6;
+            let big = ((x as f32 - mx) / half).clamp(-1.0, 1.0);
+            // (what the art lights faces left)
+            let q = (0.85 * big + 0.35 * edge - 0.3 * relief[i]).clamp(-1.0, 1.0);
+            [q, (1.0 - q * q).sqrt()]
+        })
+        .collect()
+}
+
+/// Something with flat walls and roofs: the level lines of a face (its eaves, sills and courses) run down to the right of the
+/// picture on one turned left and up to the right on one turned right, and the art paints the first light and the second dark.
+/// Both are read, then spread within each face, stopping where its colour does.
+pub fn flat(img: &Rgba) -> Vec<Facing> {
+    let p = Pic::of(img);
+    let (w, h) = (p.w, p.h);
+    let len = w * h;
+    let (mut num, mut den) = (vec![0f32; len], vec![0f32; len]);
+    for y in 1..h.saturating_sub(1) {
+        for x in 1..w.saturating_sub(1) {
+            let i = y * w + x;
+            if ![i, i - 1, i + 1, i - w, i + w, i - w - 1, i - w + 1, i + w - 1, i + w + 1].iter().all(|&j| p.solid[j]) {
+                continue;
+            }
+            let l = |dx: isize, dy: isize| p.lum[(i as isize + dx + dy * w as isize) as usize];
+            let gx = l(1, -1) + 2.0 * l(1, 0) + l(1, 1) - l(-1, -1) - 2.0 * l(-1, 0) - l(-1, 1);
+            let gy = l(-1, 1) + 2.0 * l(0, 1) + l(1, 1) - l(-1, -1) - 2.0 * l(0, -1) - l(1, -1);
+            let m = gx.hypot(gy);
+            if m < 0.06 || gy.abs() < 0.75 * gx.abs() {
+                continue;
+            }
+            // the slope of the line here, down to the right positive
+            let s = -gx / gy;
+            let side = -(s / 0.45).clamp(-1.0, 1.0);
+            let k = m.min(0.8);
+            num[i] = side * k;
+            den[i] = k;
+        }
+    }
+    let relief = p.relief(9);
+    for i in 0..len {
+        if p.solid[i] {
+            // bluish greys are the art's shade, warm whites its sun
+            let c = p.rgb[i];
+            let warm = ((c[0] - c[2]) / (p.lum[i] + 0.1) - 0.02).clamp(-0.3, 0.3);
+            let pale = (1.0 - (c[0].max(c[1]).max(c[2]) - c[0].min(c[1]).min(c[2])) / (p.lum[i] + 0.1) * 2.0).clamp(0.0, 1.0);
+            let s = -(relief[i] * 0.8 + warm * 2.0 * pale).clamp(-1.0, 1.0);
+            num[i] += s * 0.16;
+            den[i] += 0.16;
+        }
+    }
+    // spread within a face: neighbours of its colour count, further apart each time
+    for step in [1isize, 2, 3, 5, 2, 1] {
+        let (a, b) = (num.clone(), den.clone());
+        for y in 0..h as isize {
+            for x in 0..w as isize {
+                let i = (y * w as isize + x) as usize;
+                if !p.solid[i] {
+                    continue;
+                }
+                let c = p.rgb[i];
+                let (mut n, mut d) = (a[i], b[i]);
+                for dy in -2..=2isize {
+                    for dx in -2..=2isize {
+                        let (u, v) = (x + dx * step, y + dy * step);
+                        if (dx, dy) == (0, 0) || u < 0 || v < 0 || u >= w as isize || v >= h as isize {
+                            continue;
+                        }
+                        let j = (v * w as isize + u) as usize;
+                        if !p.solid[j] {
+                            continue;
+                        }
+                        let e = p.rgb[j];
+                        let dd = (c[0] - e[0]).powi(2) + (c[1] - e[1]).powi(2) + (c[2] - e[2]).powi(2);
+                        let k = 1.0 / (1.0 + dd * 90.0).powi(2) / (1.0 + 0.3 * (dx * dx + dy * dy) as f32);
+                        n += a[j] * k;
+                        d += b[j] * k;
+                    }
+                }
+                num[i] = n / 6.0;
+                den[i] = d / 6.0;
+            }
+        }
+    }
+    let side: Vec<f32> = (0..len).map(|i| if den[i] > 1e-6 { (num[i] / den[i] * 2.4).clamp(-1.0, 1.0) } else { 0.0 }).collect();
+    let mut near = Vec::with_capacity(49);
+    (0..len)
+        .map(|i| {
+            if !p.solid[i] {
+                return [0.0, 1.0];
+            }
+            // the middle value round about: a pane or a baluster faces as its wall does, and the walls' corners stay sharp
+            let (x, y) = (i % w, i / w);
+            near.clear();
+            for v in y.saturating_sub(3)..(y + 4).min(h) {
+                let row = v * w;
+                near.extend((x.saturating_sub(3)..(x + 4).min(w)).filter(|u| p.solid[row + u]).map(|u| side[row + u]));
+            }
+            let mid = near.len() / 2;
+            let s = *near.select_nth_unstable_by(mid, f32::total_cmp).1;
+            // (the bushes and flowers round a building are small round things: they turn less)
+            let c = p.rgb[i];
+            let leaf = c[1] > c[0] * 1.02 && c[1] > c[2] * 1.25;
+            let s = s * if leaf { 0.35 } else { 0.85 };
+            [s, (1.0 - s * s).sqrt()]
+        })
+        .collect()
+}
+
+/// A moment's light on the pictures.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Light {
+    /// Where the sun stands along the ground on the screen (right, at the viewer; a unit vector) times its strength.
+    pub now: [f32; 2],
+    /// Its strength (0 none, at night or in heavy rain .. 1) and its gold (0 midday .. 1 sunset).
+    pub sun: f32,
+    pub gold: f32,
+}
+
+/// A change of light smaller than this leaves a picture as it was made.
+const STEP: f32 = 0.035;
+/// Pixels made again in one frame at most as the sun moves on (the others keep their last light for a frame or two).
+const PIXELS_PER_FRAME: usize = 40_000;
+/// Pictures kept at most.
+const MOST: usize = 3000;
+
+impl Light {
+    /// How far the light has moved between two moments.
+    fn from(&self, o: &Light) -> f32 {
+        let d = |a: f32, b: f32| (a - b).abs();
+        (d(self.now[0], o.now[0]) + d(self.now[1], o.now[1]) * FRONT).max(d(self.sun, o.sun)).max(d(self.gold, o.gold) * 0.5)
+    }
+
+    /// Whether it is the art's own light, near enough.
+    fn is_the_arts(&self) -> bool {
+        let s = self.sun;
+        self.from(&Light { now: [ART_SUN[0] * s, ART_SUN[1] * s], sun: s, gold: 0.0 }) < 0.02
+    }
+}
+
+/// The picture with its light moved from the art's to `l`, `hard` the contrast between the sunny side and the other.
+pub fn relight(img: &Rgba, facing: &[Facing], l: Light, hard: f32) -> Rgba {
+    let mut out = img.clone();
+    for (c, n) in out.px.chunks_exact_mut(4).zip(facing) {
+        if c[3] == 0 {
+            continue;
+        }
+        let lit = n[0] * l.now[0] + FRONT * n[1] * l.now[1];
+        let was = (n[0] * ART_SUN[0] + FRONT * n[1] * ART_SUN[1]) * l.sun;
+        let d = (lit - was) * hard;
+        let k = if d > 0.0 { 1.0 + 1.15 * d } else { 1.0 / (1.0 - 0.5 * d) };
+        // the sunny side's gold and the other's blue, from the sky
+        let g = l.gold * lit.clamp(-1.0, 1.0) * (0.4 + 0.6 * hard);
+        let (t, add) = if g > 0.0 {
+            ([1.0 + 0.45 * g, 1.0 + 0.10 * g, 1.0 - 0.50 * g], [0.09 * g, 0.05 * g, 0.0])
+        } else {
+            ([1.0 + 0.16 * g, 1.0 + 0.07 * g, 1.0 - 0.16 * g], [0.0; 3])
+        };
+        for i in 0..3 {
+            let v = c[i] as f32 / 255.0;
+            let new = v * k * t[i] + add[i];
+            // brightened past the near-white, it eases off instead of clipping
+            let new = if new > v.max(0.8) { v.max(0.8) + (1.0 - v.max(0.8)) * (1.0 - (-(new - v.max(0.8)) / 0.25).exp()) } else { new };
+            c[i] = (new.clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
+        }
+    }
+    out
+}
+
+/// The pictures as lit now, and which way their parts face.
+#[derive(Default)]
+pub struct RelightState {
+    /// (sprite, frame index) -> how each pixel faces. A building's animated frames share their view's first one: only its
+    /// flags move.
+    facing: HashMap<(usize, usize), Rc<Vec<Facing>>>,
+    /// (sprite, frame index) -> (the picture it was made from, the light it shows, the lit picture).
+    lit: HashMap<(usize, usize), (TextureId, Light, TextureId)>,
+    /// The pixels made again so far in the frame of this time.
+    spent: (f32, usize),
+}
+
+/// How a kind of thing is lit: round (true) or with flat faces, and how hard its light and shade are; None: not at all.
+fn way(kind: Kind) -> Option<(bool, f32)> {
+    match kind {
+        Kind::Deciduous | Kind::Blossom | Kind::Conifer | Kind::Palm | Kind::Cactus | Kind::Bush => Some((true, 0.75)),
+        Kind::Building => Some((false, 1.0)),
+        Kind::Grass | Kind::Flag | Kind::Other => None,
+    }
+}
+
+impl App {
+    /// This moment's light as the pictures take it, or None when it is the art's own (midday, no time of day, night).
+    fn fx_picture_light(&self) -> Option<Light> {
+        let s = crate::fx::settings();
+        if !s.sunlit || !s.time_of_day {
+            return None;
+        }
+        let a = &self.fx.atmos;
+        // the sun of the cast shadows, on the screen: opposite the way they fall
+        let rot = crate::fx::view_rotation(self);
+        let (r, u) = ([rot[0], rot[8]], [rot[1], rot[9]]);
+        let ul = u[0].hypot(u[1]).max(1e-4);
+        let d = a.shadow_dir;
+        // (a low sun still lights what stands up, though its shadows are fainter)
+        let sun = (a.shadow * 1.35).clamp(0.0, 1.0);
+        let now = [-(d[0] * r[0] + d[1] * r[1]) * sun, (d[0] * u[0] + d[1] * u[1]) / ul * sun];
+        let l = Light { now, sun, gold: a.golden * sun };
+        (!l.is_the_arts()).then_some(l)
+    }
+
+    /// The picture of a tree or a building lit by the sun of the moment (cached), or None when it stays as it is. `from` is
+    /// the picture drawn without it: the classic one or the season's.
+    pub(crate) fn fx_sunlit(&mut self, g: &mut Gfx, si: usize, frame_index: usize, from: TextureId) -> Option<TextureId> {
+        let now = self.fx_picture_light()?;
+        if crate::hd::active() || self.pack_hires(si) {
+            return None;
+        }
+        let (is_round, hard) = way(self.fx_kind(si))?;
+        let key = (si, frame_index);
+        let (w, h) = self.sprites[si].s.frame_size(frame_index);
+        let size = (w * h) as usize;
+        let t = self.fx.time;
+        let state = &mut self.fx.relight;
+        if state.spent.0 != t {
+            state.spent = (t, 0);
+        }
+        if let Some(&(src, light, tex)) = state.lit.get(&key) {
+            if src == from {
+                if now.from(&light) < STEP || state.spent.1 > PIXELS_PER_FRAME {
+                    return Some(tex);
+                }
+                state.spent.1 += size;
+            }
+            state.lit.remove(&key);
+            g.ctx.delete_texture(tex);
+        }
+        if state.lit.len() > MOST {
+            for (_, (_, _, tex)) in state.lit.drain() {
+                g.ctx.delete_texture(tex);
+            }
+        }
+        let sp = &self.sprites[si].s;
+        let per = sp.frames_per_view.max(1) as usize;
+        let first = frame_index / per * per;
+        let first = if is_round || sp.frame_size(first) != (w, h) { frame_index } else { first };
+        let facing = match state.facing.get(&(si, first)) {
+            Some(f) if f.len() == size => f.clone(),
+            _ => {
+                // (reading a big building takes some milliseconds: the ones there is no time for keep the art's light
+                // until the next frames)
+                if !is_round && state.spent.1 > PIXELS_PER_FRAME {
+                    return None;
+                }
+                state.spent.1 += size;
+                let img = sp.frame(first);
+                let f = Rc::new(if is_round { round(&img) } else { flat(&img) });
+                state.facing.insert((si, first), f.clone());
+                f
+            }
+        };
+        let img = match self.fx_season_picture(si, frame_index) {
+            Some(img) => relight(&img, &facing, now, hard),
+            None => relight(&self.sprites[si].s.frame(frame_index), &facing, now, hard),
+        };
+        let tex = g.texture(&img, false);
+        self.fx.relight.lit.insert(key, (from, now, tex));
+        Some(tex)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn at(now: [f32; 2]) -> Light {
+        Light { now, sun: 1.0, gold: 0.0 }
+    }
+
+    fn mean(img: &Rgba, xs: std::ops::Range<usize>) -> f32 {
+        let w = img.w as usize;
+        let (mut n, mut s) = (0.0, 0.0);
+        for (i, c) in img.px.chunks_exact(4).enumerate() {
+            if c[3] > 0 && xs.contains(&(i % w)) {
+                n += 1.0;
+                s += c[1] as f32;
+            }
+        }
+        s / n
+    }
+
+    /// A ball of one colour.
+    fn ball() -> Rgba {
+        let mut img = Rgba::new(40, 40);
+        for (i, c) in img.px.chunks_exact_mut(4).enumerate() {
+            let (x, y) = ((i % 40) as f32 - 19.5, (i / 40) as f32 - 19.5);
+            if x.hypot(y) < 18.0 {
+                c.copy_from_slice(&[60, 110, 50, 255]);
+            }
+        }
+        img
+    }
+
+    /// The corner of a white house: a sunlit wall turned left, its sills running down to the right, and a shaded one turned
+    /// right, its sills running up.
+    fn corner() -> Rgba {
+        let mut img = Rgba::new(60, 60);
+        for (i, c) in img.px.chunks_exact_mut(4).enumerate() {
+            let (x, y) = (i as i32 % 60, i as i32 / 60);
+            let level = y - if x < 30 { x / 2 } else { (60 - x) / 2 };
+            if (4..44).contains(&level) {
+                let sill = level % 10 < 2;
+                let wall: [u8; 3] = if x < 30 { [235, 235, 225] } else { [140, 145, 155] };
+                let v = if sill { [60, 60, 60] } else { wall };
+                c.copy_from_slice(&[v[0], v[1], v[2], 255]);
+            }
+        }
+        img
+    }
+
+    #[test]
+    fn the_arts_own_sun_changes_nothing() {
+        for img in [ball(), corner()] {
+            for f in [round(&img), flat(&img)] {
+                assert_eq!(relight(&img, &f, at(ART_SUN), 1.0).px, img.px);
+                // nor does no sun at all
+                assert_eq!(relight(&img, &f, Light { now: [0.0; 2], sun: 0.0, gold: 0.0 }, 1.0).px, img.px);
+            }
+        }
+        assert!(at(ART_SUN).is_the_arts() && !at([1.0, 0.0]).is_the_arts());
+    }
+
+    #[test]
+    fn a_trees_sunny_side_is_the_suns() {
+        let img = ball();
+        let out = relight(&img, &round(&img), at([1.0, 0.0]), 0.75);
+        assert!(mean(&out, 26..40) > mean(&img, 26..40) * 1.3);
+        assert!(mean(&out, 0..14) < mean(&img, 0..14) * 0.8);
+        // the outline is untouched
+        assert!(out.px.chunks_exact(4).zip(img.px.chunks_exact(4)).all(|(a, b)| a[3] == b[3]));
+    }
+
+    #[test]
+    fn a_houses_walls_are_told_apart() {
+        let img = corner();
+        let f = flat(&img);
+        let side = |x: usize| f[30 * 60 + x][0];
+        assert!(side(12) < -0.4 && side(48) > 0.4, "{} {}", side(12), side(48));
+        let out = relight(&img, &f, at([1.0, 0.0]), 1.0);
+        assert!(mean(&out, 0..28) < mean(&out, 32..60));
+    }
+}
