@@ -234,8 +234,11 @@ pub struct Light {
 
 /// A change of light smaller than this leaves a picture as it was made.
 const STEP: f32 = 0.035;
-/// Pixels made again in one frame at most as the sun moves on (the others keep their last light for a frame or two).
-const PIXELS_PER_FRAME: usize = 40_000;
+/// Pixels made again in one frame at most as the sun moves on (the others keep their last light for some frames: the whole
+/// view takes less than half a second, in which the light has hardly moved).
+const PIXELS_PER_FRAME: usize = 12_000;
+/// Pixels made in one frame after which a building not seen before waits for the next.
+const FIRST_READ: usize = 40_000;
 /// Pictures kept at most.
 const MOST: usize = 3000;
 
@@ -282,16 +285,29 @@ pub fn relight(img: &Rgba, facing: &[Facing], l: Light, hard: f32) -> Rgba {
     out
 }
 
+/// A picture as lit now.
+struct Lit {
+    /// The picture it was made from.
+    from: TextureId,
+    /// The light it shows.
+    light: Light,
+    tex: TextureId,
+    /// Asked to be made again: the light has moved on.
+    asked: bool,
+}
+
 /// The pictures as lit now, and which way their parts face.
 #[derive(Default)]
 pub struct RelightState {
     /// (sprite, frame index) -> how each pixel faces. A building's animated frames share their view's first one: only its
     /// flags move.
     facing: HashMap<(usize, usize), Rc<Vec<Facing>>>,
-    /// (sprite, frame index) -> (the picture it was made from, the light it shows, the lit picture).
-    lit: HashMap<(usize, usize), (TextureId, Light, TextureId)>,
-    /// The pixels made again so far in the frame of this time.
-    spent: (f32, usize),
+    /// (sprite, frame index) -> its lit picture.
+    lit: HashMap<(usize, usize), Lit>,
+    /// The ones drawn in the last frame whose light has moved on.
+    wanted: Vec<(usize, usize)>,
+    /// The pixels made so far in this frame.
+    spent: usize,
 }
 
 /// How a kind of thing is lit: round (true) or with flat faces, and how hard its light and shade are; None: not at all.
@@ -330,28 +346,61 @@ impl App {
         if crate::hd::active() || self.pack_hires(si) {
             return None;
         }
-        let (is_round, hard) = way(self.fx_kind(si))?;
+        way(self.fx_kind(si))?;
         let key = (si, frame_index);
+        let state = &mut self.fx.relight;
+        if let Some(lit) = state.lit.get_mut(&key).filter(|l| l.from == from) {
+            if !lit.asked && now.from(&lit.light) >= STEP {
+                lit.asked = true;
+                state.wanted.push(key);
+            }
+            return Some(lit.tex);
+        }
+        self.fx_light_picture(g, key, from, now)
+    }
+
+    /// At the start of a frame, before its first render pass (a texture made within one breaks the drawing in two): makes the
+    /// pictures whose light has moved on again, the ones furthest behind first, as many as the frame's share allows.
+    pub(crate) fn fx_light_wanted(&mut self, g: &mut Gfx) {
+        self.fx.relight.spent = 0;
+        let wanted = std::mem::take(&mut self.fx.relight.wanted);
+        if wanted.is_empty() {
+            return;
+        }
+        let now = self.fx_picture_light();
+        let lit = &mut self.fx.relight.lit;
+        let mut behind: Vec<(f32, (usize, usize), TextureId)> = Vec::new();
+        for key in wanted {
+            if let Some(l) = lit.get_mut(&key) {
+                // (the ones there is no time for are asked for again when drawn)
+                l.asked = false;
+                behind.extend(now.map(|n| (n.from(&l.light), key, l.from)));
+            }
+        }
+        behind.sort_by(|a, b| b.0.total_cmp(&a.0));
+        for (_, key, from) in behind {
+            if self.fx.relight.spent >= PIXELS_PER_FRAME {
+                break;
+            }
+            if let Some(now) = now {
+                self.fx_light_picture(g, key, from, now);
+            }
+        }
+    }
+
+    /// Makes the lit picture of `key` (sprite, frame index), in place of the one before.
+    fn fx_light_picture(&mut self, g: &mut Gfx, key: (usize, usize), from: TextureId, now: Light) -> Option<TextureId> {
+        let (si, frame_index) = key;
+        let (is_round, hard) = way(self.fx_kind(si))?;
         let (w, h) = self.sprites[si].s.frame_size(frame_index);
         let size = (w * h) as usize;
-        let t = self.fx.time;
         let state = &mut self.fx.relight;
-        if state.spent.0 != t {
-            state.spent = (t, 0);
-        }
-        if let Some(&(src, light, tex)) = state.lit.get(&key) {
-            if src == from {
-                if now.from(&light) < STEP || state.spent.1 > PIXELS_PER_FRAME {
-                    return Some(tex);
-                }
-                state.spent.1 += size;
-            }
-            state.lit.remove(&key);
-            g.ctx.delete_texture(tex);
+        if let Some(old) = state.lit.remove(&key) {
+            g.ctx.delete_texture(old.tex);
         }
         if state.lit.len() > MOST {
-            for (_, (_, _, tex)) in state.lit.drain() {
-                g.ctx.delete_texture(tex);
+            for (_, old) in state.lit.drain() {
+                g.ctx.delete_texture(old.tex);
             }
         }
         let sp = &self.sprites[si].s;
@@ -363,22 +412,22 @@ impl App {
             _ => {
                 // (reading a big building takes some milliseconds: the ones there is no time for keep the art's light
                 // until the next frames)
-                if !is_round && state.spent.1 > PIXELS_PER_FRAME {
+                if !is_round && state.spent > FIRST_READ {
                     return None;
                 }
-                state.spent.1 += size;
                 let img = sp.frame(first);
                 let f = Rc::new(if is_round { round(&img) } else { flat(&img) });
                 state.facing.insert((si, first), f.clone());
                 f
             }
         };
+        state.spent += size;
         let img = match self.fx_season_picture(si, frame_index) {
             Some(img) => relight(&img, &facing, now, hard),
             None => relight(&self.sprites[si].s.frame(frame_index), &facing, now, hard),
         };
-        let tex = g.texture(&img, false);
-        self.fx.relight.lit.insert(key, (from, now, tex));
+        let tex = g.texture_passing(&img);
+        self.fx.relight.lit.insert(key, Lit { from, light: now, tex, asked: false });
         Some(tex)
     }
 }

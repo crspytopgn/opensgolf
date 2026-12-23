@@ -732,7 +732,9 @@ whatever the hour. With the time of day, their light is moved to where the cast 
   art, pixel for pixel, and so is full night. Rain fades it with the shadows. Light from the front or the back counts
   less than from the sides, so a sun behind a tree does not make it a dark cut-out.
 - **Cost**: nothing extra is drawn. A picture is made again on the CPU when the light has moved by about 3%, at most some
-  40,000 pixels a frame (the others keep their last light for a frame or two), then goes through the scaler as usual.
+  12,000 pixels a frame, the ones furthest behind first and before the frame's drawing begins (a texture made within a
+  render pass breaks it in two), then goes through the scaler as usual. The smooth outlines are remembered by shape
+  (`edges.rs`), as only the colours change.
 
 The water's and the puddles' reflections show the same pictures. Not changed: people, animals, rocks, flags, flower beds,
 what lies on the ground, HD and high-resolution packs, and the blurred trees past the property. A shadow painted into the
