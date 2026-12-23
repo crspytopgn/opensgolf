@@ -1,1 +1,1 @@
-Enhanced graphics: faster when zoomed part of the way out, only real windows light up at night, shadows end where your land does and ripple on water, and grass stays in view when you zoom out. Golfers' faces match the news beside a message and are bigger when you point at one.
+Enhanced graphics: trees and buildings lit by the sun, lights and buildings mirrored in water, better shadows, only real windows lit at night, and faster when zoomed part of the way out. Golfers' faces match the news and are bigger when you point at one. Presets survive an update.
