@@ -71,6 +71,7 @@ mod fx_mow;
 mod fx_nature;
 mod fx_night;
 mod fx_reflect;
+mod fx_relight;
 mod fx_shadow;
 mod fx_shafts;
 mod fx_smooth;
@@ -3361,7 +3362,9 @@ impl Stage {
         app.beyond.cleared = app.beyond.clear.filter(|_| crate::extras::land_beyond());
         let back = app.beyond.cleared.map_or([0.0; 3], |c| [c[0], c[1], c[2]]);
         let clear = || PassAction::clear_color(back[0], back[1], back[2], 1.0);
-        // the Smooth filter's pictures asked for last frame, made before any pass begins (fx_bake.rs)
+        // the trees and buildings whose light has moved on, and the Smooth filter's pictures asked for last frame, made before
+        // any pass begins (fx_relight.rs, fx_bake.rs)
+        app.fx_light_wanted(&mut self.g);
         fx_bake::make_wanted(&mut self.g);
         self.g.ctx.begin_pass(target, clear());
         self.g.atlas_frame();

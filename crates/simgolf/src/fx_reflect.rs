@@ -90,6 +90,27 @@ fn foot(points: &[(f32, f32)], x: f32) -> f32 {
     points.iter().map(|p| p.1 + WALL_SLOPE * (p.0 - x).abs()).fold(f32::MAX, f32::min)
 }
 
+/// The row under the tallest solid piece of a column of `h` rows; a gap of a pixel or two does not end it.
+fn tallest(h: usize, solid: impl Fn(usize) -> bool) -> Option<usize> {
+    let (mut best, mut from, mut last) = (None, 0, None);
+    for y in (0..h).filter(|&y| solid(y)) {
+        if last.is_none_or(|l| y > l + 3) {
+            from = y;
+        }
+        last = Some(y);
+        if best.is_none_or(|(tall, _)| y + 1 - from > tall) {
+            best = Some((y + 1 - from, y + 1));
+        }
+    }
+    best.map(|b| b.1)
+}
+
+/// How much of each column shows, without strips of fewer than three columns by themselves.
+fn wide(shown: &[f32]) -> Vec<f32> {
+    let least = |a: usize| shown.get(a..a + 3).map_or(0.0, |s| s.iter().copied().fold(1.0, f32::min));
+    (0..shown.len()).map(|c| (c.saturating_sub(2)..=c).map(least).fold(0.0, f32::max)).collect()
+}
+
 /// The level a building is flipped about, from the lowest pixels of its columns: the middle one or a little above it.
 fn level(mut feet: Vec<f32>) -> f32 {
     feet.sort_by(f32::total_cmp);
@@ -146,10 +167,9 @@ impl Flipped {
         let wall = |c: usize| {
             let (low, high) = rows[c]?;
             let foot = points.as_ref().map_or(f32::MIN, |p| foot(p, x(c))).max(ay - low);
-            // (up over a lawn between a bed and the wall behind it, which is not in the picture)
+            // (a bed with a lawn between it and the wall behind, which is not in the picture, is no part of the wall)
             let solid = |y: usize| img.px[(y * w + (x(c) + ax) as usize) * 4 + 3] > 32;
-            let row = (0..(ay - foot).clamp(0.0, h as f32) as usize).rev().find(|&y| solid(y));
-            let foot = row.map_or(foot, |y| foot.max(ay - (y + 1) as f32));
+            let foot = tallest(h, solid).map_or(foot, |under| foot.max(ay - under as f32));
             Some((x(c), foot, (ay - high - foot).max(0.0)))
         };
         let found: Vec<_> = (0..rows.len()).filter_map(wall).collect();
@@ -160,11 +180,14 @@ impl Flipped {
         let edge = |x: f32| WALL_SLOPE * (x.abs() - half).min(0.0);
         let wall = |(&(x, foot, tall), shown): (&(f32, f32, f32), f32)| {
             let start = (2.0 * level - foot).max(edge(x));
-            // (a low one drawn out over more than its own height is no wall)
+            // (a low one drawn out over much more than its own height is no wall)
             let drawn = start - (2.0 * level - foot);
-            Wall { x, foot, start, shown: shown * ((tall - drawn) / (0.3 * tall).max(1.0)).clamp(0.0, 1.0) }
+            Wall { x, foot, start, shown: shown * ((1.2 * tall - drawn) / (0.2 * tall).max(1.0)).clamp(0.0, 1.0) }
         };
-        Flipped { walls: found.iter().zip(shown).map(wall).collect(), level, fade: fades(w as f32, h as f32) }
+        let mut walls: Vec<Wall> = found.iter().zip(shown).map(wall).collect();
+        let shown = wide(&walls.iter().map(|w| w.shown).collect::<Vec<_>>());
+        walls.iter_mut().zip(shown).for_each(|(w, s)| w.shown = s);
+        Flipped { walls, level, fade: fades(w as f32, h as f32) }
     }
 
     /// The same, `k` times as large.
@@ -371,6 +394,7 @@ impl App {
             .id;
             let plain = tex;
             let tex = self.fx_season_texture(g, si, fi, plain).unwrap_or(plain);
+            let tex = self.fx_sunlit(g, si, fi, tex).unwrap_or(tex);
             let bend = self.fx_sway(si, fi, x, z).unwrap_or(Bend { lean: 0.0, curve: 1.0, flip: false });
             let tint = self.fx_sprite_tint(x, z, false).unwrap_or([1.0; 4]);
             let sp = &self.sprites[si].s;
@@ -438,8 +462,7 @@ mod tests {
         let (left, right) = (q[q.len() - 1][3], q[q.len() - 1][2]);
         assert_eq!((left.0, left.1, left.4), (-50.0, -20.0, 1.0));
         assert_eq!((right.0, right.1, right.3), (50.0, -10.0, 0.6), "drawn out to the bank");
-        // both are gone at the same height, where nothing is drawn out
-        assert_eq!((q[0][0].1, q[0][0].4, q[0][1].1, q[0][1].4), (-120.0, 0.0, -120.0, 0.0));
+        assert_eq!((q[0][0].1, q[0][0].4, q[0][1].4), (-120.0, 0.0, 0.0));
         assert!(q.iter().all(|c| c[0].1 < c[3].1 && c[1].1 < c[2].1), "and nothing folds over");
     }
 
@@ -457,9 +480,22 @@ mod tests {
     }
 
     #[test]
+    fn a_bed_before_a_lawn_is_no_wall() {
+        // a flag, a wall with a slit in it, and a bed
+        let solid = |y: usize| matches!(y, 0..=2 | 8..=20 | 23..=40 | 60..=75);
+        assert_eq!(tallest(80, solid), Some(41));
+        assert_eq!(tallest(80, |_| false), None);
+    }
+
+    #[test]
+    fn a_strip_by_itself_does_not_show() {
+        assert_eq!(wide(&[0.0, 1.0, 0.5, 0.0, 1.0, 0.8, 1.0, 1.0]), [0.0, 0.0, 0.0, 0.0, 0.8, 0.8, 0.8, 0.8]);
+    }
+
+    #[test]
     fn a_tower_shows_more_of_itself_than_a_wide_building() {
-        assert!((walls(250.0, 200.0).0 - 56.0).abs() < 1e-3);
-        assert!(walls(60.0, 200.0).0 > 150.0);
+        assert!((fades(250.0, 200.0).0 - 56.0).abs() < 1e-3);
+        assert!(fades(60.0, 200.0).0 > 150.0);
     }
 
     #[test]

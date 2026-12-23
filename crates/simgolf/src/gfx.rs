@@ -528,6 +528,12 @@ impl Gfx {
         self.texture_with(img, mipmaps, true)
     }
 
+    /// `texture` for a picture that is made again and again (the trees in the light of the hour, fx_relight.rs): not kept for
+    /// Compare with the original, which would never let one go.
+    pub fn texture_passing(&mut self, img: &Rgba) -> TextureId {
+        self.texture_made(img, false, true)
+    }
+
     /// `texture` the classic way whatever the Enhanced settings (the classic text atlas, which only Classic draws with).
     pub fn texture_classic(&mut self, img: &Rgba) -> TextureId {
         self.texture_with(img, false, false)

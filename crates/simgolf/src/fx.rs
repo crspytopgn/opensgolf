@@ -122,6 +122,8 @@ pub struct FxSettings {
     pub life_beyond: bool,
     /// Trees, buildings and golfers mirrored in the puddles after rain (fx_puddles.rs; the port's own).
     pub puddle_reflections: bool,
+    /// Trees and buildings lit from the sun's side, with the time of day (fx_relight.rs; the port's own).
+    pub sunlit: bool,
     /// Soft beams of light through the trees at dawn and golden hour (fx_shafts.rs; the port's own).
     pub sun_shafts: bool,
     /// A wet sheen on buildings, rocks and carts in and after rain (fx_wet.rs; the port's own).
@@ -189,6 +191,7 @@ impl Default for FxSettings {
             wild_weather: false,
             life_beyond: false,
             puddle_reflections: false,
+            sunlit: false,
             sun_shafts: false,
             wet_shine: false,
             played_weather: false,
@@ -255,7 +258,7 @@ macro_rules! flag {
     };
 }
 
-static OPTIONS: [FxOption; 56] = [
+static OPTIONS: [FxOption; 57] = [
     FxOption { key: "effects", label: "STR_FX_EFFECTS", choices: ON_OFF, get: |s| s.enabled as usize, set: |s, v| s.enabled = v != 0 },
     FxOption {
         key: "scaler",
@@ -327,6 +330,7 @@ static OPTIONS: [FxOption; 56] = [
     flag!("wild-weather", "STR_FX_WILD_WEATHER", wild_weather),
     flag!("life-beyond", "STR_FX_LIFE_BEYOND", life_beyond),
     flag!("puddle-reflections", "STR_FX_PUDDLE_REFLECTIONS", puddle_reflections),
+    flag!("sunlit", "STR_FX_SUNLIT", sunlit),
     flag!("sun-shafts", "STR_FX_SUN_SHAFTS", sun_shafts),
     flag!("wet-shine", "STR_FX_WET_SHINE", wet_shine),
     flag!("played-weather", "STR_FX_PLAYED_WEATHER", played_weather),
@@ -458,6 +462,7 @@ pub fn from_enhanced(e: &crate::enhanced::Settings) -> FxSettings {
     s.wild_weather = e.fx_wild_weather;
     s.life_beyond = e.fx_life_beyond;
     s.puddle_reflections = e.fx_puddle_reflections;
+    s.sunlit = e.fx_sunlit;
     s.sun_shafts = e.fx_sun_shafts;
     s.wet_shine = e.fx_wet_shine;
     s.played_weather = e.fx_played_weather;
@@ -988,6 +993,8 @@ pub struct FxWorld {
     pub(crate) balls: crate::fx_ball::BallState,
     /// Sprite kinds and the seasons' recoloured trees (fx_nature.rs).
     pub(crate) nature: crate::fx_nature::NatureState,
+    /// The trees and buildings lit by the sun of the hour (fx_relight.rs).
+    pub(crate) relight: crate::fx_relight::RelightState,
     /// The colour of the rough's pictures (fx_life.rs), by file.
     pub(crate) grass_colours: std::collections::HashMap<std::path::PathBuf, [f32; 3]>,
     /// The detail map (puddle potential, grass; fx_wet.rs) and the key of the ground it was made for.

@@ -165,6 +165,8 @@ pub struct Settings {
     pub fx_life_beyond: bool,
     /// Trees, buildings and golfers mirrored in the puddles after rain, rippled by the rain (fx_puddles.rs; the port's own). Off by default.
     pub fx_puddle_reflections: bool,
+    /// Trees and buildings lit from the sun's side as the day goes on, golden at sunset (fx_relight.rs; the port's own).
+    pub fx_sunlit: bool,
     /// Soft beams of light slanting through the trees and the morning mist at dawn and golden hour (fx_shafts.rs; the port's own). Off by default.
     pub fx_sun_shafts: bool,
     /// A wet sheen and drips on buildings, rocks and carts in and after rain (fx_wet.rs; the port's own). Off by default.
@@ -252,6 +254,7 @@ impl Settings {
         fx_wild_weather: false,
         fx_life_beyond: true,
         fx_puddle_reflections: false,
+        fx_sunlit: true,
         fx_sun_shafts: true,
         fx_wet_shine: false,
         fx_played_weather: true,
@@ -638,6 +641,7 @@ pub const OPTIONS: &[OptionEntry] = &[
     tick!("fx_wild_weather", "STR_ENHANCED_FX_WILD_WEATHER", WEATHER, fx_wild_weather),
     tick!("fx_life_beyond", "STR_ENHANCED_FX_LIFE_BEYOND", EFFECTS, fx_life_beyond),
     tick!("fx_puddle_reflections", "STR_ENHANCED_FX_PUDDLE_REFLECTIONS", WEATHER, fx_puddle_reflections),
+    tick!("fx_sunlit", "STR_ENHANCED_FX_SUNLIT", ATMOSPHERE, fx_sunlit),
     tick!("fx_sun_shafts", "STR_ENHANCED_FX_SUN_SHAFTS", ATMOSPHERE, fx_sun_shafts),
     tick!("fx_wet_shine", "STR_ENHANCED_FX_WET_SHINE", WEATHER, fx_wet_shine),
     tick!("pixel_perfect", "STR_ENHANCED_PIXEL_PERFECT", DISPLAY, pixel_perfect, Reload::Art),
@@ -653,8 +657,8 @@ fn settings_json() -> serde_json::Value {
 }
 
 /// The options that were off by default until 0.9.28 (or came on in it): settings saved before then keep them off.
-const ON_FROM_0_9_28: [&str; 7] =
-    ["fx_time_of_day", "fx_night_sky", "fx_fireworks", "fx_tracks", "fx_life_beyond", "fx_sun_shafts", "fx_played_weather"];
+const ON_FROM_0_9_28: [&str; 8] =
+    ["fx_time_of_day", "fx_night_sky", "fx_fireworks", "fx_tracks", "fx_life_beyond", "fx_sun_shafts", "fx_played_weather", "fx_sunlit"];
 
 /// The settings saved in settings.json (Enhanced off when there are none).
 pub fn saved() -> Settings {
@@ -886,6 +890,7 @@ fn slower(mut s: Settings, msaa_counts: bool, pixels: f32, built_in: bool) -> Op
         || s.fx_mist
         || s.fx_sprite_shadows
         || s.fx_puddle_reflections
+        || s.fx_sunlit
         || s.fx_sun_shafts
         || s.fx_wet_shine;
     if light {
@@ -899,6 +904,7 @@ fn slower(mut s: Settings, msaa_counts: bool, pixels: f32, built_in: bool) -> Op
         s.fx_mist = false;
         s.fx_sprite_shadows = false;
         s.fx_puddle_reflections = false;
+        s.fx_sunlit = false;
         s.fx_sun_shafts = false;
         s.fx_wet_shine = false;
         return Some((s, "STR_ENHANCED_SLOW_LIGHT"));
@@ -1043,6 +1049,7 @@ pub fn desc_key(key: &str) -> Option<&'static str> {
         "fx_wild_weather" => "STR_ENHANCED_DESC_FX_WILD_WEATHER",
         "fx_life_beyond" => "STR_ENHANCED_DESC_FX_LIFE_BEYOND",
         "fx_puddle_reflections" => "STR_ENHANCED_DESC_FX_PUDDLE_REFLECTIONS",
+        "fx_sunlit" => "STR_ENHANCED_DESC_FX_SUNLIT",
         "fx_sun_shafts" => "STR_ENHANCED_DESC_FX_SUN_SHAFTS",
         "fx_wet_shine" => "STR_ENHANCED_DESC_FX_WET_SHINE",
         "fx_played_weather" => "STR_ENHANCED_DESC_FX_PLAYED_WEATHER",
@@ -1784,10 +1791,10 @@ mod tests {
             let v = serde_json::to_value(s).unwrap();
             ON_FROM_0_9_28.map(|k| v[k].as_bool().unwrap())
         };
-        assert_eq!(on(&Settings::DEFAULT), [true; 7]);
+        assert_eq!(on(&Settings::DEFAULT), [true; 8]);
         let old = from_json(&serde_json::json!({ "enabled": true, "fx_time_of_day": true }));
         assert!(old.enabled && old.fx_water);
-        assert_eq!(on(&old), [true, false, false, false, false, false, false]);
+        assert_eq!(on(&old), [true, false, false, false, false, false, false, false]);
         assert_eq!(from_json(&serde_json::to_value(Settings::DEFAULT).unwrap()), Settings::DEFAULT);
     }
 }

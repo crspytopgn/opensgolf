@@ -651,6 +651,8 @@ impl App {
         let fi = self.sprites[si].s.frame_index(view, p.frame);
         let seasonal = s.seasons || self.fx.atmos.season.snow > 0.0;
         let tex2 = if seasonal && p.outfit.is_none() { self.fx_season_texture(g, si, fi, tex).unwrap_or(tex) } else { tex };
+        // lit by the sun of the hour (fx_relight.rs; not what lies on the ground, nor the blurred trees past the land)
+        let tex2 = if p.flat || p.beyond > 0.0 { tex2 } else { self.fx_sunlit(g, si, fi, tex2).unwrap_or(tex2) };
         let bend = if s.wind { self.fx_sway(si, fi, p.x, p.z) } else { None };
         let night = self.fx.atmos.night;
         let glow = if s.window_lights && night > 0.0 { self.fx_window_glow(g, si, fi, tex).map(|t| (t, night)) } else { None };
@@ -723,6 +725,17 @@ impl App {
         let t = g.texture(&silhouette(&self.sprites[si].s.frame(frame_index)), false);
         self.fx.nature.silhouettes.insert((si, frame_index), (classic, t));
         t
+    }
+
+    /// A frame in the season's colours as [`App::fx_season_texture`] draws it, or None when the season leaves it alone.
+    pub(crate) fn fx_season_picture(&mut self, si: usize, frame_index: usize) -> Option<Rgba> {
+        // (that texture is made first, for this frame's season)
+        let &(_, key, _) = self.fx.nature.season_tex.get(&(si, frame_index))?;
+        let kind = self.fx_kind(si);
+        if self.fx.atmos.season == Season::default() || season_key(&self.fx.atmos.season, kind) != key {
+            return None;
+        }
+        Some(recolour(&self.sprites[si].s.frame(frame_index), kind, key, self.fx_salt(si)))
     }
 
     /// The seasonal colours of a tree frame (cached), or None for the classic art.
