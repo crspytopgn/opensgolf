@@ -275,7 +275,7 @@ The art's own painted shadows (below) end at the land too: near an edge each is 
 screen (`SeenLand`, kept while the view's turn and the ground stay the same), hills and steps included, and a ball out past the edge loses its shadow. Classic paints them whole over
 the black, as the original does, except with the *Beyond your land* extra's sky.
 
-The outlines go into a mask (a render target at half the screen's size, white, darkened under each outline, so overlapping
+The outlines go into a mask (a render target at half the course's size, white, darkened under each outline, so overlapping
 shadows do not darken the ground twice), which a full-screen pass multiplies into the frame with a cool shade colour, after
 the ground and its overlays and before any sprite, and only where ground was drawn (its quad sits at the far end of the depth
 range with the test "greater", which the vendored miniquad applies, so the sky and the black beyond the map are left alone).
@@ -970,7 +970,7 @@ defaults: 669 ms a frame at 100%, 383 at 75%, 264 at 50%.
 ## The Smooth filter's pictures made once
 
 `crates/simgolf/src/fx_bake.rs`. The Smooth filter's result depends only on the picture and its magnification, so each
-picture it draws is filtered once into a texture of its own at the nearest whole magnification (2, 3 or 4 times; drawn at
+picture it draws is filtered once into a texture of its own at a set magnification near its own (1.5, 2, 3 or 4 times; drawn at
 0.75 to 1.3 times that, else the live filter), premultiplied (fx_smooth.rs `pm` 3 takes straight colours in and gives
 premultiplied ones out), and from then on drawn like any premultiplied picture, in the batch queue with the others.
 A picture seen for the first time is drawn with the live filter (the same look) and made at the start of the next

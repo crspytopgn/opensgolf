@@ -32,6 +32,15 @@ impl Rect {
 /// The pro's aim line's points (map units) and how far up the screen each is drawn (`App::aim_path`).
 pub(crate) type AimPath = (Vec<(i32, i32)>, Vec<f32>);
 
+/// Whether a point in the world is on the screen or within `room` world units of it, `mvp` the (orthographic) view's.
+pub(crate) fn on_screen(mvp: &[f32; 16], p: [f32; 3], room: f32) -> bool {
+    (0..2).all(|k| {
+        let row = [mvp[k], mvp[4 + k], mvp[8 + k]];
+        let at = row[0] * p[0] + row[1] * p[1] + row[2] * p[2] + mvp[12 + k];
+        at.abs() <= 1.0 + room * (row[0] * row[0] + row[1] * row[1] + row[2] * row[2]).sqrt()
+    })
+}
+
 /// CALIBRATED: the decoded light leaves flat ground at about 58% of its texture, but the game's own rendered terrain icons
 /// (Data/<theme>.pcx, e.g. desert sand 223,161,96 against its texture's 234,171,110) show about 95%, so something in the
 /// original's setup brightens it further (not yet found). Ambient and diffuse are scaled to match.
@@ -366,6 +375,17 @@ impl App {
             };
             // (Enhanced graphics draws whole textures: the atlas is Classic's, atlas.rs)
             let tex = st.id;
+            // Enhanced graphics only: a sprite well off the screen stops here, its picture made and ready for when the view
+            // reaches it (each is a draw of its own there, with more made for its shadow, its colours and its glow). The
+            // room left is several times what the wind, the tilt and the padded pictures move or add.
+            if crate::fx::active() {
+                let ground = if p.beyond > 0.0 { app.beyond_height(p.x, p.z) } else { app.terrain.height_at(p.x, p.z) };
+                let up = if shadow { 0.0 } else { p.lift };
+                let room = 1.5 * (w + h + ax.abs() + ay.abs() + 32.0) * s * p.scale + (p.shift.0.abs() + p.shift.1.abs()) * px * 2.0;
+                if !on_screen(&u.mvp, [p.x, ground + up, p.z], room) {
+                    return;
+                }
+            }
             // Enhanced graphics only: the art's own shadow frame, softened (fx.rs), and a flag's mirrored when the wind blows
             // the flag the other way (fx_nature.rs)
             let flag_shadow = match p.body.filter(|_| shadow && crate::fx::active()) {

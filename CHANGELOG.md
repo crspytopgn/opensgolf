@@ -19,6 +19,9 @@ Enhanced graphics and HD.
   sunset. It keeps the width of the tree, building or golfer that casts it.
 - **Grass tufts when zoomed out** (Enhanced graphics): the tufts in the rough now stay in view, in scale with the course,
   however far out you zoom, instead of fading away.
+- **Faster Enhanced graphics:** the biggest gain is when zoomed part of the way out, where trees, buildings and golfers were
+  smoothed again for every frame. The game also skips sprites well off the screen and reflections when no water is in view,
+  and repeats less work for shadows and anti-aliasing. The picture looks the same.
 - **View Story page:** the last round button no longer cuts a square out of the partner's portrait.
 - **Customise Golfer:** pointing at a round button no longer cuts a square out of a custom face beside it, and the face
   picker's arrows no longer cover the top of a tall face.

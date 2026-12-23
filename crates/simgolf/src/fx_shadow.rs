@@ -8,7 +8,7 @@
 //! its shadow is as wide as that slice looks from the sun (`cast_point`). The shadows follow the ground tile by tile over
 //! slopes, and are cut where the land ends (`drape`).
 //!
-//! The shadows go into a mask first (a render target at half the screen's size: white, darkened under each outline, so where
+//! The shadows go into a mask first (a render target at half the course's size: white, darkened under each outline, so where
 //! two shadows overlap the ground is not darkened twice), which is then multiplied into the frame over the ground and under
 //! every sprite.
 //!
@@ -236,6 +236,12 @@ fn drape(t: &Terrain, shape: &[Corner], land: impl Fn(i32, i32) -> bool, mut emi
 /// A corner of a picture facing the viewer: where it is on the screen (world units right and up) and the corner itself.
 type Seen = ([f32; 2], Vert);
 
+/// A picture's corners: where they are and their texture coordinates, as bits.
+type CutKey = [u32; 20];
+
+/// The cut pictures kept (all go when there are more: people walking leave one behind at every step).
+const MAX_CUTS: usize = 8000;
+
 /// The size of the squares the screen is parted in to find the land in a place (world units).
 const CELL: f32 = TILE_SIZE;
 
@@ -248,6 +254,8 @@ pub(crate) struct SeenLand {
     cells: HashMap<(i32, i32), Vec<u32>>,
     /// The squares looked at so far: whether land fills the whole of each.
     full: RefCell<HashMap<(i32, i32), bool>>,
+    /// The pictures cut so far (`cut`): most stand where they stood in the last frame.
+    cuts: RefCell<HashMap<CutKey, Option<Vec<Vert>>>>,
 }
 
 /// Parts a convex shape by the line from `a` to `b`: what is to its left and what is to its right.
@@ -343,7 +351,7 @@ fn inside<'a>(mut rest: Vec<Vec<Seen>>, tris: impl Iterator<Item = &'a [[f32; 2]
 
 impl SeenLand {
     fn new(right: [f32; 3], up: [f32; 3]) -> SeenLand {
-        SeenLand { right, up, tris: Vec::new(), cells: HashMap::new(), full: Default::default() }
+        SeenLand { right, up, tris: Vec::new(), cells: HashMap::new(), full: Default::default(), cuts: Default::default() }
     }
 
     fn seen(&self, p: [f32; 3]) -> [f32; 2] {
@@ -388,6 +396,24 @@ impl SeenLand {
     /// The parts of a picture (four corners facing the viewer, as `Gfx::quad` takes them) with land behind them, as
     /// triangles; None when that is the whole of it.
     pub(crate) fn cut(&self, q: &[Vert; 4]) -> Option<Vec<Vert>> {
+        // (a picture of one colour, as every shadow is: kept without it, as the clouds passing over change it)
+        let col = q[0].color;
+        if q.iter().any(|v| v.color != col) {
+            return self.cut_now(q);
+        }
+        let key: CutKey = std::array::from_fn(|i| {
+            let v = &q[i / 5];
+            if i % 5 < 3 { v.pos[i % 5] } else { v.uv[i % 5 - 3] }.to_bits()
+        });
+        let mut cuts = self.cuts.borrow_mut();
+        if cuts.len() >= MAX_CUTS {
+            cuts.clear();
+        }
+        let cut = cuts.entry(key).or_insert_with(|| self.cut_now(q));
+        cut.as_ref().map(|c| c.iter().map(|v| Vert { color: col, ..*v }).collect())
+    }
+
+    fn cut_now(&self, q: &[Vert; 4]) -> Option<Vec<Vert>> {
         let c = q.map(|v| (self.seen(v.pos), v));
         let cells = Self::span(c.iter().map(|c| c.0));
         if cells.clone().all(|cell| self.full(cell)) {
@@ -594,12 +620,23 @@ impl App {
         if quads.is_empty() {
             return;
         }
+        // the shadows of one picture together, for one draw each (they darken the mask alike in any order)
+        let mut by_tex: HashMap<TextureId, usize> = HashMap::new();
+        let mut draws: Vec<(TextureId, Vec<Vert>)> = Vec::new();
+        for (tex, v) in quads {
+            let k = *by_tex.entry(tex).or_insert(draws.len());
+            match draws.get_mut(k) {
+                Some(d) => d.1.extend_from_slice(&v),
+                None => draws.push((tex, v)),
+            }
+        }
         // into the mask
         g.flush();
         let back = self.fx.pass_now;
-        g.ctx.end_render_pass();
+        g.ctx.pause_render_pass();
         let div = if s.quality >= 2 { 1.0 } else { 2.0 };
-        let size = ((self.draw_w / div).ceil().max(1.0) as u32, (self.draw_h / div).ceil().max(1.0) as u32);
+        let (cw, ch) = crate::fx::course_size(self.draw_w, self.draw_h);
+        let size = ((cw / div).ceil().max(1.0) as u32, (ch / div).ceil().max(1.0) as u32);
         if self.fx.cast.mask.is_some_and(|m| m.2 != size) {
             if let Some((t, p, _)) = self.fx.cast.mask.take() {
                 g.ctx.delete_render_pass(p);
@@ -621,7 +658,7 @@ impl App {
             }
         };
         g.ctx.begin_pass(Some(pass), PassAction::clear_color(1.0, 1.0, 1.0, 1.0));
-        for (tex, v) in &quads {
+        for (tex, v) in &draws {
             g.tris(Mode::Flat, Some(*tex), u, v);
         }
         g.flush();

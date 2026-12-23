@@ -1694,6 +1694,12 @@ impl RenderingBackend for GlContext {
         }
     }
 
+    // OpenSGolf: as end_render_pass, without the resolve
+    fn pause_render_pass(&mut self) {
+        self.cache.cur_pass = None;
+        self.end_render_pass();
+    }
+
     fn end_render_pass(&mut self) {
         unsafe {
             if let Some(pass) = self.cache.cur_pass.take() {
