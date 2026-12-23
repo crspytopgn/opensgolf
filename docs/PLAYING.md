@@ -1933,8 +1933,8 @@ The **Weather** page and the newer Atmosphere options (docs/ENHANCED.md has the 
 
 - *Reflections and sun glitter on the water* (on): trees, buildings and golfers standing near water are mirrored in it,
   rippling with the waves; the sun's glitter grows warm and strong at golden hour; the water laps at the shore.
-- *Wind* (on): each day has its wind; trees, palms, bushes and tall grasses lean and sway in gusts, flags fly downwind, the
-  rain slants and the clouds drift with it.
+- *Wind* (on): each day has its wind; trees, palms, bushes and tall grasses lean and sway in gusts and their shadows
+  with them, flags fly downwind, the rain slants and the clouds drift with it.
 - *Lamps and fireflies at dusk* (on, with the time of day): from sunset lamps light up beside the buildings and along the
   paths, and fireflies drift over the rough on parkland and tropical courses.
 - *Seasons* (on): blossom on the trees and fresh greens in March and April, autumn colours in September and October. Palms, cacti and conifers barely change.

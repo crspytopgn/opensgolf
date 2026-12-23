@@ -15,7 +15,11 @@
 //! The art already has shadow frames for most buildings, trees and people. While the sun stands where the art was lit
 //! (the time of day off), those are kept and only sprites without one cast a shadow; with the time of day on the sun moves,
 //! so every sprite casts along it and the art's shadow frames are not drawn (they would point the old way).
+//!
+//! What sways in the wind (fx_nature.rs) takes its shadow with it, cast or painted: each point of the shadow moves as far
+//! along the ground as the point of the tree it falls from does, so the foot stays and the crown's shadow moves most.
 use crate::app::{App, Prop};
+use crate::fx_light::{ART_SHADOW_LEN, ART_SHADOW_UP_DEG};
 use crate::gfx::{Gfx, Mode, Uniforms, Vert};
 use miniquad::*;
 use sg_core::assets::Rgba;
@@ -44,6 +48,14 @@ pub(crate) struct Outline {
 
 /// A corner of a shadow on the ground: world x and z, texture u and v.
 pub(crate) type Corner = [f32; 4];
+
+/// How high up its sprite (from the ground point, as the picture has it) a point of the art's painted shadow frame falls
+/// from: `x` right of the ground point and `y` up the screen. `up` is the eye's up axis (world x, y, z).
+pub(crate) fn painted_height(x: f32, y: f32, up: [f32; 3]) -> f32 {
+    let (s, c) = ART_SHADOW_UP_DEG.to_radians().sin_cos();
+    let along = x * c + y * s / up[0].hypot(up[2]).max(1e-3);
+    along * up[1] / ART_SHADOW_LEN
+}
 
 /// The mask target and the outlines made so far.
 #[derive(Default)]
@@ -446,7 +458,8 @@ impl SeenLand {
         cut.as_ref().map(|c| c.iter().map(|v| Vert { color: col, ..*v }).collect())
     }
 
-    fn cut_now(&self, q: &[Vert; 4]) -> Option<Vec<Vert>> {
+    /// The same, not kept: for a picture that moves with every frame.
+    pub(crate) fn cut_now(&self, q: &[Vert; 4]) -> Option<Vec<Vert>> {
         let c = q.map(|v| (self.seen(v.pos), v));
         let cells = Self::span(c.iter().map(|c| c.0));
         if cells.clone().all(|cell| self.full(cell)) {
@@ -679,13 +692,16 @@ impl App {
             // blows the other way (fx_nature.rs)
             let flag = self.fx_flag_flipped(si, fi, x, z);
             let flip = if p.mirror != flag { -1.0 } else { 1.0 };
+            // and what sways takes its shadow along
+            let bend = self.fx_shadow_sway(si, fi, p.x, p.z);
             // a point of the picture on the ground, its row's middle at `m`
             let at = |px_x: f32, px_y: f32, m: f32| -> Corner {
                 let c = (px_x - ax) * k * flip;
                 let up = (ay - px_y) * k;
                 let (dx, dz) = if up >= 0.0 {
                     let (ex, ez) = cast_point((rx, rz), atm.shadow_dir, (m - ax) * k * flip, c);
-                    (ex + sx * up, ez + sz * up)
+                    let sway = bend.map_or(0.0, |b| b.shift(up, ay * k));
+                    (ex + sx * up + rx * sway, ez + sz * up + rz * sway)
                 } else {
                     (rx * c + gx * up, rz * c + gz * up)
                 };
@@ -804,6 +820,18 @@ mod tests {
         // with the sun straight behind the viewer it is the picture's own row
         let p = cast_point(right, [-0.8, 0.6], 3.0, 13.0);
         assert!((p.0 - 0.6 * 13.0).abs() < 1e-3 && (p.1 - 0.8 * 13.0).abs() < 1e-3);
+    }
+
+    #[test]
+    fn a_painted_shadow_is_as_high_up_as_what_casts_it() {
+        // a point 40 up the picture of something standing on the ground, seen 30 degrees from above
+        let (sn, cs) = 30f32.to_radians().sin_cos();
+        let up = [0.0, cs, -sn];
+        // its shadow falls ART_SHADOW_LEN times its height away, turned ART_SHADOW_UP_DEG from the screen's right
+        let far = 40.0 / cs * ART_SHADOW_LEN;
+        let (s, c) = ART_SHADOW_UP_DEG.to_radians().sin_cos();
+        assert!((painted_height(far * c, far * s * sn, up) - 40.0).abs() < 1e-3);
+        assert_eq!(painted_height(0.0, 0.0, up), 0.0);
     }
 
     #[test]

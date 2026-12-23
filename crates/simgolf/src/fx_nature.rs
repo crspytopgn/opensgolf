@@ -236,12 +236,22 @@ pub struct Bend {
     pub flip: bool,
 }
 
+impl Bend {
+    /// How far right a point `y` above the ground point goes, of a picture reaching `t` above it.
+    pub fn shift(&self, y: f32, t: f32) -> f32 {
+        if y > 0.0 && t > 0.0 {
+            self.lean * t * (y / t).powf(self.curve)
+        } else {
+            0.0
+        }
+    }
+}
+
 /// A sprite's corners in strips: each quad's four corners (x right, y up, both relative to the ground point; texture u, v)
 /// for a picture spanning l..r and b..t (b below the ground point, t above it). Without a bend, the plain quad.
 pub fn strips(l: f32, r: f32, t: f32, b: f32, bend: Bend) -> Vec<[(f32, f32, f32, f32); 4]> {
     let (l, r, ul, ur) = if bend.flip { (-r, -l, 1.0, 0.0) } else { (l, r, 0.0, 1.0) };
     let tv = |y: f32| if t - b > 0.0 { (t - y) / (t - b) } else { 0.0 };
-    let off = |y: f32| if y > 0.0 && t > 0.0 { bend.lean * t * (y / t).powf(bend.curve) } else { 0.0 };
     let mut rows: Vec<f32> = Vec::with_capacity(7);
     if bend.lean != 0.0 && t > 0.0 {
         for k in [1.0, 0.72, 0.47, 0.24] {
@@ -257,7 +267,7 @@ pub fn strips(l: f32, r: f32, t: f32, b: f32, bend: Bend) -> Vec<[(f32, f32, f32
     rows.windows(2)
         .map(|w| {
             let (y0, y1) = (w[0], w[1]);
-            let (o0, o1) = (off(y0), off(y1));
+            let (o0, o1) = (bend.shift(y0, t), bend.shift(y1, t));
             [(l + o0, y0, ul, tv(y0)), (r + o0, y0, ur, tv(y0)), (r + o1, y1, ur, tv(y1)), (l + o1, y1, ul, tv(y1))]
         })
         .collect()
@@ -657,6 +667,15 @@ impl App {
         let night = self.fx.atmos.night;
         let glow = if s.window_lights && night > 0.0 { self.fx_window_glow(g, si, fi, tex).map(|t| (t, night)) } else { None };
         (tex2, bend, glow)
+    }
+
+    /// How what sprite `body` shows at (x, z) leans this frame, for its shadow to go with it; None when it stands still (or
+    /// is a flag, which is mirrored instead).
+    pub(crate) fn fx_shadow_sway(&mut self, body: usize, frame_index: usize, x: f32, z: f32) -> Option<Bend> {
+        if !crate::fx::settings().wind {
+            return None;
+        }
+        self.fx_sway(body, frame_index, x, z).filter(|b| b.lean != 0.0)
     }
 
     /// Whether the flag of sprite `body` (a pin's flag) flies mirrored this frame (the wind blowing it the other way).

@@ -426,6 +426,14 @@ impl App {
                 if crate::fx::active() && !shadow { app.fx_sprite_extras(g, si, view, &p, tex) } else { (tex, None, None) };
             // (a softened tree keeps the season's colours, not the wind)
             let (bend, glow) = if soft { (None, None) } else { (bend, glow) };
+            // the art's painted shadow of what sways goes with it (fx_shadow.rs): its bend, and how tall what casts it is
+            let sway = match p.body.filter(|_| shadow && !soft && crate::fx::active()) {
+                Some(b) => {
+                    let bfi = app.sprites[b].s.frame_index(view, p.frame);
+                    app.fx_shadow_sway(b, bfi, p.x, p.z).map(|bend| (bend, app.sprites[b].s.anchor_y as f32 * s * p.scale))
+                }
+                None => None,
+            };
             // softened, as a blurred copy of its frame: drawn once; in the season's colours, twice a little apart (and a
             // shadow as it is)
             let (tex, copies) = match (soft, shadow) {
@@ -564,6 +572,11 @@ impl App {
                 Some(v) => g.tris(Mode::Flat, Some(tex), u, &v),
                 None => g.quad(Mode::Flat, Some(tex), u, q),
             };
+            // (one that sways is somewhere else in every frame, so its cut is not kept)
+            let put_moving = |g: &mut Gfx, q: [Vert; 4]| match land.and_then(|l| l.cut_now(&q)) {
+                Some(v) => g.tris(Mode::Flat, Some(tex), u, &v),
+                None => g.quad(Mode::Flat, Some(tex), u, q),
+            };
             let draw = |g: &mut Gfx, tex: miniquad::TextureId| match bend {
                 Some(bend) => {
                     for q in crate::fx_nature::strips(l, r, t, b, bend) {
@@ -609,7 +622,22 @@ impl App {
                 }
                 None => put(g, tex, [c(l, t, 0.0, 0.0), c(r, t, 1.0, 0.0), c(r, b, 1.0, 1.0), c(l, b, 0.0, 1.0)]),
             };
-            draw(g, tex);
+            match sway {
+                // in a grid: each corner goes as far as the point of the tree whose shadow it is
+                Some((bend, tall)) => {
+                    const COLS: usize = 6;
+                    const ROWS: usize = 3;
+                    let at = |i: usize, j: usize| {
+                        let (tu, tv) = (i as f32 / COLS as f32, j as f32 / ROWS as f32);
+                        let (x, y) = (l + (r - l) * tu, t + (b - t) * tv);
+                        c(x + bend.shift(crate::fx_shadow::painted_height(x, y, [ux, uy, uz]), tall), y, tu, tv)
+                    };
+                    for (i, j) in (0..ROWS).flat_map(|j| (0..COLS).map(move |i| (i, j))) {
+                        put_moving(g, [at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)]);
+                    }
+                }
+                None => draw(g, tex),
+            }
             if let Some((sil, col)) = shine {
                 pass.set((STex::whole(sil), Some(col), 2));
                 draw(g, sil);

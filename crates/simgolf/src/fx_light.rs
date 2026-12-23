@@ -21,8 +21,8 @@ pub const DAY_TICKS: u32 = 1024;
 /// The art's own shadow frames (pre-rendered with the sprites) fall to the right on the screen and a little up it, about
 /// two thirds of the height of what casts them (measured on the tree and building frames against their bodies): the cast
 /// shadows follow that at midday, so the two kinds agree, and turn and stretch with the sun from there.
-const ART_SHADOW_UP_DEG: f32 = 50.0;
-const ART_SHADOW_LEN: f32 = 0.75;
+pub(crate) const ART_SHADOW_UP_DEG: f32 = 50.0;
+pub(crate) const ART_SHADOW_LEN: f32 = 0.75;
 
 /// The game months a day of light lasts for each choice of the day length (short: the first versions' one month, about a
 /// minute and a half at normal speed; normal: three; long: six).
