@@ -3568,7 +3568,7 @@ STR_PRESET_CUSTOM                       :Custom
 STR_EXTRAS_PRESET                       : Preset: {VALUE}
 STR_PRESET_DESC_ORIGINAL                :Turns every OpenSGolf extra off: the game exactly as it was. Click for the next preset; your pause and control settings stay as they are.
 STR_PRESET_DESC_HELPERS                 :Recommended. Turns on every helper and look (People, reports, autosave, hole flyover, path styles, turning buildings...) and nothing that changes play.
-STR_PRESET_DESC_OPENSGOLF               :Everything in Original + helpers, plus OpenSGolf's new gameplay: weather that matters, forward and middle tees, a second course once your 18 holes are open, higher staff limits, animals to buy, setting a hole's par and buying land when you like.
+STR_PRESET_DESC_OPENSGOLF               :Everything in Original + helpers, plus OpenSGolf's new gameplay: weather that matters, extra tees, a second course after 18 holes, more staff, animals to buy, setting par and buying land when you like.
 STR_PRESET_DESC_CUSTOM                  :Your own choice of options. Click to step through the presets; Custom brings your own choice back.
 STR_EXTRAS_TAG_EXPERIMENTAL             :Experimental
 STR_EXTRAS_CALENDAR                     : Calendar: {VALUE}
