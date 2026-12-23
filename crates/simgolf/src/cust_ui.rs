@@ -746,9 +746,7 @@ impl App {
         let p = self.cust_person();
         let gi = p.male_bit() as usize;
         s.image(g, &self.art.cust_bg[gi], 0.0, 0.0);
-        // the preview, over the sky and grass window painted in the page itself: the body still of the body type (a child's
-        // small twin) and the head. The exe puts nothing under them (0x4388ab to 0x438927: the 336 and 316 there are a
-        // stock and a custom head's own x, `head_over_body`)
+        // the preview's body still, by the body type, and its colours (drawn below, over the lit buttons)
         let nibble = ((p.b23 >> 4) & 3) as usize;
         let still = if p.female() { 5 + nibble } else { nibble };
         let mut o = p.outfit(c.record as u32);
@@ -756,14 +754,6 @@ impl App {
         if c.toggles & 2 != 0 {
             o.alt_skin = 4;
         }
-        // a child (record +0x2c bit 8) is drawn over Bodies/Barrel.pcx, put at (352, 116) before the preview palette and
-        // the body (0x438838)
-        if p.fixed & 8 != 0 {
-            s.image(g, &self.art.barrel, 352.0, 116.0);
-        }
-        let swaps = std::mem::take(&mut self.swaps);
-        self.art.head_over_body(g, &s, &swaps, &p, o, c.record, still, 1, 336.0, 40.0);
-        self.swaps = swaps;
         // the blue disc under the two small figures walking each way (frame 5 of the walk, views 0 and 4, zoom 4)
         s.image_part(g, &self.art.cg, 299.0, 220.0, 300.0, 500.0, 57.0, 38.0);
         let walk = walker_look(&p, c.toggles);
@@ -824,6 +814,18 @@ impl App {
                 lit(g, i, false);
             }
         }
+        // the preview, over the sky and grass window painted in the page itself: the body still (a child's small twin) and
+        // the head. The exe puts nothing under them (0x4388ab to 0x438927: the 336 and 316 there are a stock and a custom
+        // head's own x, `head_over_body`). It draws them before the lit pieces, where a round tab's 50 x 50 cell cut a
+        // square out of a custom face wider than the stock ones; here they go on top, as they do over the unlit tabs
+        // a child (record +0x2c bit 8) is drawn over Bodies/Barrel.pcx, put at (352, 116) before the preview palette and
+        // the body (0x438838)
+        if p.fixed & 8 != 0 {
+            s.image(g, &self.art.barrel, 352.0, 116.0);
+        }
+        let swaps = std::mem::take(&mut self.swaps);
+        self.art.head_over_body(g, &s, &swaps, &p, o, c.record, still, 1, 336.0, 40.0);
+        self.swaps = swaps;
         // the name box: name (a child's with " Jr."), "(profession)", marital status, age group; the row under the pointer
         // lit (the name orange, the others white)
         let navy = c15(0x0848);
@@ -1012,13 +1014,7 @@ impl App {
         let hs = &self.art.head_select;
         s.image_part(g, hs, 0.0, 258.0, 0.0, 258.0, 800.0, 342.0);
         let count = self.art.head_count(p.male_bit() as usize);
-        for (i, &(x, y)) in BALL_SLOTS.iter().enumerate() {
-            let over = dist(mx - x - 60.0, my - y - 60.0) < 60.0 && page + i < count;
-            s.image_part(g, hs, x, y, if over { 150.0 } else { 0.0 }, 0.0, 133.0, 137.0);
-            if page + i < count {
-                self.art.halo_cell(g, s, p.female(), (page + i) as u8, 0, x - 8.0, y);
-            }
-        }
+        // the page arrows go under the balls: their cells reach into the nearest ones and cut the hair of a tall face
         if dist(mx - 778.0, my - 363.0) < 60.0 {
             s.image_part(g, hs, 707.0, 284.0, 614.0, 0.0, 93.0, 152.0);
         }
@@ -1026,6 +1022,13 @@ impl App {
             s.image_part(g, hs, 10.0, 425.0, 432.0, 105.0, 87.0, 152.0);
         } else if page == 0 {
             s.image_part(g, hs, 10.0, 425.0, 519.0, 105.0, 87.0, 152.0);
+        }
+        for (i, &(x, y)) in BALL_SLOTS.iter().enumerate() {
+            let over = dist(mx - x - 60.0, my - y - 60.0) < 60.0 && page + i < count;
+            s.image_part(g, hs, x, y, if over { 150.0 } else { 0.0 }, 0.0, 133.0, 137.0);
+            if page + i < count {
+                self.art.halo_cell(g, s, p.female(), (page + i) as u8, 0, x - 8.0, y);
+            }
         }
     }
 }

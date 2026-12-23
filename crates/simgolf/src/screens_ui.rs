@@ -972,6 +972,9 @@ impl App {
             let sx = if bid == hover { 600.0 } else { 500.0 };
             s.image_part(g, &art.stats, ix, iy, sx, 50.0 * row as f32, 57.0, 50.0);
         }
+        if page {
+            self.draw_story_partner(g, s, gi);
+        }
         // OpenSGolf extras (extras.rs): the Profile button under the card, to the golfer's profile page
         if let Some(r) = self.card_profile_button(gi) {
             let (px, py) = self.card_ui.mouse;
@@ -1072,15 +1075,21 @@ impl App {
         }
     }
 
-    /// The story page (View Story): the title with the two names over a rule, then the story so far (`layout_story`), the
-    /// card's golfer in magenta, the other in grey. The partner's portrait sits on the right. The port draws the title and
-    /// lines 3 pixels lower (the rule 4) than the original, whose title runs into the page's top edge.
-    fn draw_story_page(&self, g: &mut Gfx, s: &Ui, gi: usize) {
-        let gg = &self.club.g[gi];
-        let p = (gg.partner.clamp(0, SLOTS as i32 - 1)) as usize;
+    /// The partner's portrait on the right of the story page. It goes over the round buttons: each button's cell carries a
+    /// piece of the page's lower edge, and the last one's cut a square out of the ball.
+    fn draw_story_partner(&self, g: &mut Gfx, s: &Ui, gi: usize) {
+        let p = (self.club.g[gi].partner.clamp(0, SLOTS as i32 - 1)) as usize;
         let pid = self.club.g[p].roster.max(0) as usize;
         let pp = self.club.roster.get(pid).cloned().unwrap_or_default();
         self.art.ball_head(g, s, pp.female(), pp.head_index(pid), self.golfer_face(p), 552.0, 176.0);
+    }
+
+    /// The story page (View Story): the title with the two names over a rule, then the story so far (`layout_story`), the
+    /// card's golfer in magenta, the other in grey. The port draws the title and lines 3 pixels lower (the rule 4) than the
+    /// original, whose title runs into the page's top edge.
+    fn draw_story_page(&self, g: &mut Gfx, s: &Ui, gi: usize) {
+        let gg = &self.club.g[gi];
+        let p = (gg.partner.clamp(0, SLOTS as i32 - 1)) as usize;
         let title = self.club.stories.title(gg.story);
         let title = title.strip_prefix(' ').unwrap_or(&title);
         let head = trf("STR_CARD_STORY_HEAD", &[("STORY", &title), ("GOLFER", &self.club.name(gi)), ("PARTNER", &self.club.name(p))]);

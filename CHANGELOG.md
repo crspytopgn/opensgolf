@@ -12,6 +12,9 @@ Enhanced graphics and HD.
 
 - **Grass tufts when zoomed out** (Enhanced graphics): the tufts in the rough now stay in view, in scale with the course,
   however far out you zoom, instead of fading away.
+- **View Story page:** the last round button no longer cuts a square out of the partner's portrait.
+- **Customise Golfer:** pointing at a round button no longer cuts a square out of a custom face beside it, and the face
+  picker's arrows no longer cover the top of a tall face.
 
 ## 0.9.27 (22 December 2026)
 
