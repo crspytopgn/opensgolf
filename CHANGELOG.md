@@ -8,6 +8,12 @@ Almost everything OpenSGolf adds to the original game is **off until you switch 
 unless you choose otherwise. Most of it is in Preferences: *Extras* holds the extras and presets (also on the title menu), *Graphics* holds
 Enhanced graphics and HD.
 
+## Next release
+
+- **New worlds**: content packs can now bring a whole new place to build, with its own trees, buildings, ground and flowers.
+  They are picked on the original property screen: a button below the globe turns it to its other side, where the new places
+  have cards and pins like the original ones. Your other courses keep their looks. Nothing changes until you add such a pack.
+
 ## 0.9.28 (23 December 2026)
 
 - **Sunlit trees and buildings** (Enhanced graphics): the bright side of trees and buildings now turns with the sun. At

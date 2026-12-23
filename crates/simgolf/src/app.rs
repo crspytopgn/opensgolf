@@ -3845,6 +3845,11 @@ impl App {
         if let Some(l) = &mut self.land {
             l.mark_upgrade_rings();
             l.green_looks_to(&mut self.terrain);
+            // test hook for stills of a world pack's art (docs/MODDING.md): SG_LAND=ID opens the save's course as if it
+            // stood on that property, which must be of the course's own theme
+            if let Some(p) = std::env::var("SG_LAND").ok().and_then(|id| sg_core::data::property_index(&id)) {
+                l.slot.property = p;
+            }
         }
         self.course_name = s.course_name;
         self.difficulty = s.difficulty;

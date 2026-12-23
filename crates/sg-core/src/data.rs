@@ -1218,6 +1218,15 @@ pub fn property_id(i: usize) -> String {
     }
 }
 
+/// Whether a pack's data/properties.toml only adds properties: the exe's own stay as they are, so a game on one of them plays
+/// the same with the pack as without it.
+pub fn only_adds_properties(text: &str) -> bool {
+    let builtin = Tables::builtin();
+    let mut t = Tables::builtin();
+    t.merge("properties", text);
+    t.properties.starts_with(&builtin.properties)
+}
+
 /// The property a pack added in slot `i`.
 pub fn world_at(i: usize) -> Option<&'static World> {
     get().worlds.iter().find(|w| w.slot == i)
@@ -1436,6 +1445,8 @@ mod tests {
         t.merge("properties", &one("low", 3, ""));
         assert_eq!(t.merge("properties", &one("high", 32, "")).len(), 1);
         let (d, warn) = Data::from_tables(&t);
+        assert!(only_adds_properties(&one("garden", 16, "")));
+        assert!(!only_adds_properties("[[property]]\nid = \"monterey\"\nrelief = \"hilly\"\n"));
         assert_eq!(warn.len(), 2, "{warn:?}");
         assert_eq!((d.world("garden"), d.world("alps"), d.world("late")), (Some(16), Some(17), None));
         assert_eq!((d.records[16].map_x, d.records[16].coast, d.records[16].relief), (9, 2, 2));

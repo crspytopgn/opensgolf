@@ -14,7 +14,7 @@ id = "my-desert-courses"          # unique, lower case, letters, digits and dash
 name = "Desert Courses"
 version = "1.2.0"                 # semantic version
 kind = "mod"                      # base | mod | translation | scenario
-api = 3                           # the mod API it was made for (section 12; 1 when left out)
+api = 4                           # the mod API it was made for (section 12; 1 when left out)
 authors = ["Your Name"]
 license = "CC-BY-SA-4.0"          # SPDX identifier
 description = "Adds two desert properties and a cactus garden."
@@ -324,6 +324,7 @@ One `[pack]` table; unknown keys are an error.
 | `description` | no | One or two sentences; shown when the pack is picked on the Content screen. |
 | `requires` | no | Packs that must be loaded before this one, each `"id"` or `"id OP VERSION[, OP VERSION]"` with OP one of `>=`, `>`, `<=`, `<`, `=`, `!=`, `^` (same first number, at least this version) or `~` (same first two numbers, at least this version). `original >= 1.0` is the built-in base set. |
 | `conflicts` | no | Packs this one cannot be loaded with, in the same form. The check goes both ways. |
+| `world` | no | The id of the property this pack adds: its art, sound and text then count only on a course there (*World packs* below; `api = 4`). |
 | `scale` | no | `1` (the default), `2` or `4`: the pack's pictures and sprite sheets are that many times the original's size (section 11). |
 
 ### Files of a pack
@@ -344,6 +345,7 @@ my-pack/
   lang/en.txt, lang/de.txt      text over the string table (section 4)
   scripts/*.rhai                game scripts (section 6)
   data/objects.toml             new object types, tools, panels and map views (section 12)
+  world/icon.png, emblem.png    a world pack's picture on its property's card and its course emblem (World packs)
   scenario.toml, course.sgs     a scenario pack's scenario and the saved game it starts from (section 5)
   README.md                     anything else is ignored
 ```
@@ -613,6 +615,64 @@ it grows with the tract's area. A scenario plays at the Original size unless its
 For engine developers: the size is `sg_core::mapsize::n()` (set by `mapsize::set` when a game starts or loads; tests use
 `mapsize::scoped`), and the per-tile arrays of `land::Land` and `course::Course` are n x n with (n + 1) x (n + 1) corners.
 
+#### World packs
+
+A pack can bring a new place to build: a property of its own, with its own art, that leaves every other course as it was.
+When a pack adds one, the world map of Start New Game (and of F6) gets a button below the globe. It turns the globe to its
+other side, where the new properties have the same cards, prices and pins as the original sixteen (a click on the globe
+turns it too). There is room for sixteen.
+
+pack.toml names the property, and data/properties.toml adds it:
+
+```toml
+[pack]
+id = "maple-valley"
+name = "Maple Valley"
+version = "1.0.0"
+kind = "mod"
+api = 4
+world = "maple-valley"            # the id of the property below
+```
+
+```toml
+[[property]]
+id = "maple-valley"
+index = 30                        # 16 to 31, yours for good: saved games know the property by it
+name = "Maple Valley"             # the card's first line
+course = "Old Mill"               # the course's own name
+bonus = "Free Pagoda"             # the card's second line; make it true with the keys below
+map_x = 350                       # the pin, on the globe's other side (Europe and Africa to Australia), in the pixels of
+map_y = 230                       #   the original's 800 x 600 world map
+theme = "parkland"                # the rules, sounds and file names the place is built on
+coast = "inland"
+relief = "rolling"
+rain = 25                         # optional: percent of days with rain
+snow = 20                         # optional: percent of years with snow in early March
+landmarks = ["pagoda", "barn"]    # optional: these stand near the clubhouse from the start
+building = "snack-bar"            # optional: a building beside the clubhouse from the start
+ponds = 3                         # optional: at least this many ponds, whatever the lie of the land
+molten = true                     # optional: orange ground is molten rock, which glows after dark (Enhanced graphics)
+```
+
+* With `world` set, everything under `gfx/`, `sfx/`, `music/`, `text/` and `fonts/` and the pack's `lang/` files count only
+  while a course on that property is open. Name the files as the theme's own are named. `lang/en.txt` is the place to rename
+  what you redraw (`STR_LANDMARK_BARN`, `STR_TILE_PALM_TREE`, ...).
+* `Interface/ParkLandTerrainButtons.png` and `Interface/parklands layout.png` (or the other themes') are the buttons of the
+  terrain and building panels.
+* `world/icon.png` is the round picture in the card's ring (46 x 46, clear outside the circle; the game makes the dark one
+  of a property you cannot afford). `world/emblem.png` is the course's emblem on the badge, in messages and in the list of
+  saved games (80 x 80). Without them the theme's picture and no emblem show.
+* Landmarks: `sundial`, `barn`, `cannon`, `stonehenge`, `water-mill`, `rock-face`, `statue`, `lighthouse`, `buddha`,
+  `windmill`, `historic-statue`, `easter-island`, `pagoda`, `hatteras`, `oriental-house`, `tarpit`. Buildings:
+  `putting-green`, `snack-bar`, `pro-shop`, `swim-club`, `driving-range`, `cart-garage`, `marina`, `resort-hotel`, `airstrip`.
+* A game saved there opens without the pack too, as an ordinary course of the theme, and gets its art back with the pack.
+* A world pack whose only data file is a properties.toml that adds a property does not close multiplayer.
+* Numbers 16 to 29 are kept for OpenSGolf's own worlds; take 30 or 31 for yours, and tell us if you publish one.
+
+Test hooks: `--property maple-valley` starts a game there, `--screen property` with `SG_CLICK=396,500` shows the globe's other
+side, and `SG_LAND=maple-valley` with `--load-game FILE` opens a finished course as if it stood there. The globe is drawn by
+tools/world_map/.
+
 ### For engine developers
 
 The loaders and their tests are in crates/sg-core/src: `packs.rs` (pack.toml, discovery, load order, loading), `vfs.rs`
@@ -708,6 +768,9 @@ All keys are optional (`frames` is frames per view; a two-frame flag instead of 
 
 * **Shadows** stay separate sheets with the same layout: `TreeMapleLargeShadow.png` for `TreeMapleLargeShadow.flc`, drawn
   in black with the alpha as the shadow's strength (about 40 to 50%).
+* **Light after dark** (Enhanced graphics): `<name>.glow.png`, one column of views at the original's size, holds what is lit
+  by itself at night (windows, lanterns, fire) in its colours, with the alpha as its strength. A sheet with one is not
+  searched for windows. OpenSGolf after 0.9.28.
 * **Colour variants** (trees and flowers drawn with a `*Pal*.pcx`, golfers' and celebrities' clothes): draw the sprite in
   the colours of the original (the kit's reference shows them). For each pixel the game finds the nearest colour of the
   original sprite's palette and moves the pixel by that colour's change in the variant, so one sheet gives every variant.
@@ -872,7 +935,7 @@ show_panel("association", #{
 ### Mod API version
 
 `api = 3` in the `[pack]` table of pack.toml says which mod API the pack was made for (1 when it is not given: packs made
-up to 0.9.3; 2 from 0.9.4; 3 from 0.9.15, which reads `pronames.dta`). The number goes up when a release changes what packs see in a way that can break them. A pack made for a
+up to 0.9.3; 2 from 0.9.4; 3 from 0.9.15, which reads `pronames.dta`; 4 from the release after 0.9.28, which knows `world`). The number goes up when a release changes what packs see in a way that can break them. A pack made for a
 newer API than the game's is not loaded, and the Content screen says the game needs updating. Old packs are not kept
 working by the game: when one has a problem, the message adds that it was made for an older OpenSGolf, so its maker knows
 to update it.

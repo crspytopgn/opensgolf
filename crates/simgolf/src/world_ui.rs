@@ -77,10 +77,10 @@ impl WorldArt {
             return WorldArt::default();
         }
         let image = |g: &mut Gfx, img: &sg_core::assets::Rgba| Image { tex: Some(g.texture(img, false)), w: img.w as f32, h: img.h as f32 };
-        let picture = |g: &mut Gfx, d: Option<Vec<u8>>| {
-            d.and_then(|d| sg_core::png::decode_image(&d)).map(|i| image(g, &i)).unwrap_or_default()
-        };
-        let globe: &[u8] = if free { include_bytes!("../assets/world_east_free.webp") } else { include_bytes!("../assets/world_east.webp") };
+        let picture =
+            |g: &mut Gfx, d: Option<Vec<u8>>| d.and_then(|d| sg_core::png::decode_image(&d)).map(|i| image(g, &i)).unwrap_or_default();
+        let globe: &[u8] =
+            if free { include_bytes!("../assets/world_east_free.webp") } else { include_bytes!("../assets/world_east.webp") };
         let page = sg_core::fsutil::read_file(base)
             .and_then(|d| sg_core::assets::decode_pcx(&d).ok())
             .filter(|b| (b.w, b.h) == (800, 600))
@@ -151,7 +151,11 @@ fn paint_out(img: &mut sg_core::assets::Rgba, used: usize, free: bool) {
             let (r, a) = (dx.hypot(dy), dy.atan2(dx));
             let step = |k: i32| {
                 let t = a + k as f32 / r;
-                if free { (x + k, y) } else { ((MIDDLE.0 + r * t.cos()).round() as i32, (MIDDLE.1 + r * t.sin()).round() as i32) }
+                if free {
+                    (x + k, y)
+                } else {
+                    ((MIDDLE.0 + r * t.cos()).round() as i32, (MIDDLE.1 + r * t.sin()).round() as i32)
+                }
             };
             let (mut sum, mut c) = (0.0f32, [0.0f32; 3]);
             for way in [1, -1] {

@@ -97,6 +97,11 @@ impl App {
                         && matches!(p.manifest.kind, sg_core::packs::Kind::Mod | sg_core::packs::Kind::Base)
                         && p.source.files().iter().any(|f| {
                             let f = f.to_lowercase();
+                            // a world pack's own property changes no other course
+                            if f == "data/properties.toml" && p.manifest.world.is_some() {
+                                let text = p.source.read(&f).and_then(|d| String::from_utf8(d).ok());
+                                return !text.is_some_and(|t| sg_core::data::only_adds_properties(&t));
+                            }
                             (f.starts_with("data/") && f.ends_with(".toml")) || (f.starts_with("scripts/") && f.ends_with(".rhai"))
                         })
                 })

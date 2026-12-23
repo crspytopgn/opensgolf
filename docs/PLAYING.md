@@ -2038,6 +2038,12 @@ The game is in English unless a translation is installed (docs/TRANSLATING.md): 
 `--lang CODE` uses a language for one run, `--lang-file FILE` lays a translation file over the English, and the
 environment variable `SG_TEXTLOG=FILE` writes every text drawn or posted to the message window to FILE, each once.
 
+**The other side of the globe (world packs).** A content pack can add a new place to build (docs/MODDING.md, World packs).
+While one is on, a button below the globe on the property chooser turns it to its other side, where the new properties have
+cards, prices and pins like the original's; the button, or a click on the globe, turns it back. One of them is always among
+the four cheapest, so a new game can start there. The sixteen original properties and their deal stay as they are, and
+without such a pack the button is not there.
+
 **New game after a game (issue #66).** As in the original, the property chooser of Start New Game offers every property
 the starting funds cover, whatever you played before: a new game deals a fresh list with nothing purchased. "Already
 purchased" (and the year bought) shows only on F6's world map, for the properties bought in the game in play. On a larger

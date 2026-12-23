@@ -479,7 +479,8 @@ pub struct PanelArt {
 impl PanelArt {
     /// Loads the theme sheets again (the terrain panel's buttons and the lots' pictures): a world pack can have its own.
     pub fn reload_sheets(&mut self, g: &mut Gfx, app: &App) {
-        let keyed = |g: &mut Gfx, rel: &str| load_pcx(g, &app.game_path(&format!("Interface/{rel}")), true, Some(0xF800F8)).unwrap_or_default();
+        let keyed =
+            |g: &mut Gfx, rel: &str| load_pcx(g, &app.game_path(&format!("Interface/{rel}")), true, Some(0xF800F8)).unwrap_or_default();
         self.terrain_buttons = TERRAIN_SHEETS.map(|f| keyed(g, f));
         self.layouts = LAYOUT_SHEETS.map(|f| keyed(g, f));
     }

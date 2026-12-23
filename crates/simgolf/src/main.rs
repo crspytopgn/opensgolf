@@ -1812,12 +1812,17 @@ impl Stage {
             }
         }
         if let Some(name) = &o.property {
-            let k = name.parse::<usize>().ok().filter(|&k| !sg_core::data::property_id(k).is_empty()).or_else(|| sg_core::data::property_index(name)).or_else(|| {
-                let n = name.to_lowercase();
-                sg_core::data::properties()
-                    .iter()
-                    .position(|p| [sg_core::lang::en(p.name_key), p.name()].iter().any(|s| s.to_lowercase().starts_with(&n)))
-            });
+            let k = name
+                .parse::<usize>()
+                .ok()
+                .filter(|&k| !sg_core::data::property_id(k).is_empty())
+                .or_else(|| sg_core::data::property_index(name))
+                .or_else(|| {
+                    let n = name.to_lowercase();
+                    sg_core::data::properties()
+                        .iter()
+                        .position(|p| [sg_core::lang::en(p.name_key), p.name()].iter().any(|s| s.to_lowercase().starts_with(&n)))
+                });
             let Some(k) = k else {
                 eprintln!("error: unknown property {name}");
                 std::process::exit(1)

@@ -1298,8 +1298,15 @@ impl App {
             self.draw_beyond_background(g, false, lit, None);
         }
         let season_on = atm.season.fresh + atm.season.autumn + atm.season.frost + atm.season.dew + atm.snow + atm.parched > 0.0;
-        let terrain_fx =
-            self.molten || s.mowing || s.lighting || s.occlusion || s.shadows || atm.cloud > 0.0 || atm.mist > 0.0 || atm.wet > 0.0 || season_on;
+        let terrain_fx = self.molten
+            || s.mowing
+            || s.lighting
+            || s.occlusion
+            || s.shadows
+            || atm.cloud > 0.0
+            || atm.mist > 0.0
+            || atm.wet > 0.0
+            || season_on;
         let rot = view_rotation(self);
         let lm = self.fx.lightmap.unwrap_or_else(|| gpu(g).no_lightmap);
         let clouds = gpu(g).clouds;
