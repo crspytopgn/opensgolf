@@ -8,6 +8,13 @@ Almost everything OpenSGolf adds to the original game is **off until you switch 
 unless you choose otherwise. Most of it is in Preferences: *Extras* holds the extras and presets (also on the title menu), *Graphics* holds
 Enhanced graphics and HD.
 
+## Unreleased
+
+- **Sunlit bunkers** (Enhanced graphics): bunkers now look like the hollows they are. The lip on the sun's side throws its
+  shade over the sand and the far side catches the light, turning from morning to sunset with *Time of day*. It follows the
+  sand's own outline, with *Curved ground* too. It is a new tick on the Atmosphere page. It starts on, or off if you have
+  used Enhanced graphics before.
+
 ## 0.9.28 (23 December 2026)
 
 - **Sunlit trees and buildings** (Enhanced graphics): the bright side of trees and buildings now turns with the sun. At

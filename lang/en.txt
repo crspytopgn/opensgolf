@@ -3624,6 +3624,9 @@ STR_FX_PUDDLE_REFLECTIONS               :Reflections in the puddles
 STR_ENHANCED_FX_SUNLIT                  : Sunlit trees and buildings
 STR_ENHANCED_DESC_FX_SUNLIT             :The sunny side of trees and buildings turns with the sun through the day, golden at sunset. Needs Time of day. Only the look: play is unchanged.
 STR_FX_SUNLIT                           :Sunlit trees and buildings
+STR_ENHANCED_FX_BUNKERS                 : Sunlit bunkers
+STR_ENHANCED_DESC_FX_BUNKERS            :The sun lights one side of a bunker and its lip shades the other, turning through the day with Time of day. Needs Terrain lighting. Only the look: play is unchanged.
+STR_FX_BUNKERS                          :Sunlit bunkers
 STR_ENHANCED_FX_SUN_SHAFTS              : Sun shafts through the trees
 STR_ENHANCED_DESC_FX_SUN_SHAFTS         :At dawn and golden hour, soft beams of sunlight slant through the trees and the morning mist. Needs Time of day. Only the look: play is unchanged.
 STR_FX_SUN_SHAFTS                       :Sun shafts

@@ -2682,6 +2682,7 @@ impl App {
         };
         self.clear_batches(g);
         self.curved.forget(g);
+        self.fx.bunkers.forget();
         for t in self.textures.drain().filter_map(|(_, t)| t) {
             g.ctx.delete_texture(t);
         }
