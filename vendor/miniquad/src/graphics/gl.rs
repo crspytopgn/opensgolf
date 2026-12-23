@@ -1308,8 +1308,9 @@ impl RenderingBackend for GlContext {
                 glEnable(GL_SCISSOR_TEST);
             }
 
-            // OpenSGolf: LessOrEqual without writing is tested too (upstream leaves the test out whenever depth is not written)
-            let tested = pipeline.params.depth_write || pipeline.params.depth_test == Comparison::LessOrEqual;
+            // OpenSGolf: LessOrEqual and Greater without writing are tested too (upstream leaves the test out whenever depth is not written)
+            let tested = pipeline.params.depth_write
+                || matches!(pipeline.params.depth_test, Comparison::LessOrEqual | Comparison::Greater);
             if tested {
                 unsafe {
                     glEnable(GL_DEPTH_TEST);

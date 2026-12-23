@@ -255,14 +255,25 @@ it without errors.
 Every standing sprite (trees, buildings, flags, people, animals; not ground overlays such as building bases and flower
 beds, not the water's own sprites) can cast its outline onto the ground. The outline is the sprite's frame read as a
 shape: padded, and blurred more the higher a row is above the sprite's ground point (a penumbra that widens away from the
-base), cached per frame. It is drawn as two quads lying on the ground: the part of the picture above the ground point is
-sheared along the shadow's direction (a point *c* up the picture stands *c* / (the eye's up axis' height) above the ground,
-and its shadow lies that height times the shadow's length away), the part below it (a building's front step, a tree's
-roots) stays where it is on the ground. A flier's shadow is carried away by its height. The outlines go into a mask (a
-render target at half the screen's size, white, darkened under each outline, so overlapping shadows do not darken the
-ground twice), which a full-screen pass multiplies into the frame with a cool shade colour, after the ground and its
-overlays and before any sprite, and only where ground was drawn (its quad sits at the far end of the depth range with
-the test "greater", so the sky and the black beyond the map are left alone).
+base), cached per frame. It is laid on the ground: the part of the picture above the ground point is sheared along the
+shadow's direction (a point *c* up the picture stands *c* / (the eye's up axis' height) above the ground, and its shadow lies
+that height times the shadow's length away), the part below it (a building's front step, a tree's roots) stays where it is on
+the ground. A flier's shadow is carried away by its height.
+
+A picture is flat, so sheared as it is its shadow would thin to a line whenever the sun stands to the left or right of the
+screen (sunset). The part above the ground point is therefore cast in eight bands, each row taken as a round slice about the
+middle of the shape there, 0.8 times as deep as it is wide: its shadow lies across the sun's direction and is as wide as that
+slice looks from the sun, never under 0.8 of the picture's width. With the sun behind or in front of the viewer that is the
+picture's own outline.
+
+The shadows follow the ground: over slopes and steps each is cut along the tiles, every piece at its tile's own height, and
+it ends where the land does, so none hangs down the cliff or in the sky (with the *Beyond your land* extra's blurred land it
+goes on past the property).
+
+The outlines go into a mask (a render target at half the screen's size, white, darkened under each outline, so overlapping
+shadows do not darken the ground twice), which a full-screen pass multiplies into the frame with a cool shade colour, after
+the ground and its overlays and before any sprite, and only where ground was drawn (its quad sits at the far end of the depth
+range with the test "greater", which the vendored miniquad applies, so the sky and the black beyond the map are left alone).
 
 **Why the art's shadows stay.** The art has pre-rendered shadow frames (`*Shadow.flc`) for nearly every tree, building and
 person, rendered with the sprites in 3D: they are the right shape for the object's depth, which a 2D outline is not. So

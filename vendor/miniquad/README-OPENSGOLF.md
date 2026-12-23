@@ -44,5 +44,6 @@ driver does not wait for the draws that still read the old contents.
 
 Also there: a pipeline with `Comparison::LessOrEqual` and no depth write is depth tested (upstream turns the test off for any
 pipeline that does not write), for the water, paths and mud lying on the ground behind a hill or a cliff's top.
+So is one with `Comparison::Greater`, for the cast shadows, which darken only where ground was drawn.
 
 Drop this copy when an upstream release carries the fixes.
