@@ -165,6 +165,8 @@ pub struct Settings {
     pub fx_life_beyond: bool,
     /// Trees, buildings and golfers mirrored in the puddles after rain, rippled by the rain (fx_puddles.rs; the port's own). Off by default.
     pub fx_puddle_reflections: bool,
+    /// Trees and buildings lit from the sun's side as the day goes on, golden at sunset (fx_relight.rs; the port's own). Off by default.
+    pub fx_sunlit: bool,
     /// Soft beams of light slanting through the trees and the morning mist at dawn and golden hour (fx_shafts.rs; the port's own). Off by default.
     pub fx_sun_shafts: bool,
     /// A wet sheen and drips on buildings, rocks and carts in and after rain (fx_wet.rs; the port's own). Off by default.
@@ -248,6 +250,7 @@ impl Settings {
         fx_wild_weather: false,
         fx_life_beyond: false,
         fx_puddle_reflections: false,
+        fx_sunlit: false,
         fx_sun_shafts: false,
         fx_wet_shine: false,
         render_scale: RENDER_AUTO,
@@ -631,6 +634,7 @@ pub const OPTIONS: &[OptionEntry] = &[
     tick!("fx_wild_weather", "STR_ENHANCED_FX_WILD_WEATHER", WEATHER, fx_wild_weather),
     tick!("fx_life_beyond", "STR_ENHANCED_FX_LIFE_BEYOND", EFFECTS, fx_life_beyond),
     tick!("fx_puddle_reflections", "STR_ENHANCED_FX_PUDDLE_REFLECTIONS", WEATHER, fx_puddle_reflections),
+    tick!("fx_sunlit", "STR_ENHANCED_FX_SUNLIT", ATMOSPHERE, fx_sunlit),
     tick!("fx_sun_shafts", "STR_ENHANCED_FX_SUN_SHAFTS", ATMOSPHERE, fx_sun_shafts),
     tick!("fx_wet_shine", "STR_ENHANCED_FX_WET_SHINE", WEATHER, fx_wet_shine),
     tick!("pixel_perfect", "STR_ENHANCED_PIXEL_PERFECT", DISPLAY, pixel_perfect, Reload::Art),
@@ -863,6 +867,7 @@ fn slower(mut s: Settings, msaa_counts: bool, pixels: f32, built_in: bool) -> Op
         || s.fx_mist
         || s.fx_sprite_shadows
         || s.fx_puddle_reflections
+        || s.fx_sunlit
         || s.fx_sun_shafts
         || s.fx_wet_shine;
     if light {
@@ -876,6 +881,7 @@ fn slower(mut s: Settings, msaa_counts: bool, pixels: f32, built_in: bool) -> Op
         s.fx_mist = false;
         s.fx_sprite_shadows = false;
         s.fx_puddle_reflections = false;
+        s.fx_sunlit = false;
         s.fx_sun_shafts = false;
         s.fx_wet_shine = false;
         return Some((s, "STR_ENHANCED_SLOW_LIGHT"));
@@ -1020,6 +1026,7 @@ pub fn desc_key(key: &str) -> Option<&'static str> {
         "fx_wild_weather" => "STR_ENHANCED_DESC_FX_WILD_WEATHER",
         "fx_life_beyond" => "STR_ENHANCED_DESC_FX_LIFE_BEYOND",
         "fx_puddle_reflections" => "STR_ENHANCED_DESC_FX_PUDDLE_REFLECTIONS",
+        "fx_sunlit" => "STR_ENHANCED_DESC_FX_SUNLIT",
         "fx_sun_shafts" => "STR_ENHANCED_DESC_FX_SUN_SHAFTS",
         "fx_wet_shine" => "STR_ENHANCED_DESC_FX_WET_SHINE",
         "fx_mist" => "STR_ENHANCED_DESC_FX_MIST",

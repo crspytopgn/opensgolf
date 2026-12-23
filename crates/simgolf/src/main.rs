@@ -70,6 +70,7 @@ mod fx_mow;
 mod fx_nature;
 mod fx_night;
 mod fx_reflect;
+mod fx_relight;
 mod fx_shadow;
 mod fx_shafts;
 mod fx_smooth;
