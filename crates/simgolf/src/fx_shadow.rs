@@ -22,7 +22,7 @@ use sg_core::assets::Rgba;
 use sg_core::sprites::SPRITE_UNITS_PER_PIXEL;
 use sg_core::terrain::{Terrain, HEIGHT_STEP, TILE_SIZE};
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 /// Transparent pixels round each outline, room for the blur.
@@ -48,6 +48,15 @@ type Corner = [f32; 4];
 /// The mask target and the outlines made so far.
 #[derive(Default)]
 pub struct CastState {
+    /// The props have been moved on for this frame already (render.rs).
+    pub(crate) moved: bool,
+    /// Whether the mask holds this frame's shadows.
+    laid: bool,
+    /// With the time of day off: the props whose shadow reaches water. They cast one in place of the art's painted frame,
+    /// which cannot lie on the water as a shadow does.
+    pub(crate) by_water: HashSet<usize>,
+    /// The shadows reaching water this frame, roughly: the line down the thick of each, from and to, and half its width.
+    on_water: Vec<([f32; 2], [f32; 2], f32)>,
     mask: Option<(TextureId, RenderPass, (u32, u32))>,
     /// (sprite, frame index) -> the softened outline.
     outlines: HashMap<(usize, usize), Outline>,
@@ -484,14 +493,68 @@ impl App {
         o
     }
 
-    /// Draws the cast shadows of the props (`items` in drawing order, `shown` where each is drawn with smooth motion) into
-    /// the mask and multiplies it into the frame: called after the ground and the ground overlays, before the sprites.
-    pub(crate) fn fx_cast_shadows(&mut self, g: &mut Gfx, u: &Uniforms, items: &[(f32, usize)], shown: &[(f32, f32, f32)]) {
+    /// The light left in full shadow: a cool shade, as strong as the sun is.
+    fn fx_shade_tint(&self) -> [f32; 3] {
+        let k = 0.5 * self.fx.atmos.shadow;
+        [1.0 - k * 0.98, 1.0 - k * 0.92, 1.0 - k * 0.78]
+    }
+
+    /// The mask of this frame's cast shadows, when there is one.
+    pub(crate) fn fx_cast_mask(&self) -> Option<TextureId> {
+        self.fx.cast.mask.filter(|_| self.fx.cast.laid).map(|m| m.0)
+    }
+
+    /// The water shader's uniform for the shadows on it (fx_glsl.rs `water_fs`): the light left in full shadow, and how many
+    /// of the target's pixels (`width` across) a world unit is; all 0 with none cast.
+    pub(crate) fn fx_water_shade(&self, width: f32) -> [f32; 4] {
+        if !self.fx.cast.laid {
+            return [0.0; 4];
+        }
+        let t = self.fx_shade_tint();
+        [t[0], t[1], t[2], width / (self.draw_w * self.upp).max(1e-6)]
+    }
+
+    /// Whether the shadow of something `tall` standing at (x, z) reaches water: looked for along its middle and both sides.
+    fn fx_shadow_wet(&self, x: f32, z: f32, tall: f32, half: f32) -> bool {
+        let atm = &self.fx.atmos;
+        let d = atm.shadow_dir;
+        let len = tall * atm.shadow_len;
+        let steps = (len / (TILE_SIZE * 0.5)).ceil().max(1.0) as i32;
+        (0..=steps).any(|k| {
+            let along = len * k as f32 / steps as f32;
+            [-half, 0.0, half].iter().any(|side| {
+                let (a, b) = self.terrain.tile_of(x + d[0] * along - d[1] * side, z + d[1] * along + d[0] * side);
+                self.terrain.inside(a, b) && self.terrain.type_at(a, b) == sg_core::course::t::WATER as i32
+            })
+        })
+    }
+
+    /// How a shadow lying over the water at (x, z) dims what is in the water there, or None out of every shadow.
+    pub(crate) fn fx_water_dim(&self, x: f32, z: f32) -> Option<[f32; 3]> {
+        let mut most = 0.0f32;
+        for &(a, b, half) in &self.fx.cast.on_water {
+            let (dx, dz) = (b[0] - a[0], b[1] - a[1]);
+            let t = (((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz).max(1e-3)).clamp(0.0, 1.0);
+            let off = (x - a[0] - dx * t).hypot(z - a[1] - dz * t);
+            // fading over half a tile round the shadow's edge, about as much of a rock as is out of it
+            most = most.max(((half - off) / (TILE_SIZE * 0.5) + 0.5).clamp(0.0, 1.0));
+        }
+        (most > 0.0).then(|| self.fx_shade_tint().map(|c| 1.0 - (1.0 - c) * 0.35 * most))
+    }
+
+    /// Draws the props' cast shadows into the mask: before the ground, whose water draws the shadows on it itself (`water_fs`).
+    /// `fx_cast_shade` multiplies the mask into the frame later.
+    pub(crate) fn fx_cast_shadows(&mut self, g: &mut Gfx, u: &Uniforms) {
+        self.fx.cast.laid = false;
+        self.fx.cast.by_water.clear();
+        self.fx.cast.on_water.clear();
         let s = crate::fx::settings();
         let atm = self.fx.atmos;
-        if !s.cast_shadows || atm.shadow < 0.02 || atm.sun_w[1] <= 0.0 {
+        if !self.show_props || !s.cast_shadows || atm.shadow < 0.02 || atm.sun_w[1] <= 0.0 {
             return;
         }
+        let smooth = crate::enhanced::smooth_motion();
+        let ponds = self.fx.has_water();
         let all = s.time_of_day;
         let mv = self.mv;
         let (rx, rz) = (mv[0], mv[8]); // the screen's right along the ground
@@ -511,14 +574,14 @@ impl App {
         // what to cast: on screen (with a margin for the shadow's length), standing (not ground overlays), not in water
         let beyond = crate::extras::land_beyond();
         let mut quads: Vec<(TextureId, Vec<Vert>)> = Vec::new();
-        for &(_, i) in items {
-            let p: Prop = self.props[i].clone();
+        for i in 0..self.props.len() {
+            let p = &self.props[i];
             let Some(si) = p.body else { continue };
-            if p.flat || p.hidden || p.beyond > 0.0 || p.bed.is_some() || p.weed || (!all && p.shadow.is_some()) || self.scenery_hidden(&p)
-            {
+            let painted = !all && p.shadow.is_some();
+            if p.flat || p.hidden || p.beyond > 0.0 || p.bed.is_some() || p.weed || (painted && !ponds) || self.scenery_hidden(p) {
                 continue;
             }
-            let (x, z, lift) = shown.get(i).copied().unwrap_or((p.x, p.z, p.lift));
+            let (x, z, lift) = if smooth { self.shown_at(p) } else { (p.x, p.z, p.lift) };
             let (tx, ty) = self.terrain.tile_of(x, z);
             if self.terrain.type_at(tx, ty) == sg_core::course::t::WATER as i32 {
                 continue;
@@ -527,9 +590,26 @@ impl App {
             let m = &u.mvp;
             let cw = m[3] * x + m[7] * gy + m[11] * z + m[15];
             let (cx, cy) = ((m[0] * x + m[4] * gy + m[8] * z + m[12]) / cw, (m[1] * x + m[5] * gy + m[9] * z + m[13]) / cw);
-            if cx.abs() > 2.2 || cy.abs() > 2.2 {
+            if cx.abs() > 2.2 || cy.abs() > 2.2 || self.behind_cliff(p, x, z) {
                 continue;
             }
+            if ponds {
+                let sp = &self.sprites[si].s;
+                let k = SPRITE_UNITS_PER_PIXEL * p.scale;
+                let (tall, half) = (sp.anchor_y as f32 * k / mv[5].max(0.1), sp.w as f32 * k * 0.4);
+                let wet = self.fx_shadow_wet(x, z, tall, half);
+                if painted && !wet {
+                    continue;
+                }
+                if painted {
+                    self.fx.cast.by_water.insert(i);
+                }
+                if wet {
+                    let on = |f: f32| [x + atm.shadow_dir[0] * lift_k * tall * f, z + atm.shadow_dir[1] * lift_k * tall * f];
+                    self.fx.cast.on_water.push((on(0.4), on(0.85), half));
+                }
+            }
+            let p: Prop = self.props[i].clone();
             let view = self.prop_view(&p, si, quarter);
             let fi = self.sprites[si].s.frame_index(view, p.frame);
             let Outline { tex, mids } = self.fx_outline(g, si, fi);
@@ -606,8 +686,8 @@ impl App {
                 g.ctx.delete_texture(t);
             }
         }
-        let (mask, pass) = match self.fx.cast.mask {
-            Some((t, p, _)) => (t, p),
+        let pass = match self.fx.cast.mask {
+            Some((_, p, _)) => p,
             None => {
                 let t = g.ctx.new_render_texture(TextureParams {
                     width: size.0,
@@ -617,7 +697,7 @@ impl App {
                 });
                 let p = g.ctx.new_render_pass(t, None);
                 self.fx.cast.mask = Some((t, p, size));
-                (t, p)
+                p
             }
         };
         g.ctx.begin_pass(Some(pass), PassAction::clear_color(1.0, 1.0, 1.0, 1.0));
@@ -626,11 +706,17 @@ impl App {
         }
         g.flush();
         g.ctx.end_render_pass();
-        // multiplied into the course: a cool shade, as strong as the sun is
         g.ctx.begin_pass(back, PassAction::Nothing);
+        self.fx.cast.laid = true;
+    }
+
+    /// Multiplies the cast shadows into the course: after the ground and the ground overlays, before the sprites.
+    pub(crate) fn fx_cast_shade(&mut self, g: &mut Gfx) {
+        let Some(mask) = self.fx_cast_mask() else { return };
+        g.flush();
         let f = *crate::fx::gpu(g);
-        let k = 0.5 * atm.shadow;
-        let tint = [1.0 - k * 0.98, 1.0 - k * 0.92, 1.0 - k * 0.78, 1.0];
+        let t = self.fx_shade_tint();
+        let tint = [t[0], t[1], t[2], 1.0];
         g.ctx.apply_pipeline(&f.shade);
         g.ctx.apply_bindings(&Bindings { vertex_buffers: vec![f.quad_vb], index_buffer: f.quad_ib, images: vec![mask] });
         g.ctx.apply_uniforms(UniformsSource::table(&tint));

@@ -166,7 +166,8 @@ Every hook is behind `fx::active()`, false unless the effects were turned on:
 - `app.rs`: `rebuild_batches` sets the water triangles apart and builds the light map only when active.
 - `main.rs`: `draw_frame` moves the course offscreen and composites it only when post-processing is on.
 - `ui.rs`: the font atlases are marked as text for the scaler (no effect on drawing).
-- `render.rs`: `draw_props` draws the cast shadows after the ground overlays, tints a sprite (`fx_sprite_tint`, None unless
+- `render.rs`: `render_world` moves the props on before the ground is drawn (the shadows' mask is made first, for the
+  water); `draw_props` multiplies the cast shadows in after the ground overlays, tints a sprite (`fx_sprite_tint`, None unless
   the time of day, rain or clouds are on) and leaves out the art's shadow frames while the cast shadows replace them;
   `render_world` draws the haze and rain over the course; `draw_balls` draws the trails before the balls and the impacts
   after them. The view a prop's sprite is drawn in moved into `App::prop_view` (the same code, shared with the shadows).
@@ -279,6 +280,17 @@ The outlines go into a mask (a render target at half the screen's size, white, d
 shadows do not darken the ground twice), which a full-screen pass multiplies into the frame with a cool shade colour, after
 the ground and its overlays and before any sprite, and only where ground was drawn (its quad sits at the far end of the depth
 range with the test "greater", which the vendored miniquad applies, so the sky and the black beyond the map are left alone).
+
+**On water** (with the water effects on) a shadow is not a dark copy of the one on grass. The mask is drawn before the ground,
+and the water shader reads it itself: softened a little more, bent by the waves' slope, and laid on the water's own colour
+only, 80% of its strength at the shore falling to 40% a tile and a half out, while the mirrored sky stays; the sun's web and
+sparkle go out inside it, and foam and ice, which lie on the surface, take it whole. The full-screen pass later darkens the
+frame by the mask as everywhere (so a bridge or a lily pad takes the full shadow), so the shader first divides the water's
+pixels by what that pass will take. The rocks and ripples in the water (`Prop::in_water`) are drawn after that pass, dimmed
+where a shadow lies (`fx_water_dim`). The clouds' and the hills' shadows are fainter on the water too, and the occlusion,
+which is the bed's, fades out from the shore. With the time of day off, what stands so near the water that its shadow
+reaches it casts its outline in place of the art's painted frame, which could only lie on the water as it does on grass
+(`by_water`). Classic is unchanged.
 
 **Why the art's shadows stay.** The art has pre-rendered shadow frames (`*Shadow.flc`) for nearly every tree, building and
 person, rendered with the sprites in 3D: they are the right shape for the object's depth, which a 2D outline is not. So

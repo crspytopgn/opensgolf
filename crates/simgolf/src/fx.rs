@@ -588,6 +588,7 @@ struct GroundUniforms {
     fx2: [f32; 4],
     fx3: [f32; 4],
     fx4: [f32; 4],
+    shade: [f32; 4],
 }
 
 #[repr(C)]
@@ -732,8 +733,9 @@ impl FxGpu {
             ("fx2", Float4),
             ("fx3", Float4),
             ("fx4", Float4),
+            ("shade", Float4),
         ];
-        let ground_images = ["tex", "lmap", "clouds", "fxmap", "reflt", "prefl"];
+        let ground_images = ["tex", "lmap", "clouds", "fxmap", "reflt", "prefl", "shmask"];
         let terrain_sh = shader(ctx, glsl::GROUND_VS, &glsl::terrain_fs(), &ground_images, &ground_uniforms);
         let water_sh = shader(ctx, glsl::GROUND_VS, &glsl::water_fs(), &ground_images, &ground_uniforms);
         let shade_sh = shader(ctx, glsl::SHADE_VS, &glsl::shade_fs(), &["mask"], &[("tint", Float4)]);
@@ -1289,6 +1291,8 @@ impl App {
             self.fx_detail_map(g);
         }
         let detail = self.fx.detail.unwrap_or_else(|| gpu(g).no_detail);
+        // the shadows cast on the ground, which the water draws on itself (fx_shadow.rs)
+        self.fx_cast_shadows(g, &Uniforms::flat(proj, mv));
         // what stands round the water, drawn mirrored for the water shader (fx_reflect.rs)
         let reflt = if s.reflections && self.fx.has_water() { self.fx_reflections(g, proj, mv, false) } else { None };
         // and everything on the screen mirrored about its own feet, for the puddles (fx_reflect.rs, fx_glsl.rs `wetted`)
@@ -1342,14 +1346,16 @@ impl App {
                 1.0 / (upp * 1.6).max(0.05),
             ],
             fx4: [0.0; 4],
+            shade: self.fx_water_shade(px.0),
         };
         let has_reflt = reflt.is_some();
         let reflt = reflt.unwrap_or_else(|| gpu(g).no_reflection);
         let prefl = prefl.unwrap_or_else(|| gpu(g).no_reflection);
-        let imgs = |t: TextureId| [t, lm, clouds, detail, reflt, prefl];
+        let cast = self.fx_cast_mask().unwrap_or(g.white);
+        let imgs = |t: TextureId| [t, lm, clouds, detail, reflt, prefl, cast];
         // the mowing stripes (fx_mow.rs): the terrain shader does not read the reflections, so their map takes that slot
         let mow = if s.mowing { self.fx_mow_map(g) } else { None };
-        let ground_imgs = |t: TextureId| [t, lm, clouds, detail, mow.unwrap_or(reflt), prefl];
+        let ground_imgs = |t: TextureId| [t, lm, clouds, detail, mow.unwrap_or(reflt), prefl, cast];
         let mut u = u;
         if mow.is_some() {
             u.fx4 = self.fx_mow_uniform(upp);
@@ -1414,7 +1420,7 @@ impl App {
             ubw.params[2] = 0.0;
             ubw.fx3[0] = 0.0;
             ubw.fx3[2] = 0.0;
-            let land = |t: TextureId| [t, p.no_lightmap, clouds, detail, reflt, prefl];
+            let land = |t: TextureId| [t, p.no_lightmap, clouds, detail, reflt, prefl, cast];
             let white = g.white;
             let b = &self.beyond;
             if let Some(m) = &b.far {
@@ -1427,7 +1433,12 @@ impl App {
                 g.draw_mesh_with(&p.ground_overlay, m, &land(white), UniformsSource::table(&ub));
             }
             if let (Some(m), Some(wt)) = (&b.water, open_water) {
-                g.draw_mesh_with(&p.water_overlay, m, &[wt, p.sea_lightmap, clouds, detail, reflt, prefl], UniformsSource::table(&ubw));
+                g.draw_mesh_with(
+                    &p.water_overlay,
+                    m,
+                    &[wt, p.sea_lightmap, clouds, detail, reflt, prefl, cast],
+                    UniformsSource::table(&ubw),
+                );
             }
             self.draw_beyond_haze_tint(g, lit, atm.tinted.then_some(atm.sky_low));
             // the cars, the train and the night's lights out there (fx_beyond_life.rs)
