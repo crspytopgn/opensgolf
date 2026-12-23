@@ -113,6 +113,7 @@ decoded terrain light (`sg_core::terrain::Lighting`, `light_direction`) and the 
 | Wilder weather (`wild-weather`) | off | Storm clouds on the heaviest rain days, fog banks drifting across on some mornings, short bursts of hail in some spring and summer showers, dust devils on desert afternoons (see *Wilder weather*). |
 | Life beyond your land (`life-beyond`) | on | With the *Beyond your land* extra's blurred land: cars on the road to the club, a train now and then, and after dark lit windows, street lamps and a town's lights (see *Life beyond your land*). |
 | Reflections in the puddles (`puddle-reflections`) | off | After rain, the trees, buildings and golfers standing by a puddle mirrored in it, rippled by the rain rings (see *Puddle reflections, sun shafts and wet shine*). |
+| Sunlit trees and buildings (`sunlit`) | on | With the time of day: the bright side of trees and buildings turns with the sun, golden at sunset, the other side cooler (see *Sunlit trees and buildings*). |
 | Sun shafts (`sun-shafts`) | on | With the time of day: soft beams of warm light slanting through the trees at dawn and golden hour, along the cast shadows, stronger in the morning mist (see *Puddle reflections, sun shafts and wet shine*). |
 | Wet shine (`wet-shine`) | off | In and after rain, buildings, rocks and trees a little darker with a pale sheen of the sky along their tops, drying as the ground dries (see *Puddle reflections, sun shafts and wet shine*). |
 | The weather the game plays (`played-weather`) | on | While the *Weather that matters* extra is on, the rain, snow and heat waves it plays are drawn, with *Rain* and *Heat waves* off too. Without the extra it does nothing. |
@@ -716,6 +717,31 @@ Three more of the port's own, drawing only; the sun shafts are on by default fro
 Stills: `SG_FX_WET=1` with `--fx-set rain=on,puddle-reflections=on,wet-shine=on`; `SG_FX_HOUR=0.1` (dawn) or `0.86`
 (golden hour) with `--fx-set time-of-day=on,mist=on,sun-shafts=on`.
 
+### Sunlit trees and buildings (0.9.28)
+
+`sunlit`, Atmosphere, on by default (settings saved before 0.9.28 keep it off); `fx_relight.rs`. The art's trees and buildings are painted lit from the left front,
+whatever the hour. With the time of day, their light is moved to where the cast shadows say the sun is:
+
+- **Which way a pixel faces** is read once from the picture. A tree or bush is round: it faces outwards from its middle,
+  its clumps by their own outline and shading. A building has flat faces: the level lines of a wall or a roof (sills,
+  eaves, shingles) run down to the right on one turned left and up to the right on one turned right, and the art paints
+  the first in sun and the second in shade. Both signs are spread within each face, stopping where the colour does, and a
+  small median keeps panes and balusters with their wall. A building's animated frames share their view's first one.
+- **The light**: the picture is made again with the side turned to the sun brighter and, as the sun turns golden, warmer,
+  and the side turned away darker and cooler. Only the difference from the art's own light is applied, so midday is the
+  art, pixel for pixel, and so is full night. Rain fades it with the shadows. Light from the front or the back counts
+  less than from the sides, so a sun behind a tree does not make it a dark cut-out.
+- **Cost**: nothing extra is drawn. A picture is made again on the CPU when the light has moved by about 3%, at most some
+  12,000 pixels a frame, the ones furthest behind first and before the frame's drawing begins (a texture made within a
+  render pass breaks it in two), then goes through the scaler as usual. The smooth outlines are remembered by shape
+  (`edges.rs`), as only the colours change.
+
+The water's and the puddles' reflections show the same pictures. Not changed: people, animals, rocks, flags, flower beds,
+what lies on the ground, HD and high-resolution packs, and the blurred trees past the property. A shadow painted into the
+art (under a porch, beside a chimney) stays where it was painted, only lighter or darker.
+
+Stills: `SG_FX_HOUR=0.8` (golden hour) or `0.86` (sunset) with `--fx-set time-of-day=on,sunlit=on`.
+
 ### Performance
 
 The cost is per pixel and small: the terrain shader adds one light-map fetch and the light per pixel; water about a dozen
@@ -810,7 +836,8 @@ lookups per water pixel are small), 2 ms of CPU either way (the life and spray a
 - The cast shadows are a sprite's outline laid flat from its ground point: a building's depth is not modelled (the part of
   it behind the ground point casts as if it stood on it), and on a slope the shadow lies in the plane of its ground point.
 - Haze veils the ground only; the sprites standing in it are tinted for light, rain and clouds only. Mist veils both.
-- Under the time of day the water and sprites keep their midday art: the light tints them, it does not relight them.
+- Under the time of day the water and sprites keep their midday art: the light tints them, it does not relight them
+  (except trees and buildings with *Sunlit trees and buildings*).
 - With very gentle hills the decoded light (25° up) casts little shadow; the occlusion is what shows the relief.
 - Tilt-shift blurs by screen height only (the camera is orthographic: there is no real depth to focus on).
 
@@ -958,7 +985,7 @@ tab the browser stopped drawing does not count) it takes one step down, saves it
 5. the course is drawn at 50% (never below about 1280 × 720);
 6. the heaviest effects go (cast shadows, reflections, bloom, grass, the gallery, effects quality to low);
 7. the lighter ones that still work on every pixel go (grading, sharpening, tilt-shift, terrain light, the water shader,
-   haze, clouds, mist, softened shadows, the puddles' reflections, sun shafts, wet shine);
+   haze, clouds, mist, softened shadows, the puddles' reflections, sunlit trees and buildings, sun shafts, wet shine);
 8. Enhanced itself.
 
 Any of them can be switched on again in Preferences. Issue #55 was this: on some machines switching Enhanced on in the
