@@ -417,6 +417,19 @@ impl App {
                 Vert::new(bx + rx * cx + ux * cy, by + ry * cx + uy * cy, bz + rz * cx + uz * cy, tu, tv).col(c)
             };
             let flipped = self.fx_flipped(&p, si, view, k);
+            // a figure in the sun of the hour (fx_figure.rs), as over the water
+            if let Some(lit) = self.fx_figure_light(si, view, p.frame, p.mirror) {
+                for q in lit.quads() {
+                    let v = q.map(|f| {
+                        let cy = -(t + (b - t) * f.v);
+                        let cy = if lies_level { -t - b - cy } else { cy };
+                        let c = [tint[0] * 0.95 * f.col[0], tint[1] * 0.95 * f.col[1], tint[2] * 0.97 * f.col[2], 0.95];
+                        at((l + (r - l) * f.u, cy, f.u, f.v), c)
+                    });
+                    g.quad(Mode::Flat, Some(tex), &u, v);
+                }
+                continue;
+            }
             for q in flipped.quads(l, r, t, b, bend) {
                 // a little darker than the thing itself
                 let v = q.map(|(cx, cy, tu, tv, a)| {

@@ -564,7 +564,20 @@ impl App {
                 Some(v) => g.tris(Mode::Flat, Some(tex), u, &v),
                 None => g.quad(Mode::Flat, Some(tex), u, q),
             };
+            // Enhanced graphics only: a golfer, a member of staff or an animal lit by the sun of the hour (fx_figure.rs)
+            let sunlit = if crate::fx::active() && !shadow && !p.flat { app.fx_figure_light(si, view, p.frame, p.mirror) } else { None };
             let draw = |g: &mut Gfx, tex: miniquad::TextureId| match bend {
+                _ if sunlit.is_some() && pass.get().2 == 0 => {
+                    let lit = sunlit.as_ref().expect("checked above");
+                    let at = |f: crate::fx_figure::Corner| {
+                        let v = c(l + (r - l) * f.u, t + (b - t) * f.v, f.u, f.v);
+                        let k = v.color;
+                        v.col([k[0] * f.col[0], k[1] * f.col[1], k[2] * f.col[2], k[3]])
+                    };
+                    for q in lit.quads() {
+                        put(g, tex, q.map(at));
+                    }
+                }
                 Some(bend) => {
                     for q in crate::fx_nature::strips(l, r, t, b, bend) {
                         put(g, tex, q.map(|(x, y, tu, tv)| c(x, y, tu, tv)));

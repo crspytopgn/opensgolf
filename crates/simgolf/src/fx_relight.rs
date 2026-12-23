@@ -1,7 +1,8 @@
-//! Enhanced graphics' Sunlit trees and buildings (docs/ENHANCED.md; the port's own): the pictures of trees and buildings are
+//! Enhanced graphics' Sunlit trees, buildings and people (docs/ENHANCED.md; the port's own): the pictures of trees and buildings are
 //! drawn lit from the left, whatever the hour. Here each picture is read once for the way its parts face (left, right or
 //! at the viewer), and with the time of day its light is moved: the side turned to the sun brightens and warms, the
 //! side turned away dims and cools, following the same sun as the cast shadows. At midday the picture is the art's own.
+//! Golfers, staff and animals take the same light in fx_figure.rs.
 use crate::app::App;
 use crate::fx_nature::Kind;
 use crate::gfx::Gfx;
@@ -20,7 +21,7 @@ pub const ART_SUN: [f32; 2] = [-0.643, 0.766];
 /// it into a dark cut-out.
 const FRONT: f32 = 0.2;
 
-fn blur(v: &[f32], w: usize, h: usize, r: usize) -> Vec<f32> {
+pub fn blur(v: &[f32], w: usize, h: usize, r: usize) -> Vec<f32> {
     // three box blurs, near enough a Gaussian
     let mut a = v.to_vec();
     let mut b = vec![0.0; a.len()];
@@ -256,6 +257,22 @@ impl Light {
     }
 }
 
+/// What the light `l` changes on a surface facing `n` that the art painted lit from `art`: how much brighter it is, the tint of
+/// that light and what it adds; `hard` is the contrast between the sunny side and the other.
+pub fn change(n: Facing, l: Light, art: [f32; 2], hard: f32) -> (f32, [f32; 3], [f32; 3]) {
+    let lit = n[0] * l.now[0] + FRONT * n[1] * l.now[1];
+    let was = (n[0] * art[0] + FRONT * n[1] * art[1]) * l.sun;
+    let d = (lit - was) * hard;
+    let k = if d > 0.0 { 1.0 + 1.15 * d } else { 1.0 / (1.0 - 0.5 * d) };
+    // the sunny side's gold and the other's blue, from the sky
+    let g = l.gold * lit.clamp(-1.0, 1.0) * (0.4 + 0.6 * hard);
+    if g > 0.0 {
+        (k, [1.0 + 0.45 * g, 1.0 + 0.10 * g, 1.0 - 0.50 * g], [0.09 * g, 0.05 * g, 0.0])
+    } else {
+        (k, [1.0 + 0.16 * g, 1.0 + 0.07 * g, 1.0 - 0.16 * g], [0.0; 3])
+    }
+}
+
 /// The picture with its light moved from the art's to `l`, `hard` the contrast between the sunny side and the other.
 pub fn relight(img: &Rgba, facing: &[Facing], l: Light, hard: f32) -> Rgba {
     let mut out = img.clone();
@@ -263,17 +280,7 @@ pub fn relight(img: &Rgba, facing: &[Facing], l: Light, hard: f32) -> Rgba {
         if c[3] == 0 {
             continue;
         }
-        let lit = n[0] * l.now[0] + FRONT * n[1] * l.now[1];
-        let was = (n[0] * ART_SUN[0] + FRONT * n[1] * ART_SUN[1]) * l.sun;
-        let d = (lit - was) * hard;
-        let k = if d > 0.0 { 1.0 + 1.15 * d } else { 1.0 / (1.0 - 0.5 * d) };
-        // the sunny side's gold and the other's blue, from the sky
-        let g = l.gold * lit.clamp(-1.0, 1.0) * (0.4 + 0.6 * hard);
-        let (t, add) = if g > 0.0 {
-            ([1.0 + 0.45 * g, 1.0 + 0.10 * g, 1.0 - 0.50 * g], [0.09 * g, 0.05 * g, 0.0])
-        } else {
-            ([1.0 + 0.16 * g, 1.0 + 0.07 * g, 1.0 - 0.16 * g], [0.0; 3])
-        };
+        let (k, t, add) = change(*n, l, ART_SUN, hard);
         for i in 0..3 {
             let v = c[i] as f32 / 255.0;
             let new = v * k * t[i] + add[i];
@@ -315,13 +322,14 @@ fn way(kind: Kind) -> Option<(bool, f32)> {
     match kind {
         Kind::Deciduous | Kind::Blossom | Kind::Conifer | Kind::Palm | Kind::Cactus | Kind::Bush => Some((true, 0.75)),
         Kind::Building => Some((false, 1.0)),
-        Kind::Grass | Kind::Flag | Kind::Other => None,
+        // (a figure's light is laid on as it is drawn: fx_figure.rs)
+        Kind::Figure | Kind::Grass | Kind::Flag | Kind::Other => None,
     }
 }
 
 impl App {
     /// This moment's light as the pictures take it, or None when it is the art's own (midday, no time of day, night).
-    fn fx_picture_light(&self) -> Option<Light> {
+    pub(crate) fn fx_picture_light(&self) -> Option<Light> {
         let s = crate::fx::settings();
         if !s.sunlit || !s.time_of_day {
             return None;

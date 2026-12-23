@@ -61,6 +61,7 @@ mod fx_ball;
 mod fx_beyond_life;
 mod fx_crowd;
 mod fx_dawn;
+mod fx_figure;
 mod fx_fireworks;
 mod fx_glsl;
 mod fx_heat;
