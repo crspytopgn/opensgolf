@@ -62,7 +62,7 @@ impl App {
         let r = self.xs.kept.records.get_or_insert_with(Default::default);
         if r.hole_done(hole as u8, strokes as u8, &name, tick) {
             let text = trf("STR_RECORDS_ACE", &[("GOLFER", &name), ("HOLE", &hole)]);
-            self.post_message(&text, 1, g as i32);
+            self.post_message_as(&text, 1, g as i32, Some(sg_core::golfer::face::HAPPY));
         }
     }
 

@@ -120,7 +120,7 @@ impl Club {
             return;
         }
         let Some(text) = self.narration_text(c, id, arg, g) else { return };
-        if !self.advisor || !self.message_by(text, g as i32, PRIORITY) {
+        if !self.advisor || !self.message_as(text, g as i32, PRIORITY, narration_face(id)) {
             return;
         }
         let (m, b) = bit(id);
@@ -129,9 +129,26 @@ impl Club {
     }
 }
 
+/// The face for the narration of reaction `id`: happy for those whose words are always glad but which lift the mood only
+/// now and then (a snack, a drink or a rest by one who needed it little, the wildlife on the harder settings); the others
+/// have marked the golfer with their own by the time they are told.
+fn narration_face(id: u32) -> Option<u8> {
+    use crate::mood::ev;
+    matches!(id, ev::SNACK | ev::DRINK | ev::BENCH_REST | ev::WILDLIFE).then_some(crate::golfer::face::HAPPY)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A golfer told to be enjoying a snack looks it, thirst and hunger small or not.
+    #[test]
+    fn glad_words_glad_face() {
+        let (c, mut cl) = club();
+        cl.narrate(&c, 2, 0x12, 0x14);
+        assert!(matches!(cl.out.last(), Some(Event::Message { face: Some(crate::golfer::face::HAPPY), .. })));
+        assert_eq!(narration_face(crate::mood::ev::BAD_SHOT), None);
+    }
     use crate::golfer::Event;
 
     fn club() -> (Course, Club) {

@@ -7,7 +7,7 @@
 use crate::course::{idx, inside, Course};
 use crate::economy::money_digits;
 use crate::geom::{angle, clamp, cosr, dir8, len, sinr, tdist};
-use crate::golfer::{flag, game, Club, Column, Event, Golfer, SLOTS};
+use crate::golfer::{face, flag, game, Club, Column, Event, Golfer, SLOTS};
 use crate::land::ExeRng;
 use crate::lang::{tr, trf};
 
@@ -496,7 +496,7 @@ impl Club {
                 "STR_MATCH_WIN_HOLE",
                 &[("GOLFER", &self.name(o)), ("HOLE", &h), ("SCORE", &so), ("OTHER_SCORE", &se), ("MONEY", &money_digits(a as i64 * 100))],
             );
-            self.message_by(text, self.gary, 0);
+            self.message_as(text, self.gary, 0, Some(face::HAPPY));
             self.earn(a, Column::Other, at);
             self.sound(0x23, None);
         }
@@ -505,7 +505,7 @@ impl Club {
                 "STR_MATCH_LOSE_HOLE",
                 &[("GOLFER", &self.name(e)), ("HOLE", &h), ("SCORE", &se), ("OTHER_SCORE", &so), ("MONEY", &money_digits(a as i64 * 100))],
             );
-            self.message_by(text, self.gary, 0);
+            self.message_as(text, self.gary, 0, Some(face::UPSET));
             self.earn(-a, Column::Other, at);
             self.sound(0x24, None);
         }
@@ -540,7 +540,8 @@ impl Club {
                     d if d < 0 => trf("STR_MATCH_UNDER_PAR", &[("STROKES", &(-d))]),
                     d => trf("STR_MATCH_OVER_PAR", &[("STROKES", &d)]),
                 };
-                self.message_by(trf("STR_MATCH_TIED_AT", &[("GOLFER", &no), ("OTHER", &ne), ("SCORE", &at)]), self.gary, 1);
+                let text = trf("STR_MATCH_TIED_AT", &[("GOLFER", &no), ("OTHER", &ne), ("SCORE", &at)]);
+                self.message_as(text, self.gary, 1, Some(face::NEUTRAL));
             } else {
                 let n = (to - te).abs();
                 let key = if to < te {
@@ -548,7 +549,8 @@ impl Club {
                 } else {
                     crate::lang::plural(n as i64, "STR_MATCH_TRAILS_BY_ONE", "STR_MATCH_TRAILS_BY")
                 };
-                self.message_by(trf(key, &[("GOLFER", &no), ("OTHER", &ne), ("SHOTS", &n)]), self.gary, 1);
+                let look = if to < te { face::HAPPY } else { face::UPSET };
+                self.message_as(trf(key, &[("GOLFER", &no), ("OTHER", &ne), ("SHOTS", &n)]), self.gary, 1, Some(look));
                 self.sound(if to < te { 0x2f } else { 0x30 }, None);
             }
             self.gary = -1;
