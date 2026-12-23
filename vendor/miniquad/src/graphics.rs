@@ -1354,6 +1354,12 @@ pub trait RenderingBackend {
 
     fn end_render_pass(&mut self);
 
+    /// OpenSGolf: ends a pass that is begun again later in the frame (with `PassAction::Nothing`) before its picture is
+    /// read: a multisampled pass is not resolved, which only its last `end_render_pass` needs to do.
+    fn pause_render_pass(&mut self) {
+        self.end_render_pass();
+    }
+
     fn commit_frame(&mut self);
 
     /// Draw elements using currently applied bindings and pipeline.

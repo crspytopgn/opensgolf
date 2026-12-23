@@ -131,7 +131,7 @@ impl Vert {
 }
 
 #[repr(C)]
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Uniforms {
     pub mvp: [f32; 16],
     pub mv: [f32; 16],
@@ -233,7 +233,7 @@ void main() {
 
 /// The uniforms of FRAGMENT_SDF's draws: the usual ones and the screen pixels per texel.
 #[repr(C)]
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 struct SdfUniforms {
     u: Uniforms,
     edge: f32,
@@ -282,9 +282,6 @@ pub struct Gfx {
     /// False when the GPU would not compile FRAGMENT_SDF: no smooth edges then.
     sdf_ok: bool,
     pub white: TextureId,
-    stream_vb: BufferId,
-    stream_ib: BufferId,
-    stream_cap: usize,
     // Immediate-mode batch: vertices of consecutive draws with the same texture and state are merged.
     batch: Vec<Vert>,
     batch_tex: Option<TextureId>,
@@ -390,9 +387,6 @@ impl Gfx {
         let overlay_sdf = pipe(sdf_shader, Comparison::Less, false, pm);
         let flat_sdf = pipe(sdf_shader, Comparison::Always, false, pm);
         let white = ctx.new_texture_from_rgba8(1, 1, &[255, 255, 255, 255]);
-        let stream_cap = 4096;
-        let stream_vb = ctx.new_buffer(BufferType::VertexBuffer, BufferUsage::Stream, BufferSource::empty::<Vert>(stream_cap));
-        let stream_ib = ctx.new_buffer(BufferType::IndexBuffer, BufferUsage::Immutable, BufferSource::slice(&seq_indices(stream_cap)));
         Gfx {
             ctx,
             solid,
@@ -407,9 +401,6 @@ impl Gfx {
             sdf: Default::default(),
             sdf_ok,
             white,
-            stream_vb,
-            stream_ib,
-            stream_cap,
             batch: Vec::new(),
             batch_tex: None,
             batch_mode: Mode::Flat,
@@ -759,37 +750,14 @@ impl Gfx {
                     v.color[2] *= a;
                 }
             }
-            let pipeline = self.flat_pm;
-            let mut q = self.queue.borrow_mut();
-            let start = q.verts.len() as i32;
-            q.verts.extend_from_slice(&self.batch);
-            q.items.push(Item { pipeline, tex: made, uniforms: Queued::Plain(u), start, count: self.batch.len() as i32 });
-            drop(q);
-            self.batch.clear();
+            self.queue_batch(self.flat_pm, made, Queued::Plain(u));
             return;
         }
-        // Enhanced graphics only (fx.rs): magnified sprites and interface pictures through the pixel-art scaler, drawn at once
+        // Enhanced graphics only (fx.rs): magnified sprites and interface pictures through the pixel-art scaler, in the queue with
+        // the others
         if self.batch_mode == Mode::Flat && tex != self.white && crate::fx::scaler_wanted() {
-            if self.batch.len() > self.stream_cap {
-                while self.stream_cap < self.batch.len() {
-                    self.stream_cap *= 2;
-                }
-                self.ctx.delete_buffer(self.stream_vb);
-                self.ctx.delete_buffer(self.stream_ib);
-                self.stream_vb =
-                    self.ctx.new_buffer(BufferType::VertexBuffer, BufferUsage::Stream, BufferSource::empty::<Vert>(self.stream_cap));
-                self.stream_ib = self.ctx.new_buffer(
-                    BufferType::IndexBuffer,
-                    BufferUsage::Immutable,
-                    BufferSource::slice(&seq_indices(self.stream_cap)),
-                );
-            }
-            if crate::fx::apply_scaler(&mut self.ctx, &mut self.fx, &self.batch, self.stream_vb, self.stream_ib, tex, &u, colours) {
-                // uploaded only once the batch is known to be scaled (the queue has nothing waiting here: the scaler's state
-                // has just drawn it)
-                self.ctx.buffer_update(self.stream_vb, BufferSource::slice(&self.batch));
-                self.ctx.draw(0, self.batch.len() as i32, 1);
-                self.batch.clear();
+            if let Some((pipeline, su)) = crate::fx::scaler_draw(&mut self.ctx, &mut self.fx, &self.batch, tex, &u, colours) {
+                self.queue_batch(pipeline, tex, Queued::Scaler(Box::new(su)));
                 return;
             }
             // not scaled after all: queued below like any other batch (the queue has its own buffer)
@@ -802,6 +770,11 @@ impl Gfx {
             Queued::Plain(u)
         };
         let pipeline = *self.pipeline(self.batch_mode, tex);
+        self.queue_batch(pipeline, tex, uniforms);
+    }
+
+    /// Puts the batch in the queue, drawn with `pipeline` from `tex`.
+    fn queue_batch(&mut self, pipeline: Pipeline, tex: TextureId, uniforms: Queued) {
         let mut q = self.queue.borrow_mut();
         let start = q.verts.len() as i32;
         q.verts.extend_from_slice(&self.batch);
@@ -909,9 +882,12 @@ struct Item {
     count: i32,
 }
 
+#[derive(PartialEq)]
 enum Queued {
     Plain(Uniforms),
     Sdf(SdfUniforms),
+    /// Through the pixel-art scaler (fx.rs).
+    Scaler(Box<crate::fx::ScalerUniforms>),
 }
 
 /// The renderer the game draws through: miniquad's own, except that the batcher's draws (`Gfx::flush`) wait until the
@@ -1009,14 +985,23 @@ impl Deferred {
         if crate::perf::on() {
             crate::perf::vb_upload(std::mem::size_of_val(&q.verts[..]));
         }
+        // (a pipeline and uniforms the draw before already set are not sent again: hundreds of sprites in a row share them)
+        let mut set: Option<(Pipeline, Queued)> = None;
         for it in q.items.drain(..) {
-            self.inner.apply_pipeline(&it.pipeline);
+            let new_pipeline = set.as_ref().is_none_or(|s| s.0 != it.pipeline);
+            if new_pipeline {
+                self.inner.apply_pipeline(&it.pipeline);
+            }
             self.inner.apply_bindings(&Bindings { vertex_buffers: vec![self.vb], index_buffer: self.ib, images: vec![it.tex] });
-            match &it.uniforms {
-                Queued::Plain(u) => self.inner.apply_uniforms(UniformsSource::table(u)),
-                Queued::Sdf(u) => self.inner.apply_uniforms(UniformsSource::table(u)),
+            if new_pipeline || set.as_ref().is_none_or(|s| s.1 != it.uniforms) {
+                match &it.uniforms {
+                    Queued::Plain(u) => self.inner.apply_uniforms(UniformsSource::table(u)),
+                    Queued::Sdf(u) => self.inner.apply_uniforms(UniformsSource::table(u)),
+                    Queued::Scaler(u) => self.inner.apply_uniforms(UniformsSource::table(&**u)),
+                }
             }
             self.inner.draw(it.start, it.count, 1);
+            set = Some((it.pipeline, it.uniforms));
         }
         q.verts.clear();
     }
@@ -1152,6 +1137,10 @@ impl RenderingBackend for Deferred {
     fn end_render_pass(&mut self) {
         self.submit();
         self.inner.end_render_pass()
+    }
+    fn pause_render_pass(&mut self) {
+        self.submit();
+        self.inner.pause_render_pass()
     }
     fn commit_frame(&mut self) {
         self.submit();

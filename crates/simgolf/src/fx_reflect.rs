@@ -11,11 +11,26 @@ use crate::app::App;
 use crate::gfx::{Gfx, Mat4, Mode, Uniforms, Vert};
 use miniquad::*;
 use sg_core::sprites::SPRITE_UNITS_PER_PIXEL;
+use sg_core::terrain::TILE_SIZE;
 
 /// How far from water (tiles) a sprite may stand and still be mirrored in it.
 const REACH: i32 = 4;
 
 impl App {
+    /// Whether any of the course's water is on the screen (or just off it), `mvp` the view's.
+    fn fx_water_in_sight(&self, mvp: &[f32; 16]) -> bool {
+        let t = &self.terrain;
+        (0..t.h).any(|b| {
+            (0..t.w).any(|a| {
+                if t.type_at(a, b) != sg_core::course::t::WATER as i32 {
+                    return false;
+                }
+                let (x, z) = t.tile_centre(a, b);
+                crate::render::on_screen(mvp, [x, t.height_at(x, z), z], 1.5 * TILE_SIZE)
+            })
+        })
+    }
+
     /// For every tile, the height of the water within REACH tiles of it (the nearest water tile's), or None.
     pub(crate) fn fx_water_near(&mut self) {
         let t = &self.terrain;
@@ -97,6 +112,10 @@ impl App {
         let mvp = proj.mul(mv).0;
         let (rx, ry, rz) = (m[0], m[4], m[8]);
         let (ux, uy, uz) = (m[1], m[5], m[9]);
+        // no water in sight: nothing to mirror
+        if !puddles && !self.fx_water_in_sight(&mvp) {
+            return None;
+        }
         let smooth = crate::enhanced::smooth_motion();
         let water = sg_core::course::t::WATER as i32;
         // what is mirrored: standing sprites near water, not in it (the water's own sprites), on or just off the screen
@@ -138,7 +157,8 @@ impl App {
         // the target: half the frame's size (low quality: a third, high: full)
         let s = crate::fx::settings();
         let div = [3.0, 2.0, 1.0][s.quality.min(2) as usize];
-        let size = ((self.draw_w / div).ceil().max(1.0) as u32, (self.draw_h / div).ceil().max(1.0) as u32);
+        let (cw, ch) = crate::fx::course_size(self.draw_w, self.draw_h);
+        let size = ((cw / div).ceil().max(1.0) as u32, (ch / div).ceil().max(1.0) as u32);
         let slot = if puddles { &mut self.fx.puddle_reflect } else { &mut self.fx.reflect };
         if slot.is_some_and(|r| r.2 != size) {
             if let Some((t, p, _)) = slot.take() {
@@ -162,7 +182,7 @@ impl App {
         };
         g.flush();
         let back = self.fx.pass_now;
-        g.ctx.end_render_pass();
+        g.ctx.pause_render_pass();
         g.ctx.begin_pass(Some(pass), PassAction::clear_color(0.0, 0.0, 0.0, 0.0));
         // blurred by the ripples anyway: the pixel-art scaler is not worth its cost here
         crate::fx::pause_scaler(true);

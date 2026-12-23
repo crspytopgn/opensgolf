@@ -485,6 +485,12 @@ pub fn set_render_size(size: Option<(f32, f32)>) {
     RENDER_SIZE.with(|r| r.set(size));
 }
 
+/// The size of the picture the course is being drawn at, for the targets that go with it (the shadows, the reflections):
+/// the window's, or less with a lower render resolution (render_scale.rs).
+pub(crate) fn course_size(w: f32, h: f32) -> (f32, f32) {
+    render_size().map_or((w, h), |(rw, rh)| (rw.min(w), rh.min(h)))
+}
+
 /// The size of the target being drawn when it is not the window (None: the window).
 pub fn render_size() -> Option<(f32, f32)> {
     RENDER_SIZE.with(|r| r.get())
@@ -551,6 +557,7 @@ pub(crate) fn theme_look(exe_theme: u8) -> &'static Look {
 // ---- GPU state (in Gfx) -------------------------------------------------------------------------------------------------------
 
 #[repr(C)]
+#[derive(PartialEq)]
 pub(crate) struct ScalerUniforms {
     pub(crate) mvp: [f32; 16],
     pub(crate) sp: [f32; 4],
@@ -588,6 +595,7 @@ struct GroundUniforms {
     fx2: [f32; 4],
     fx3: [f32; 4],
     fx4: [f32; 4],
+    shade: [f32; 4],
 }
 
 #[repr(C)]
@@ -732,8 +740,9 @@ impl FxGpu {
             ("fx2", Float4),
             ("fx3", Float4),
             ("fx4", Float4),
+            ("shade", Float4),
         ];
-        let ground_images = ["tex", "lmap", "clouds", "fxmap", "reflt", "prefl"];
+        let ground_images = ["tex", "lmap", "clouds", "fxmap", "reflt", "prefl", "shmask"];
         let terrain_sh = shader(ctx, glsl::GROUND_VS, &glsl::terrain_fs(), &ground_images, &ground_uniforms);
         let water_sh = shader(ctx, glsl::GROUND_VS, &glsl::water_fs(), &ground_images, &ground_uniforms);
         let shade_sh = shader(ctx, glsl::SHADE_VS, &glsl::shade_fs(), &["mask"], &[("tint", Float4)]);
@@ -877,32 +886,29 @@ pub fn baked_for(ctx: &dyn RenderingBackend, batch: &[Vert], tex: TextureId, u: 
         return None;
     }
     let scale = crate::gfx::batch_scale(ctx, batch, tex, u)?;
-    crate::fx_bake::lookup(ctx, tex, scale, colours).map(|(t, _)| t)
+    crate::fx_bake::lookup(ctx, tex, scale, colours)
 }
 
-/// Draw state for a batch of flat quads drawn with the scaler: sets the pipeline, bindings and uniforms and returns true, or
-/// returns false (the caller draws the classic way) when the picture is not magnified, is text, or the batch is not quads.
+/// Draw state for a batch of flat quads drawn with the scaler: the pipeline and uniforms, or None (the
+/// caller draws the classic way) when the picture is not magnified, is text, or the batch is not quads.
 /// The magnification is measured on the batch's first quad edge (its first two vertices). `colours`: how the texture holds
 /// its colours (TEX_STRAIGHT, TEX_PREMUL or TEX_SDF; with the last two the batch's vertex colours are premultiplied and the
 /// output is too).
-#[allow(clippy::too_many_arguments)]
-pub fn apply_scaler(
+pub(crate) fn scaler_draw(
     ctx: &mut Box<dyn RenderingBackend>,
     fx: &mut Option<Box<FxGpu>>,
     batch: &[Vert],
-    vb: BufferId,
-    ib: BufferId,
     tex: TextureId,
     u: &Uniforms,
     colours: u8,
-) -> bool {
+) -> Option<(Pipeline, ScalerUniforms)> {
     if batch.len() < 6 || PLAIN.with(|p| p.borrow().contains(&tex)) {
-        return false;
+        return None;
     }
     let (tw, th) = ctx.texture_size(tex);
-    let Some(scale) = crate::gfx::batch_scale(&**ctx, batch, tex, u) else { return false };
+    let scale = crate::gfx::batch_scale(&**ctx, batch, tex, u)?;
     if scale < 1.05 {
-        return false;
+        return None;
     }
     // edge-directed rules need room to show; at low magnifications and on the lowest quality the sharp filter does it (the
     // Smooth filter interpolates, so it already helps from a little magnification on)
@@ -915,19 +921,16 @@ pub fn apply_scaler(
     if fx.is_none() {
         *fx = Some(Box::new(FxGpu::new(&mut **ctx)));
     }
-    let Some(f) = fx.as_deref() else { return false };
-    // the Smooth filter's picture made once at about this size (fx_bake.rs): drawn as a plain premultiplied picture
+    let f = fx.as_deref()?;
     let (straight, pm) = if mode == SCALER_SMOOTH { (&f.smooth, &f.smooth_pm) } else { (&f.scaler, &f.scaler_pm) };
-    ctx.apply_pipeline(if colours != TEX_STRAIGHT { pm } else { straight });
-    ctx.apply_bindings(&Bindings { vertex_buffers: vec![vb], index_buffer: ib, images: vec![tex] });
-    ctx.apply_uniforms(UniformsSource::table(&ScalerUniforms {
+    let uniforms = ScalerUniforms {
         mvp: u.mvp,
         sp: [tw as f32, th as f32, scale, mode as f32],
         alpha_ref: u.alpha_ref,
         soft: if mode != SCALER_SHARP { SOFT_EDGE.with(|s| s.get()) } else { SOFT_SHARP.with(|s| s.get()) },
         pm: colours as f32,
-    }));
-    true
+    };
+    Some((if colours != TEX_STRAIGHT { *pm } else { *straight }, uniforms))
 }
 
 // ---- world state (in App) -----------------------------------------------------------------------------------------------------
@@ -1289,6 +1292,8 @@ impl App {
             self.fx_detail_map(g);
         }
         let detail = self.fx.detail.unwrap_or_else(|| gpu(g).no_detail);
+        // the shadows cast on the ground, which the water draws on itself (fx_shadow.rs)
+        self.fx_cast_shadows(g, &Uniforms::flat(proj, mv));
         // what stands round the water, drawn mirrored for the water shader (fx_reflect.rs)
         let reflt = if s.reflections && self.fx.has_water() { self.fx_reflections(g, proj, mv, false) } else { None };
         // and everything on the screen mirrored about its own feet, for the puddles (fx_reflect.rs, fx_glsl.rs `wetted`)
@@ -1342,14 +1347,16 @@ impl App {
                 1.0 / (upp * 1.6).max(0.05),
             ],
             fx4: [0.0; 4],
+            shade: self.fx_water_shade(px.0),
         };
         let has_reflt = reflt.is_some();
         let reflt = reflt.unwrap_or_else(|| gpu(g).no_reflection);
         let prefl = prefl.unwrap_or_else(|| gpu(g).no_reflection);
-        let imgs = |t: TextureId| [t, lm, clouds, detail, reflt, prefl];
+        let cast = self.fx_cast_mask().unwrap_or(g.white);
+        let imgs = |t: TextureId| [t, lm, clouds, detail, reflt, prefl, cast];
         // the mowing stripes (fx_mow.rs): the terrain shader does not read the reflections, so their map takes that slot
         let mow = if s.mowing { self.fx_mow_map(g) } else { None };
-        let ground_imgs = |t: TextureId| [t, lm, clouds, detail, mow.unwrap_or(reflt), prefl];
+        let ground_imgs = |t: TextureId| [t, lm, clouds, detail, mow.unwrap_or(reflt), prefl, cast];
         let mut u = u;
         if mow.is_some() {
             u.fx4 = self.fx_mow_uniform(upp);
@@ -1414,7 +1421,7 @@ impl App {
             ubw.params[2] = 0.0;
             ubw.fx3[0] = 0.0;
             ubw.fx3[2] = 0.0;
-            let land = |t: TextureId| [t, p.no_lightmap, clouds, detail, reflt, prefl];
+            let land = |t: TextureId| [t, p.no_lightmap, clouds, detail, reflt, prefl, cast];
             let white = g.white;
             let b = &self.beyond;
             if let Some(m) = &b.far {
@@ -1427,7 +1434,12 @@ impl App {
                 g.draw_mesh_with(&p.ground_overlay, m, &land(white), UniformsSource::table(&ub));
             }
             if let (Some(m), Some(wt)) = (&b.water, open_water) {
-                g.draw_mesh_with(&p.water_overlay, m, &[wt, p.sea_lightmap, clouds, detail, reflt, prefl], UniformsSource::table(&ubw));
+                g.draw_mesh_with(
+                    &p.water_overlay,
+                    m,
+                    &[wt, p.sea_lightmap, clouds, detail, reflt, prefl, cast],
+                    UniformsSource::table(&ubw),
+                );
             }
             self.draw_beyond_haze_tint(g, lit, atm.tinted.then_some(atm.sky_low));
             // the cars, the train and the night's lights out there (fx_beyond_life.rs)

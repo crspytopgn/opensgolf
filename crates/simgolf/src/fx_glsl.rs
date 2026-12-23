@@ -181,7 +181,8 @@ void main() {
 /// drift x, z in world units); cover = (the noise's cloud edge from, to, 0, 0); mist = (density, 0: none; the low ground's
 /// height; 1 / its depth; time) and mist_col its colour. cover.zw is one pixel of the target (for gl_FragCoord).
 /// The newer effects: `fxmap` the detail map (fx_wet.rs), `reflt` the reflections (fx_reflect.rs), fx1..fx3 their settings
-/// (see terrain_fs and water_fs); all are 0 when those effects are off, and then nothing they do runs.
+/// (see terrain_fs and water_fs); all are 0 when those effects are off, and then nothing they do runs. `shmask` the cast
+/// shadows' mask and shade = (the light left in full shadow; pixels per world unit, 0: none), read by the water only.
 const GROUND_FS_HEAD: &str = r#"varying lowp vec4 color;
 varying highp vec2 uv;
 varying highp vec2 lm_uv;
@@ -213,6 +214,8 @@ uniform vec4 fx1;
 uniform vec4 fx2;
 uniform vec4 fx3;
 uniform vec4 fx4;
+uniform sampler2D shmask;
+uniform vec4 shade;
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 p) {
@@ -222,11 +225,12 @@ float noise(vec2 p) {
     return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
 }
 
-// how much of the sun the drifting clouds let through
+// how much of the sun the drifting clouds let through (cloud_k: how much of a cloud's shadow shows; less on water)
+float cloud_k = 1.0;
 float cloud_sun() {
     if (cloud.x <= 0.0) return 1.0;
     float n = texture2D(clouds, (w_pos.xz + cloud.zw) * cloud.y).r;
-    return 1.0 - cloud.x * smoothstep(cover.x, cover.y, n);
+    return 1.0 - cloud.x * cloud_k * smoothstep(cover.x, cover.y, n);
 }
 
 // mist lying in low ground, in hollows (the occlusion) and over water, drifting
@@ -495,7 +499,14 @@ void main() {
     bool own = fx4.x > 0.5;
     if (own && tc.a < 0.01) discard;
     vec4 c = tc * color;
+    // the hollows' shade (the occlusion) is the bed's: the surface over it is level and open to the sky; and the land's own
+    // shadow, as every shadow, is fainter on water
+    float hill = lm.r;
+    lm.rg = mix(lm.rg, vec2(1.0), vec2(0.55, 0.85) * clamp((lm.b - 0.5) * 12.0, 0.0, 1.0));
+    // a cloud's shadow hardly dims the water's own colour, most of which is the sky's; the sparkle goes under it (below)
+    cloud_k = 0.45;
     c.rgb *= light(lm);
+    cloud_k = 1.0;
     // where the picture is the water itself and not its bank (rocks, grass, sand drawn into the edge pieces): close to the
     // texture's own middle colour, read from a small mip level
     vec3 ref = texture2D(tex, vec2(0.5, 0.5), 5.0).rgb;
@@ -539,13 +550,31 @@ void main() {
         lo = (tr1 * (0.4 + 0.6 * many) + 0.7 * tr2 * many) * amp;
         g += wd * (hi - lo) * 0.10;
     }
+    // the shadows cast on the water (fx_shadow.rs): softer than on the ground and bent by the ripples. They dim the water's
+    // own colour, most in the shallows where the bottom shows and hardly out where it is deep, and not the sky mirrored in
+    // it; the sun's web and sparkle are gone inside them, and what lies on the surface (foam, ice) takes them whole
+    vec3 taken = vec3(1.0); // what fx_cast_shade is going to multiply this pixel by
+    vec3 lies = vec3(1.0);
+    float open = 1.0;
+    if (shade.w > 0.0) {
+        vec2 at = gl_FragCoord.xy * cover.zw;
+        taken = mix(shade.rgb, vec3(1.0), texture2D(shmask, at).r);
+        vec2 px = shade.w * cover.zw;
+        vec2 s = at + g * 48.0 * px;
+        vec2 o = 5.0 * px;
+        open = 0.25 * (texture2D(shmask, s + vec2(o.x, 0.4 * o.y)).r + texture2D(shmask, s + vec2(-0.4 * o.x, o.y)).r
+                     + texture2D(shmask, s - vec2(o.x, 0.4 * o.y)).r + texture2D(shmask, s - vec2(-0.4 * o.x, o.y)).r);
+        lies = mix(shade.rgb, vec3(1.0), open);
+        float seen = mix(0.8, 0.4, smoothstep(0.0, 1.6, sd));
+        c.rgb *= mix(vec3(1.0), lies, seen * wet);
+    }
     vec3 n = normalize(vec3(-g.x, 1.0, -g.y));
     vec3 r = reflect(-eye_w, n);
     // calm water reflects the pale sky low down; only slopes turned up catch the deeper colour above
     vec3 sky = mix(sky_low, sky_top, clamp((r.y - 0.62) * 2.5, 0.0, 1.0));
     float fres = clamp(1.0 - dot(n, eye_w), 0.0, 1.0);
     float refl = water.y * (0.55 + 0.9 * fres * fres);
-    float sun = mix(1.0, lm.r, params.y) * cloud_sun();
+    float sun = mix(1.0, hill, params.y) * cloud_sun() * open;
     if (truer) {
         // the theme's own water colour kept: lighter and greener in the shallows, a deeper blue out in the middle, a
         // little richer; the sky it mirrors is the sky's own blue, not its pale horizon, and weaker, so the water does not
@@ -582,7 +611,7 @@ void main() {
     }
     if (wk > 0.0) {
         // the waves' painterly light: crests catch the sky's light, the troughs behind them a little darker
-        vec3 lit = mix(sky_low, vec3(1.0), 0.35) * min(light(lm) * 1.2, vec3(1.0));
+        vec3 lit = mix(sky_low, vec3(1.0), 0.35) * min(light(lm) * 1.2, vec3(1.0)) * lies;
         c.rgb = mix(c.rgb, lit, clamp(hi * 0.36, 0.0, 0.6) * wet);
         c.rgb *= 1.0 - 0.12 * clamp(lo, 0.0, 1.0) * wet;
     }
@@ -604,7 +633,7 @@ void main() {
     float wash = 0.5 + 0.5 * sin(sd * 38.0 - t * 1.6 + noise(w_pos.xz * 0.05) * 6.0);
     float foam = band * smoothstep(0.45, 0.95, wash * (0.6 + 0.6 * noise(w_pos.xz * 0.12 + t * 0.2)));
     float wetfoam = own ? 1.0 : 1.0 - smoothstep(0.14, 0.40, length(tc.rgb - ref));
-    c.rgb = mix(c.rgb, vec3(0.94, 0.97, 1.0) * light(lm), foam * 0.55 * wetfoam * step(0.0, sd) * (1.0 - ice));
+    c.rgb = mix(c.rgb, vec3(0.94, 0.97, 1.0) * light(lm) * lies, foam * 0.55 * wetfoam * step(0.0, sd) * (1.0 - ice));
     if (fx3.z > 1.5) {
         // the shoreline: two lines of water lapping in and out, the nearer one bright, a wet sheen behind them, and the
         // bank's own sand and grass a little darker where it is wet
@@ -613,7 +642,7 @@ void main() {
         float on = step(0.0, sd) * wetfoam * (1.0 - ice);
         float lap = (1.0 - smoothstep(0.015, 0.05, abs(sd - lw))) * on;
         float lap2 = (1.0 - smoothstep(0.01, 0.04, abs(sd - lw2))) * on * (0.5 + 0.5 * noise(w_pos.xz * 0.08 + t * 0.3));
-        vec3 white = vec3(0.96, 0.99, 1.0) * min(light(lm) * 1.1, vec3(1.0));
+        vec3 white = vec3(0.96, 0.99, 1.0) * min(light(lm) * 1.1, vec3(1.0)) * lies;
         c.rgb = mix(c.rgb, white, lap * 0.72 + lap2 * 0.38);
         c.rgb += (1.0 - smoothstep(0.0, lw, sd)) * on * 0.09;
         c.rgb *= 1.0 - 0.14 * (1.0 - wetfoam) * (1.0 - smoothstep(0.0, 0.45, sd));
@@ -622,13 +651,13 @@ void main() {
         float lw = 0.06 + 0.045 * sin(t * 1.25 + noise(w_pos.xz * 0.02) * 6.28);
         float on = step(0.0, sd) * wetfoam;
         float lap = (1.0 - smoothstep(0.0, 0.04, abs(sd - lw))) * on;
-        c.rgb = mix(c.rgb, vec3(0.95, 0.98, 1.0) * light(lm), lap * fx3.z * 0.6);
+        c.rgb = mix(c.rgb, vec3(0.95, 0.98, 1.0) * light(lm) * lies, lap * fx3.z * 0.6);
         c.rgb += (1.0 - smoothstep(0.0, lw, sd)) * on * 0.07 * fx3.z;
     }
     if (ice > 0.0) {
         // ice: pale and see-through, thicker and whiter towards the bank, patches of clear dark ice and of a dusting of
         // snow, a broad sheen, a few cracks, and a thin broken lip of light where it meets the open water
-        vec3 lit = min(light(lm) * 1.2 + 0.08, vec3(1.0));
+        vec3 lit = min(light(lm) * 1.2 + 0.08, vec3(1.0)) * lies;
         float thick = clamp((reach - edge) / max(reach, 0.3), 0.0, 1.0);
         float dust = smoothstep(0.45, 0.8, noise(w_pos.xz * 0.035 + 9.1) * 0.7 + noise(w_pos.xz * 0.11) * 0.3);
         float clear = smoothstep(0.55, 0.75, noise(w_pos.xz * 0.016 + 2.3)) * (1.0 - dust);
@@ -659,9 +688,18 @@ void main() {
         float y = gl_FragCoord.y * cover.w;
         float a = water.w * pow(smoothstep(0.3, 1.0, y), 1.4);
         float k = a * 0.6 / max(1.0 - a, 0.2);
+        // (less in a shadow, which it would turn black)
+        k *= 0.3 + 0.7 * sun;
         c.rgb = clamp(c.rgb + (c.rgb - sky_low) * k * wet, 0.0, 1.0);
     }
     c.rgb = misty(c.rgb, lm);
+    if (shade.w > 0.0) {
+        // the whole frame's ground is multiplied by the shadows later, what floats on the water and crosses it included: made
+        // up for here where it is the water itself (its colour kept where it would grow brighter than white)
+        vec3 full = c.rgb / max(taken, vec3(0.05));
+        full /= max(max(full.r, max(full.g, full.b)), 1.0);
+        c.rgb = mix(c.rgb, full, wet);
+    }
     gl_FragColor = c;
 }
 "#

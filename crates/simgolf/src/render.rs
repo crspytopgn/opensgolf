@@ -32,6 +32,15 @@ impl Rect {
 /// The pro's aim line's points (map units) and how far up the screen each is drawn (`App::aim_path`).
 pub(crate) type AimPath = (Vec<(i32, i32)>, Vec<f32>);
 
+/// Whether a point in the world is on the screen or within `room` world units of it, `mvp` the (orthographic) view's.
+pub(crate) fn on_screen(mvp: &[f32; 16], p: [f32; 3], room: f32) -> bool {
+    (0..2).all(|k| {
+        let row = [mvp[k], mvp[4 + k], mvp[8 + k]];
+        let at = row[0] * p[0] + row[1] * p[1] + row[2] * p[2] + mvp[12 + k];
+        at.abs() <= 1.0 + room * (row[0] * row[0] + row[1] * row[1] + row[2] * row[2]).sqrt()
+    })
+}
+
 /// CALIBRATED: the decoded light leaves flat ground at about 58% of its texture, but the game's own rendered terrain icons
 /// (Data/<theme>.pcx, e.g. desert sand 223,161,96 against its texture's 234,171,110) show about 95%, so something in the
 /// original's setup brightens it further (not yet found). Ambient and diffuse are scaled to match.
@@ -70,7 +79,16 @@ impl App {
         lit.light_dir = self.light_eye();
         let mut overlay = lit;
         overlay.alpha_ref = 0.04;
+        self.mv = mv.0;
+        self.upp = upp;
+        self.behind_update();
         if crate::fx::active() {
+            // what stands on the course moves on first: its shadows are laid out before the ground is drawn, as the water
+            // draws its own (fx_shadow.rs)
+            if self.show_props && !self.props.is_empty() {
+                self.update_props();
+                self.fx.cast.moved = true;
+            }
             // Enhanced graphics (fx.rs): the sky, the ground with the effects' light, the water shader
             self.fx_draw_ground(g, &proj, &mv, &lit, &overlay);
         } else {
@@ -93,9 +111,6 @@ impl App {
                 g.draw_lying(&b.mesh, b.tex, &overlay, &proj);
             }
         }
-        self.mv = mv.0;
-        self.upp = upp;
-        self.behind_update();
         // the water's glints go onto the frame in the tile loop (0x411574), before the queued sprites
         self.draw_water_glints(g);
         // Enhanced graphics' grass tufts (fx_life.rs), on the ground and under the sprites
@@ -311,7 +326,10 @@ impl App {
         if !self.show_props || self.props.is_empty() {
             return;
         }
-        self.update_props();
+        // (Enhanced graphics has done it before the ground)
+        if !std::mem::take(&mut self.fx.cast.moved) {
+            self.update_props();
+        }
         if self.follow {
             if let Some(gl) = self.club.g.iter().take(sg_core::golfer::SLOTS).find(|g| g.hole > 0 && g.hole < 19) {
                 let (x, z) = self.units_to_world(gl.x, gl.y);
@@ -336,16 +354,8 @@ impl App {
             }
             let (x, z) = if smooth { (shown[i].0, shown[i].1) } else { (p.x, p.z) };
             let y = if p.beyond > 0.0 { self.beyond_height(x, z) } else { self.terrain.height_at(x, z) };
-            // scenery behind a cliff's top, more than half of it hidden
-            if (p.tree || p.scenic || p.ambient) && p.beyond == 0.0 {
-                let (a, b) = self.terrain.tile_of(x, z);
-                let up = self.behind_land(a, b);
-                if up > HEIGHT_STEP {
-                    let tall = p.body.map_or(0.0, |b| self.sprites[b].s.anchor_y as f32) * s * p.scale;
-                    if (up - p.lift) * uy > tall * 0.5 {
-                        continue;
-                    }
-                }
+            if self.behind_cliff(p, x, z) {
+                continue;
             }
             items.push((mv[2] * x + mv[6] * y + mv[10] * z, i));
         }
@@ -366,6 +376,17 @@ impl App {
             };
             // (Enhanced graphics draws whole textures: the atlas is Classic's, atlas.rs)
             let tex = st.id;
+            // Enhanced graphics only: a sprite well off the screen stops here, its picture made and ready for when the view
+            // reaches it (each is a draw of its own there, with more made for its shadow, its colours and its glow). The
+            // room left is several times what the wind, the tilt and the padded pictures move or add.
+            if crate::fx::active() {
+                let ground = if p.beyond > 0.0 { app.beyond_height(p.x, p.z) } else { app.terrain.height_at(p.x, p.z) };
+                let up = if shadow { 0.0 } else { p.lift };
+                let room = 1.5 * (w + h + ax.abs() + ay.abs() + 32.0) * s * p.scale + (p.shift.0.abs() + p.shift.1.abs()) * px * 2.0;
+                if !on_screen(&u.mvp, [p.x, ground + up, p.z], room) {
+                    return;
+                }
+            }
             // Enhanced graphics only: the art's own shadow frame, softened (fx.rs), and a flag's mirrored when the wind blows
             // the flag the other way (fx_nature.rs)
             let flag_shadow = match p.body.filter(|_| shadow && crate::fx::active()) {
@@ -384,6 +405,14 @@ impl App {
             // Enhanced graphics only: the time of day, rain and clouds tint the pre-lit sprite (fx_light.rs); the seasons
             // recolour trees, the wind bends them, lit windows glow at dusk (fx_nature.rs, fx_night.rs)
             let tint = if crate::fx::active() { app.fx_sprite_tint(p.x, p.z, shadow) } else { None };
+            // a rock or ripple in the water is dimmed as the water's shadow over it is (fx_shadow.rs)
+            let tint = match if p.in_water && crate::fx::active() { app.fx_water_dim(p.x, p.z) } else { None } {
+                Some(d) => {
+                    let t = tint.unwrap_or([1.0; 4]);
+                    Some([t[0] * d[0], t[1] * d[1], t[2] * d[2], t[3]])
+                }
+                None => tint,
+            };
             // a tree past the property (beyond.rs): no wind or glow, faded into the haze, and drawn softened below
             let soft = p.beyond > 0.0;
             let tint = if soft {
@@ -626,8 +655,11 @@ impl App {
                 weedy.push((i, kept));
             }
         }
+        // Enhanced graphics' water draws the shadows on itself, fainter than the ground's (fx_shadow.rs): the rocks and ripples
+        // in it are drawn after those are laid on the ground, or they would stand out dark in every shadow
+        let after = crate::fx::active() && self.fx.has_water() && self.fx_cast_mask().is_some();
         for &(_, i) in &items {
-            if self.props[i].flat {
+            if self.props[i].flat && !(after && self.props[i].in_water) {
                 let b = weedy.iter().find(|w| w.0 == i).and_then(|w| w.1).or(self.props[i].body);
                 quad(self, g, b, i, false);
             }
@@ -636,13 +668,19 @@ impl App {
         if crate::fx::active() {
             // the footprints and the buggies' tracks, under the shadows (fx_tracks.rs)
             self.fx_tracks_draw(g, u);
-            self.fx_cast_shadows(g, u, &items, &shown);
+            self.fx_cast_shade(g);
+            for &(_, i) in items.iter().filter(|_| after) {
+                if self.props[i].flat && self.props[i].in_water {
+                    quad(self, g, self.props[i].body, i, false);
+                }
+            }
             // the evening's pools of lamp and window light on the ground (fx_night.rs)
             self.fx_light_pools(g, u);
             // the grass the dawn's sprinklers water (fx_dawn.rs)
             self.fx_sprinkler_wet(g, u);
         }
         let art_shadows = !crate::fx_shadow::hide_art_shadows();
+        let by_water = if crate::fx::active() { std::mem::take(&mut self.fx.cast.by_water) } else { Default::default() };
         // the exe composites each sprite's shadow under its body when it loads them (0x43d740 draws NameShadow.flc, then
         // Name.flc over it, into the same frames), so a sprite's shadow is drawn with it in the depth order: a nearer
         // sprite's shadow falls over a farther sprite
@@ -674,7 +712,8 @@ impl App {
                 g.tris(Mode::Flat, lamps[next_lamp].1, u, &lamps[next_lamp].2);
                 next_lamp += 1;
             }
-            let sh = self.props[i].shadow.filter(|_| art_shadows);
+            // (what stands by the water has cast its shadow with the others: fx_shadow.rs)
+            let sh = self.props[i].shadow.filter(|_| art_shadows && !by_water.contains(&i));
             quad(self, g, sh, i, true);
             if !self.props[i].flat {
                 let b = self.props[i].body;
@@ -688,6 +727,17 @@ impl App {
             g.tris(Mode::Flat, l.1, u, &l.2);
         }
         self.draw_balls(g, u);
+    }
+
+    /// Whether scenery at (x, z) stands behind a cliff's top, more than half of it hidden.
+    pub(crate) fn behind_cliff(&self, p: &Prop, x: f32, z: f32) -> bool {
+        if !(p.tree || p.scenic || p.ambient) || p.beyond != 0.0 {
+            return false;
+        }
+        let (a, b) = self.terrain.tile_of(x, z);
+        let up = self.behind_land(a, b);
+        let tall = p.body.map_or(0.0, |b| self.sprites[b].s.anchor_y as f32) * SPRITE_UNITS_PER_PIXEL * p.scale;
+        up > HEIGHT_STEP && (up - p.lift) * self.mv[5] > tall * 0.5
     }
 
     /// The view of a prop's sprite drawn with the camera turned `quarter` quarter turns.
