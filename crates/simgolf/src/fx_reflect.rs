@@ -45,33 +45,28 @@ pub(crate) fn target(g: &mut Gfx, slot: &mut Option<(TextureId, RenderPass, (u32
 
 /// How a sprite's picture lies in the water, up the screen from its mirrored ground point.
 ///
-/// Anything standing on a point is flipped about that point. A building is flipped about the foot of its front walls, so
-/// that the walls and their windows lie in the water in front of them. The roof slopes away from the viewer and is hidden
-/// behind the walls when seen from lower down, as it is in the water: the picture fades out above them.
-///
-/// The picture is flipped whole about one level. Following the walls' own foot along the ground instead bends whatever
-/// stands before or behind it (a hotel's wing behind its garden leans over), and a flat picture does not say which is which.
-/// Beds and lawns beside the walls, seen from above in the picture, are left out ([`stands`]).
-#[derive(Default)]
+/// Anything standing on a point is flipped about that point. A building is flipped whole about one level, the foot of its
+/// front walls ([`level`]), so that nothing leans. What lies before its walls, a garden or steps, is seen from above and
+/// left out. A wing that stands further back would then hang in the water off the bank, with a gap between: the lowest part
+/// of its walls is drawn out to the edge of the building's lot instead. The roof slopes away from the viewer and is hidden
+/// behind the walls when seen from lower down, as it is in the water: the picture fades out above the walls.
+#[derive(Clone, Default)]
 pub(crate) struct Flipped {
-    /// How a building is flipped; none for the rest.
-    walls: Option<Walls>,
-}
-
-struct Walls {
-    /// The level it is flipped about ([`foot`]), up from its anchor.
-    foot: f32,
-    /// How high above that it starts to fade and is gone ([`walls`]).
+    /// A building's columns, from left to right, measured from its anchor; none for the rest.
+    walls: Vec<Wall>,
+    /// The level it is flipped about, and how high above that it starts to fade and is gone ([`fades`]).
+    level: f32,
     fade: (f32, f32),
-    /// Across the picture, evenly from its left to its right edge: how much of each column shows ([`stands`]).
-    shown: Vec<f32>,
 }
 
-/// What is read from a building's picture for its mirror image, kept in `FxWorld::mirror_feet`.
-#[derive(Clone)]
-pub(crate) struct Outline {
+/// A column of a building's picture: its place across, the foot of its wall (up), where that foot lies in the water (up),
+/// and how much of the column shows ([`stands`]).
+#[derive(Clone, Copy)]
+struct Wall {
+    x: f32,
     foot: f32,
-    shown: Vec<f32>,
+    start: f32,
+    shown: f32,
 }
 
 /// A corner of a mirrored picture: its place (x, y up from the mirrored ground point), its texture's u, v and how much of it
@@ -80,17 +75,25 @@ pub(crate) type Corner = (f32, f32, f32, f32, f32);
 
 /// Where a building `w` wide and `h` high (sprite pixels) starts to fade in the water and where it is gone, above its foot.
 /// How high its walls are is not known: about a third of a picture as wide as it is high, more of a tower, which stands on
-/// less ground (whose depth is drawn as about two thirds of its width).
-fn walls(w: f32, h: f32) -> (f32, f32) {
-    let full = (0.28 * h).max(h - 0.64 * w);
+/// less ground.
+fn fades(w: f32, h: f32) -> (f32, f32) {
+    let full = (0.28 * h).max(h - WALL_SLOPE * w);
     (full, full + 0.24 * h)
 }
 
-/// The foot of a building's front walls, from the lowest pixel of each column of its picture (up from its anchor): the
-/// middle one or a little above it, so that a garden or steps before the walls and the eaves beside them count little.
-fn foot(mut lows: Vec<f32>) -> f32 {
-    lows.sort_by(f32::total_cmp);
-    lows.get(lows.len() * 6 / 10).copied().unwrap_or(0.0)
+/// The slope on the screen of walls that run along the tiles, at the original's angle of about 40 degrees down.
+const WALL_SLOPE: f32 = 0.643;
+
+/// The foot of a building's front walls at `x`, from points that are on it or higher up the walls (x, y up): as low as
+/// those near it, but never steeper than a wall on the ground can run.
+fn foot(points: &[(f32, f32)], x: f32) -> f32 {
+    points.iter().map(|p| p.1 + WALL_SLOPE * (p.0 - x).abs()).fold(f32::MAX, f32::min)
+}
+
+/// The level a building is flipped about, from the lowest pixels of its columns: the middle one or a little above it.
+fn level(mut feet: Vec<f32>) -> f32 {
+    feet.sort_by(f32::total_cmp);
+    feet.get(feet.len() * 6 / 10).copied().unwrap_or(0.0)
 }
 
 /// How much of each column of a building's picture shows in the water, from how tall the columns are: none of one much lower
@@ -105,22 +108,69 @@ fn stands(tall: &[f32]) -> Vec<f32> {
 impl Flipped {
     /// The quads of a picture spanning l..r and b..t; one standing on a point bends as `bend` says (fx_nature.rs `strips`).
     pub(crate) fn quads(&self, l: f32, r: f32, t: f32, b: f32, bend: Bend) -> Vec<[Corner; 4]> {
-        let Some(Walls { foot, fade: (full, gone), shown }) = &self.walls else {
+        let (Some(first), Some(last)) = (self.walls.first(), self.walls.last()) else {
             // fainter towards the top
             let faint = |y: f32| 1.0 - 0.3 * (y / t.max(1e-3)).clamp(0.0, 1.0);
             return strips(l, r, t, b, bend).into_iter().map(|q| q.map(|(x, y, u, v)| (x, -y, u, v, faint(y)))).collect();
         };
-        let columns = (shown.len() - 1).max(1);
-        // a column's points: where it is gone, where it starts to fade, and its lowest
-        let points = |c: usize| {
-            let u = c as f32 / columns as f32;
-            [(foot + gone, 0.0), (foot + full, shown[c]), (b, shown[c])].map(|(y, a)| {
-                let y = y.clamp(b, t);
-                (l + (r - l) * u, 2.0 * foot - y, u, (t - y) / (t - b), a)
+        // (the picture's edges take the columns next to them)
+        let mut walls = vec![Wall { x: l, ..*first }];
+        walls.extend(self.walls.iter().filter(|w| w.x > l && w.x < r));
+        walls.push(Wall { x: r, ..*last });
+        let (full, gone) = (self.level + self.fade.0, self.level + self.fade.1);
+        // a column's points, from where it is gone down to its foot
+        let points = |w: &Wall| {
+            let drawn = w.start - (2.0 * self.level - w.foot);
+            let reach = (2.0 * drawn).max(0.6 * self.fade.1);
+            [0.0, 0.2, 0.4, 0.6, 0.8, 1.0].map(|s| {
+                let y = (gone + (w.foot - gone) * s).max(w.foot).clamp(b, t);
+                let to = 2.0 * self.level - y + drawn * (1.0 - (y - w.foot) / reach).clamp(0.0, 1.0);
+                let a = w.shown * ((gone - y) / (gone - full)).clamp(0.0, 1.0);
+                (w.x, to, (w.x - l) / (r - l), (t - y) / (t - b), a)
             })
         };
-        let columns: Vec<_> = (0..=columns).map(points).collect();
-        columns.windows(2).flat_map(|w| [0, 1].map(|k| [w[0][k], w[1][k], w[1][k + 1], w[0][k + 1]])).collect()
+        let columns: Vec<_> = walls.iter().map(points).collect();
+        let quad = |w: &[[Corner; 6]], k: usize| [w[0][k], w[1][k], w[1][k + 1], w[0][k + 1]];
+        columns.windows(2).flat_map(|w| (0..5).map(|k| quad(w, k)).collect::<Vec<_>>()).collect()
+    }
+
+    /// How a building's picture lies in the water, its anchor at `ax`, `ay` pixels, on a lot `tiles` across.
+    fn building(img: &sg_core::assets::Rgba, ax: f32, ay: f32, tiles: f32) -> Flipped {
+        let (w, h) = (img.w as usize, img.h as usize);
+        let rows = crate::views::outline_rows(w, h, &img.px);
+        let x = |c: usize| (c * w.saturating_sub(1) / crate::views::BASE_COLUMNS) as f32 - ax;
+        // the walls' windows tell where they stand, whatever grows before them; else the lowest pixels
+        let points = crate::fx_night::under_windows(img);
+        let points: Option<Vec<_>> = points.map(|p| p.iter().map(|p| (p.0 - ax, ay - p.1)).collect());
+        // (column, foot, height above it)
+        let wall = |c: usize| {
+            let (low, high) = rows[c]?;
+            let foot = points.as_ref().map_or(f32::MIN, |p| foot(p, x(c))).max(ay - low);
+            // (up over a lawn between a bed and the wall behind it, which is not in the picture)
+            let solid = |y: usize| img.px[(y * w + (x(c) + ax) as usize) * 4 + 3] > 32;
+            let row = (0..(ay - foot).clamp(0.0, h as f32) as usize).rev().find(|&y| solid(y));
+            let foot = row.map_or(foot, |y| foot.max(ay - (y + 1) as f32));
+            Some((x(c), foot, (ay - high - foot).max(0.0)))
+        };
+        let found: Vec<_> = (0..rows.len()).filter_map(wall).collect();
+        let level = level(rows.iter().flatten().map(|r| ay - r.0).collect());
+        let shown = stands(&found.iter().map(|w| w.2).collect::<Vec<_>>());
+        // the near edges of the lot, where the bank can begin
+        let half = tiles * TILE_SIZE * std::f32::consts::FRAC_1_SQRT_2 / SPRITE_UNITS_PER_PIXEL;
+        let edge = |x: f32| WALL_SLOPE * (x.abs() - half).min(0.0);
+        let wall = |(&(x, foot, tall), shown): (&(f32, f32, f32), f32)| {
+            let start = (2.0 * level - foot).max(edge(x));
+            // (a low one drawn out over more than its own height is no wall)
+            let drawn = start - (2.0 * level - foot);
+            Wall { x, foot, start, shown: shown * ((tall - drawn) / (0.3 * tall).max(1.0)).clamp(0.0, 1.0) }
+        };
+        Flipped { walls: found.iter().zip(shown).map(wall).collect(), level, fade: fades(w as f32, h as f32) }
+    }
+
+    /// The same, `k` times as large.
+    fn scaled(&self, k: f32) -> Flipped {
+        let wall = |w: &Wall| Wall { x: w.x * k, foot: w.foot * k, start: w.start * k, shown: w.shown };
+        Flipped { walls: self.walls.iter().map(wall).collect(), level: self.level * k, fade: (self.fade.0 * k, self.fade.1 * k) }
     }
 }
 
@@ -135,21 +185,9 @@ impl App {
         let sp = &self.sprites[si].s;
         // (the same in every frame of a view, or it would jump as a mill's wheel turns)
         let fi = sp.frame_index(view, 0);
-        let Outline { foot, shown } = self
-            .fx
-            .mirror_feet
-            .entry((si, fi))
-            .or_insert_with(|| {
-                let img = sp.frame(fi);
-                let rows = crate::views::outline_rows(img.w as usize, img.h as usize, &img.px);
-                Outline {
-                    foot: foot(rows.iter().flatten().map(|r| sp.anchor_y as f32 - r.0).collect()),
-                    shown: stands(&rows.iter().map(|r| r.map_or(0.0, |r| r.0 - r.1)).collect::<Vec<_>>()),
-                }
-            })
-            .clone();
-        let (full, gone) = walls(sp.w as f32, sp.h as f32);
-        Flipped { walls: Some(Walls { foot: foot * k, fade: (full * k, gone * k), shown }) }
+        let kept = self.fx.mirror_feet.entry((si, fi));
+        let read = || Flipped::building(&sp.frame(fi), sp.anchor_x as f32, sp.anchor_y as f32, p.foot);
+        kept.or_insert_with(read).scaled(k)
     }
 
     /// Whether any of the course's water is on the screen (or just off it), `mvp` the view's.
@@ -391,16 +429,26 @@ mod tests {
 
     #[test]
     fn a_buildings_walls_are_mirrored_from_their_feet() {
-        // walls standing at about -20, a garden before them and the eaves beside them
-        let foot = foot(vec![60.0, -20.0, -22.0, -18.0, -20.0, -60.0, -55.0, -20.0, -21.0, 40.0]);
-        assert_eq!(foot, -20.0);
-        let q = Flipped { walls: Some(Walls { foot, fade: (50.0, 100.0), shown: vec![1.0, 1.0] }) }.quads(-90.0, 80.0, 140.0, -60.0, STILL);
-        // two quads, meeting: fading, then the wall whole, 50 up it 50 down in the water
-        assert_eq!(q.len(), 2);
-        assert_eq!((q[0][0].1, q[0][0].4), (-120.0, 0.0));
-        assert_eq!((q[1][0].1, q[1][0].4), (-70.0, 1.0));
-        assert_eq!((q[0][3], q[0][2]), (q[1][0], q[1][1]));
-        assert_eq!((q[1][2].0, q[1][2].1, q[1][2].2, q[1][2].3), (80.0, 20.0, 1.0, 1.0));
+        // most walls stand at about -20, a garden before them and the eaves beside them
+        assert_eq!(level(vec![60.0, -20.0, -22.0, -18.0, -20.0, -60.0, -55.0, -20.0, -21.0, 40.0]), -20.0);
+        // one wall on that level, and one further back whose foot would lie at -60, 50 off the bank
+        let wall = |x, foot, start| Wall { x, foot, start, shown: 1.0 };
+        let f = Flipped { walls: vec![wall(-50.0, -20.0, -20.0), wall(50.0, 20.0, -10.0)], level: -20.0, fade: (50.0, 100.0) };
+        let q = f.quads(-50.0, 50.0, 140.0, -60.0, STILL);
+        let (left, right) = (q[q.len() - 1][3], q[q.len() - 1][2]);
+        assert_eq!((left.0, left.1, left.4), (-50.0, -20.0, 1.0));
+        assert_eq!((right.0, right.1, right.3), (50.0, -10.0, 0.6), "drawn out to the bank");
+        // both are gone at the same height, where nothing is drawn out
+        assert_eq!((q[0][0].1, q[0][0].4, q[0][1].1, q[0][1].4), (-120.0, 0.0, -120.0, 0.0));
+        assert!(q.iter().all(|c| c[0].1 < c[3].1 && c[1].1 < c[2].1), "and nothing folds over");
+    }
+
+    #[test]
+    fn walls_stand_below_their_windows() {
+        // two windows of one wall and one of an upper floor
+        let points = [(0.0, -30.0), (20.0, -30.0 + 20.0 * WALL_SLOPE), (0.0, 10.0)];
+        assert_eq!(foot(&points, 0.0), -30.0);
+        assert!((foot(&points, 40.0) - (-30.0 + 40.0 * WALL_SLOPE)).abs() < 1e-3);
     }
 
     #[test]

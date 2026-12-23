@@ -225,6 +225,19 @@ fn marked_windows(img: &Rgba) -> Option<Vec<Mark>> {
     Some(list.iter().map(|m| Mark { win: Window { x: m.win.x + x0, y: m.win.y + y0, ..m.win }, ..*m }).collect())
 }
 
+/// Where the walls of a building frame come near the ground: a point (x, y) in the frame's pixels under either side of each
+/// window, a sill's height below it. The windows of the upper floors are among them. None without windows in its walls.
+pub(crate) fn under_windows(img: &Rgba) -> Option<Vec<(f32, f32)>> {
+    let upright = |m: &&Mark| !matches!(m.glass, Glass::Quad(_) | Glass::Blue);
+    let windows = match marked_windows(img) {
+        Some(marked) => marked.iter().filter(upright).map(|m| m.win).collect(),
+        None => find_windows(img),
+    };
+    let under = |w: &Window| [0, w.w - 1].map(|c| ((w.x + c) as f32, w.top(c) as f32 + 1.9 * w.h as f32));
+    let points: Vec<_> = windows.iter().flat_map(under).collect();
+    (!points.is_empty()).then_some(points)
+}
+
 /// The glass of a marked window, as pixel indices into the frame.
 fn marked_glass(img: &Rgba, m: &Mark) -> Vec<usize> {
     let (ww, wh) = (m.win.w as usize, m.win.h as usize);
