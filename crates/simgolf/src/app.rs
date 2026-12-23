@@ -3229,11 +3229,11 @@ impl App {
                         self.econ.earn_to(col, units as f64 * Economy::UNIT);
                     }
                 }
-                golf::Event::Message { text, speaker, priority } => {
+                golf::Event::Message { text, speaker, priority, face } => {
                     if !text.is_empty() {
                         // the club already refused what the busy ticker would refuse; a negative priority still delays it
                         println!("[{:6.1}s] {text}", self.sim_time);
-                        self.post_message(&text, if priority < 0 { priority } else { 1 }, speaker);
+                        self.post_message_as(&text, if priority < 0 { priority } else { 1 }, speaker, face);
                     }
                 }
                 // a hole of Course B (sg_core::second) counts in the takings, not in Course A's hole figures and graphs

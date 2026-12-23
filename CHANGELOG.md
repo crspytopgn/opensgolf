@@ -12,6 +12,14 @@ Enhanced graphics and HD.
 
 - **Grass tufts when zoomed out** (Enhanced graphics): the tufts in the rough now stay in view, in scale with the course,
   however far out you zoom, instead of fading away.
+- **View Story page:** the last round button no longer cuts a square out of the partner's portrait.
+- **Customise Golfer:** pointing at a round button no longer cuts a square out of a custom face beside it, and the face
+  picker's arrows no longer cover the top of a tall face.
+- **Faces that match the news:** the golfer beside a message at the top of the screen, or beside a great shot's photo, now
+  looks happy at good news and upset at bad news. The original showed whatever that golfer last felt, so someone could
+  beam while quitting or scowl while joining your club, and the face could change halfway through the message.
+- **Bigger faces when you point at a golfer:** the name tag under the pointer (with *People screen, name tags and live
+  scorecards* on) shows the golfer's face three times as large, so you can see how they feel at a glance.
 
 ## 0.9.27 (22 December 2026)
 

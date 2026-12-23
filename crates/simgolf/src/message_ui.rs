@@ -11,7 +11,7 @@
 
 use crate::app::*;
 use crate::gfx::Gfx;
-use crate::screens_ui::{top, BODY};
+use crate::screens_ui::{top, Look, BODY};
 use crate::ui::{rgb, text_width, Screen as Ui};
 use sg_core::lang::{tr, trf};
 use sg_core::staff;
@@ -49,6 +49,8 @@ pub struct Ticker {
     pub text: String,
     /// Who says it (0x4c2e08): see `sg_core::golfer::Event::Message`.
     pub speaker: i32,
+    /// The speaking golfer's face, as the message was posted (`App::message_look`).
+    pub look: Option<Look>,
     /// A message is up (0x569498).
     pub showing: bool,
     /// Frames before a delayed message appears (0x5694a4, set from a negative priority).
@@ -67,7 +69,18 @@ pub struct Ticker {
 
 impl Default for Ticker {
     fn default() -> Self {
-        Ticker { text: String::new(), speaker: NOBODY, showing: false, delay: 0, left: 0, slide: 0, frame: None, frames: 0, wall: 0.0 }
+        Ticker {
+            text: String::new(),
+            speaker: NOBODY,
+            look: None,
+            showing: false,
+            delay: 0,
+            left: 0,
+            slide: 0,
+            frame: None,
+            frames: 0,
+            wall: 0.0,
+        }
     }
 }
 
@@ -225,15 +238,31 @@ impl App {
 
     /// Posts a ticker message (0x40cb00); see `Ticker::post`.
     pub fn post_message(&mut self, text: &str, priority: i32, speaker: i32) -> bool {
+        self.post_message_as(text, priority, speaker, None)
+    }
+
+    /// `post_message` with the face its words call for (`sg_core::golfer::face`; None the golfer's own now).
+    pub fn post_message_as(&mut self, text: &str, priority: i32, speaker: i32, face: Option<u8>) -> bool {
         let card = self.card.is_some();
         crate::ui::log_text(text);
+        let look = self.message_look(speaker, face);
         let ok = self.ticker.post(text, priority, speaker, self.difficulty, card);
         if ok {
             self.last_message = text.to_string();
+            self.ticker.look = look;
         }
         // the extras' message history and the ticker's Show button (extras.rs, history_ui.rs)
-        self.keep_message(text, speaker, ok);
+        self.keep_message(text, speaker, look, ok);
         ok
+    }
+
+    /// The face beside a message said by golfer `speaker`: the one its words call for, else the golfer's own as it is
+    /// posted. The original draws the golfer's newest reaction on every frame, whatever the message says: None, with "Fix
+    /// the original game's bugs" off (docs/FIXES.md 19), or when no golfer speaks.
+    pub fn message_look(&self, speaker: i32, face: Option<u8>) -> Option<Look> {
+        let g = usize::try_from(speaker).ok().filter(|&g| crate::enhanced::fix_bugs() && g < self.club.g.len())?;
+        let base = face.map_or_else(|| self.club.attitude(g), i32::from);
+        Some(Look { base: base as usize, more: Some(self.club.expression_as(g, base)) })
     }
 
     /// Repeat Last Message ('?' and the Information menu). With a golfer card open the exe's '?' opens Customise instead,
@@ -252,8 +281,8 @@ impl App {
             self.ticker.wall = self.clock;
         }
         let Some(arg) = self.ticker.frame else { return };
-        let (text, speaker) = (self.ticker.text.clone(), self.ticker.speaker);
-        self.message_box(g, s, X, Y, arg, &text, speaker);
+        let (text, speaker, look) = (self.ticker.text.clone(), self.ticker.speaker, self.ticker.look);
+        self.message_box(g, s, X, Y, arg, &text, speaker, look);
         // OpenSGolf extras (extras.rs): the Show button of a message about a place, in the box's lower right corner
         if arg < 0 || speaker != NOBODY {
             if let Some(b) = self.ticker_show_button() {
@@ -342,7 +371,7 @@ impl App {
     /// 42-43 and 58-59 (15 per line instead of per break put them 15 lower); and the great-shot box of four lines beside the
     /// pro's face (p1 3001) has its text rows 25 to 79 below the frame's top, as here (16 per line would put them 1 lower).
     #[allow(clippy::too_many_arguments)]
-    pub fn message_box(&self, g: &mut Gfx, s: &Ui, x: f32, y: f32, arg: i32, text: &str, speaker: i32) {
+    pub fn message_box(&self, g: &mut Gfx, s: &Ui, x: f32, y: f32, arg: i32, text: &str, speaker: i32, look: Option<Look>) {
         let talk = speaker != NOBODY;
         let rows = lines(text, if talk { 0x25 as f32 * 8.0 } else { 0x2c as f32 * 8.0 });
         let h0 = text_h(rows.len());
@@ -370,7 +399,7 @@ impl App {
             }
             return;
         }
-        self.speaker_picture(g, s, speaker, x, y);
+        self.speaker_picture(g, s, speaker, look, x, y);
         let mut ty = y + 16.0;
         if h0 < 96.0 {
             // C division: toward zero
@@ -417,14 +446,15 @@ impl App {
     }
 
     /// The speaker's picture left of the text; (x, y) is the box origin after the speaker offset.
-    fn speaker_picture(&self, g: &mut Gfx, s: &Ui, speaker: i32, x: f32, y: f32) {
+    fn speaker_picture(&self, g: &mut Gfx, s: &Ui, speaker: i32, look: Option<Look>, x: f32, y: f32) {
         if speaker >= 0 {
-            // the speaker's ball portrait: their head, gender and newest reaction (0x45c200 ball mode)
+            // the speaker's ball portrait: their head and gender, with the message's face, else their
+            // newest reaction (0x45c200 ball mode)
             let gi = speaker as usize;
             if let Some(gg) = self.club.g.get(gi) {
                 let id = gg.roster.max(0) as usize;
                 let p = self.club.roster.get(id).cloned().unwrap_or_default();
-                self.art.ball_head(g, s, p.female(), p.head_index(id), self.golfer_face(gi), x - 50.0, y - 40.0);
+                self.art.ball_head(g, s, p.female(), p.head_index(id), look.unwrap_or_else(|| self.golfer_face(gi)), x - 50.0, y - 40.0);
             }
         } else if (-14..=-6).contains(&speaker) {
             // a building kind's picture (the sprite object 0x53df84 + 0xb0 * (kind - 6)): DERIVED to be the first cut of the
