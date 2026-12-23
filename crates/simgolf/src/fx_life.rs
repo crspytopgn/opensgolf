@@ -234,11 +234,9 @@ impl App {
     }
 
     /// Grass tufts: small clumps of soft blades standing up from the rough round the view, in the rough's own colours, the
-    /// tips swaying with the wind. They are sized with the sprites, so they keep their place in the scene at every zoom, and
-    /// fade away as the view goes out to the original's middle level, where they would be specks.
+    /// tips swaying with the wind. They are sized with the sprites, so they keep their place in the scene at every zoom.
     pub(crate) fn fx_grass(&mut self, g: &mut Gfx, u: &Uniforms) {
-        let fade = smoothstep(0.5, 0.75, self.art_scale());
-        if !crate::fx::settings().grass || self.land.is_none() || fade <= 0.0 {
+        if !crate::fx::settings().grass || self.land.is_none() {
             return;
         }
         let (Some(rough), Some(deep)) = (self.ground_colour(TT_ROUGH, 0), self.ground_colour(TT_DEEP_ROUGH, 0)) else { return };
@@ -301,7 +299,7 @@ impl App {
                     let shade = 0.92 + 0.16 * hash(hs, 60 + k);
                     let tint = self.fx_sprite_tint(x, z, false).unwrap_or([1.0; 4]);
                     let b = shade * TUFT_BRIGHT;
-                    let col = [base[0] * b * tint[0], base[1] * b * tint[1], base[2] * b * tint[2], fade];
+                    let col = [base[0] * b * tint[0], base[1] * b * tint[1], base[2] * b * tint[2], 1.0];
                     // one of the tufts, as it is or mirrored; the root stays put and the tips lean
                     let pick = (hash(hs, 100 + k) * TUFTS as f32 * 2.0) as usize;
                     let (u0, u1) = tuft_uv(pick / 2 % TUFTS);

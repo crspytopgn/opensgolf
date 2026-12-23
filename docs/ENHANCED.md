@@ -101,7 +101,7 @@ decoded terrain light (`sg_core::terrain::Lighting`, `light_direction`) and the 
 | Evening lights (`evening-lights`) | on | With the time of day: lit windows, lamps with pools of light and fireflies at dusk (see *Evening lights*). |
 | Seasons (`seasons`) | on | Blossom and fresh greens in spring, autumn colours in September and October, frost on spring and autumn mornings (see *Seasons*). |
 | After the rain (`after-rain`) | on | With rain: wet, glossy ground and puddles during and after a rainy day, now and then a rainbow (see *After the rain*). |
-| Grass tufts (`grass`) | on | Small tufts of soft grass blades in the colours of the theme's own rough, standing up from the rough and the deep rough and swaying in the wind; none on fairways, greens or tees. They are sized with the sprites and fade away as the view goes out to the original's middle zoom level (see *Life on the course*). |
+| Grass tufts (`grass`) | on | Small tufts of soft grass blades in the colours of the theme's own rough, standing up from the rough and the deep rough and swaying in the wind; none on fairways, greens or tees. They are sized with the sprites at every zoom (see *Life on the course*). |
 | Lightning (`lightning`) | off | Flashes and distant flicker in heavy rain where the climate is wet (see *Climate*), never in the desert. |
 | Heat waves (`heat`) | off | On a desert course's hot summer days: a warm, bleached light through the midday hours, a warm heat haze over the distance, and on the hottest days parched, straw-tinted grass that greens again once the heat breaks (see *Heat waves*). |
 | Sharpen (`sharpen`) | on | Contrast-adaptive sharpening of the finished picture: the art's own detail (the grass, the trees' leaves, the roofs) comes out crisper on large screens, strongest where the picture is soft and never past its own colours, so no halos. Desktop only, with the other post-processing. |
@@ -255,14 +255,30 @@ it without errors.
 Every standing sprite (trees, buildings, flags, people, animals; not ground overlays such as building bases and flower
 beds, not the water's own sprites) can cast its outline onto the ground. The outline is the sprite's frame read as a
 shape: padded, and blurred more the higher a row is above the sprite's ground point (a penumbra that widens away from the
-base), cached per frame. It is drawn as two quads lying on the ground: the part of the picture above the ground point is
-sheared along the shadow's direction (a point *c* up the picture stands *c* / (the eye's up axis' height) above the ground,
-and its shadow lies that height times the shadow's length away), the part below it (a building's front step, a tree's
-roots) stays where it is on the ground. A flier's shadow is carried away by its height. The outlines go into a mask (a
-render target at half the screen's size, white, darkened under each outline, so overlapping shadows do not darken the
-ground twice), which a full-screen pass multiplies into the frame with a cool shade colour, after the ground and its
-overlays and before any sprite, and only where ground was drawn (its quad sits at the far end of the depth range with
-the test "greater", so the sky and the black beyond the map are left alone).
+base), cached per frame. It is laid on the ground: the part of the picture above the ground point is sheared along the
+shadow's direction (a point *c* up the picture stands *c* / (the eye's up axis' height) above the ground, and its shadow lies
+that height times the shadow's length away), the part below it (a building's front step, a tree's roots) stays where it is on
+the ground. A flier's shadow is carried away by its height.
+
+A picture is flat, so sheared as it is its shadow would thin to a line whenever the sun stands to the left or right of the
+screen (sunset). The part above the ground point is therefore cast in eight bands, each row taken as a round slice about the
+middle of the shape there, 0.8 times as deep as it is wide: its shadow lies across the sun's direction and is as wide as that
+slice looks from the sun, never under 0.8 of the picture's width. With the sun behind or in front of the viewer that is the
+picture's own outline.
+
+The shadows follow the ground: over slopes and steps each is cut along the tiles, every piece at its tile's own height, and
+it ends where the land does, so none hangs down the cliff or in the sky (with the *Beyond your land* extra's blurred land it
+goes on past the property).
+A tile hidden behind higher land takes no shadow, so none shows through a hill.
+
+The art's own painted shadows (below) end at the land too: near an edge each is cut to the parts with land behind them on the
+screen (`SeenLand`, kept while the view's turn and the ground stay the same), hills and steps included, and a ball out past the edge loses its shadow. Classic paints them whole over
+the black, as the original does, except with the *Beyond your land* extra's sky.
+
+The outlines go into a mask (a render target at half the screen's size, white, darkened under each outline, so overlapping
+shadows do not darken the ground twice), which a full-screen pass multiplies into the frame with a cool shade colour, after
+the ground and its overlays and before any sprite, and only where ground was drawn (its quad sits at the far end of the depth
+range with the test "greater", which the vendored miniquad applies, so the sky and the black beyond the map are left alone).
 
 **Why the art's shadows stay.** The art has pre-rendered shadow frames (`*Shadow.flc`) for nearly every tree, building and
 person, rendered with the sprites in 3D: they are the right shape for the object's depth, which a 2D outline is not. So
