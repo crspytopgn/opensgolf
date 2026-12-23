@@ -10,9 +10,9 @@ Enhanced graphics and HD.
 
 ## Unreleased
 
-- **Lit windows at night** (Enhanced graphics): only real windows light up now. The stones of the castle and the Links
-  clubhouse, the water mill's wheel, railings and roof edges no longer sparkle with specks of light, and hotels, shops and
-  houses show whole lit windows with their glazing bars.
+- **Lit windows at night** (Enhanced graphics): only real windows light up now, on every original building from every side.
+  The stones of the castle and the Links clubhouse, the water mill's wheel, railings and roof edges no longer sparkle with
+  specks of light. The castle, hotels, shops and houses show whole lit windows.
 
 ## 0.9.27 (22 December 2026)
 
