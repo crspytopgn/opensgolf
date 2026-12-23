@@ -73,6 +73,11 @@ const UNDO_HELP: &str = "STR_PANEL_UNDO_HELP";
 
 // ---- Build Course: the terrain panel -------------------------------------------------------------------------------------------
 
+/// The theme sheets, in the exe's theme order.
+const TERRAIN_SHEETS: [&str; 4] =
+    ["ParkLandTerrainButtons.pcx", "DesertTerrainButtons.pcx", "TropicalTerrainButtons.pcx", "LinksTerrainButtons.pcx"];
+const LAYOUT_SHEETS: [&str; 4] = ["parklands layout.pcx", "desert layout.pcx", "trop layout.pcx", "links layout.pcx"];
+
 /// The 13 tile buttons: top left corner and the exe's tile id, which is also the port's terrain type. Slot k's art is cell k
 /// of the theme's TerrainButtons sheet: 62 x 54 at x = (k > 6 ? 248 : 0) + state * 62, y = (k % 7) * 54, states normal,
 /// hover, selected and disabled.
@@ -472,6 +477,13 @@ pub struct PanelArt {
 }
 
 impl PanelArt {
+    /// Loads the theme sheets again (the terrain panel's buttons and the lots' pictures): a world pack can have its own.
+    pub fn reload_sheets(&mut self, g: &mut Gfx, app: &App) {
+        let keyed = |g: &mut Gfx, rel: &str| load_pcx(g, &app.game_path(&format!("Interface/{rel}")), true, Some(0xF800F8)).unwrap_or_default();
+        self.terrain_buttons = TERRAIN_SHEETS.map(|f| keyed(g, f));
+        self.layouts = LAYOUT_SHEETS.map(|f| keyed(g, f));
+    }
+
     pub fn load(g: &mut Gfx, app: &App) -> PanelArt {
         let p = |rel: &str| app.game_path(&format!("Interface/{rel}"));
         let alpha = |g: &mut Gfx, rel: &str| load_pcx_alpha(g, &p(&format!("{rel}.pcx")), &p(&format!("{rel}_A.pcx"))).unwrap_or_default();
@@ -479,20 +491,10 @@ impl PanelArt {
         let keyed = |g: &mut Gfx, rel: &str| load_pcx(g, &p(rel), true, Some(0xF800F8)).unwrap_or_default();
         PanelArt {
             terrain: alpha(g, "BaseTerrainPanel"),
-            terrain_buttons: [
-                keyed(g, "ParkLandTerrainButtons.pcx"),
-                keyed(g, "DesertTerrainButtons.pcx"),
-                keyed(g, "TropicalTerrainButtons.pcx"),
-                keyed(g, "LinksTerrainButtons.pcx"),
-            ],
+            terrain_buttons: TERRAIN_SHEETS.map(|f| keyed(g, f)),
             amenities: alpha(g, "AmenitiesPanel"),
             buildings: alpha(g, "BuildingPanel"),
-            layouts: [
-                keyed(g, "parklands layout.pcx"),
-                keyed(g, "desert layout.pcx"),
-                keyed(g, "trop layout.pcx"),
-                keyed(g, "links layout.pcx"),
-            ],
+            layouts: LAYOUT_SHEETS.map(|f| keyed(g, f)),
             elevation: alpha(g, "ElevationPanel"),
             employees: alpha(g, "EmployeePanel"),
             player: alpha(g, "JoeCoolPanel"),

@@ -299,6 +299,12 @@ pub struct PropertyDef {
     pub landmarks: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub building: Option<String>,
+    /// Also for a property a pack adds: how many ponds it is sure to have, whatever the lie of its land.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ponds: Option<u8>,
+    /// Also for a property a pack adds: the orange in its ground is molten rock, which glows after dark (Enhanced graphics).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub molten: bool,
 }
 
 impl Entry for PropertyDef {
@@ -373,6 +379,8 @@ pub struct World {
     /// Its bonus: landmark types near the clubhouse, a building's kind beside it.
     pub landmarks: Vec<u8>,
     pub building: Option<i32>,
+    pub ponds: u8,
+    pub molten: bool,
 }
 
 /// data/economy.toml: the money rules, one `[economy]` table.
@@ -655,6 +663,8 @@ impl Tables {
                 snow: None,
                 landmarks: Vec::new(),
                 building: None,
+                ponds: None,
+                molten: false,
             })
             .collect();
         let economy = EconomyDef {
@@ -1034,6 +1044,8 @@ impl Data {
                     climate,
                     landmarks: p.landmarks.iter().filter_map(|l| LANDMARK_IDS.iter().position(|i| i == l)).map(|l| l as u8).collect(),
                     building: p.building.as_ref().and_then(|b| FREE_BUILDINGS.iter().find(|f| f.0 == b)).map(|f| f.1),
+                    ponds: p.ponds.unwrap_or(0),
+                    molten: p.molten,
                 }
             })
             .collect();
@@ -1288,6 +1300,8 @@ pub fn file_header(file: &str) -> &'static str {
 #   relief      gentle | rolling | hilly
 #   rain, snow  a new property's: days in a hundred it rains, and years in a hundred with snow in early March
 #   landmarks, building   a new property's bonus: landmarks near the clubhouse and a building beside it from the start
+#   ponds       a new property's: at least this many ponds, whatever the lie of its land
+#   molten      a new property's: true when the orange in its ground is molten rock, which glows after dark
 "
         }
         "visitors" => {

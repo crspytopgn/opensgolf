@@ -129,6 +129,18 @@ impl App {
                 s
             }
             Some(Ok((small, sheet))) => {
+                // what glows by itself after dark (docs/MODDING.md): NAME.glow.png, one column of views at the original's size
+                let glow = sg_core::vfs::art(path).and_then(|a| {
+                    let stem = a.rel.strip_suffix(".flc").unwrap_or(&a.rel).to_string();
+                    sg_core::vfs::layer_file(a.layer, &format!("{stem}.glow.png"))
+                });
+                if let Some(img) = glow.and_then(|d| sg_core::png::decode_image(&d)) {
+                    if (img.w as i32, img.h as i32) == (small.w as i32, small.h as i32 * small.views) {
+                        self.pack_glow.insert(self.sprites.len(), img);
+                    } else {
+                        crate::bugreport::warn(&format!("content pack: {}: the glow picture is not one column of views", path.display()));
+                    }
+                }
                 if sheet.scale > 1 || sheet.people {
                     self.pack_art.insert(self.sprites.len(), sheet);
                 }

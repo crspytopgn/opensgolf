@@ -420,7 +420,10 @@ void main() {
         dm = texture2D(fxmap, lm_uv);
         if (fx2.x + fx2.y > 0.0) c.rgb = seasonal(c.rgb, dm.g);
     }
+    vec3 raw = c.rgb;
     c.rgb *= light(lm);
+    // a pack's molten rock (app.rs `molten`) keeps its own light, whatever the hour
+    if (water.z > 0.0) c.rgb = mix(c.rgb, max(c.rgb, raw), water.z * smoothstep(0.42, 0.68, raw.r - raw.b) * smoothstep(0.55, 0.8, raw.r));
     if (fx2.z + fx2.w > 0.0) c.rgb = frosty(c.rgb, dm.g, lm);
     if (fx1.x > 0.0) c.rgb = wetted(c.rgb, dm.r, lm);
     if (fx3.z > 1.5 && lm.b < 0.5) {

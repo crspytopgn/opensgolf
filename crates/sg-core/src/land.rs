@@ -1152,6 +1152,8 @@ pub fn generate(slot_index: usize, slot: Slot, difficulty: i32, sandbox: bool, r
     // A larger map has (4 x n / 50) x (6 x n / 50) of them on the same pitch of n / 4 per column (the original's 4 x 6, at
     // 12.5 tiles apart); as in the exe, the last rows start past the far edge and spill into the next column's first tiles.
     let cols = crate::mapsize::scale(4).max(4);
+    let mut ponds = crate::data::world_at(prop as usize).map_or(0, |w| w.ponds);
+    let margin = owned_margin(&slot, size) + 2;
     for n in 0..cols * cols * 3 / 2 {
         let mut a = rng.below(4) + 4 + (n % cols) * size / cols;
         let mut b = rng.below(4) + 4 + (n / cols * size) / cols;
@@ -1191,6 +1193,12 @@ pub fn generate(slot_index: usize, slot: Slot, difficulty: i32, sandbox: bool, r
         }
         if prop == 2 && (t == T_WASTE || t == T_WETLANDS) {
             t = T_ROCKS;
+        }
+        // a property a pack added is sure of its ponds: the first patches well inside the land the club owns
+        let inside = (margin..size - margin).contains(&a) && (margin..size - margin).contains(&b);
+        if ponds > 0 && n > 0 && inside && land.h(b + a * hp()) <= 6 {
+            ponds -= 1;
+            t = T_WATER;
         }
         let mut count = 0;
         loop {

@@ -1299,7 +1299,7 @@ impl App {
         }
         let season_on = atm.season.fresh + atm.season.autumn + atm.season.frost + atm.season.dew + atm.snow + atm.parched > 0.0;
         let terrain_fx =
-            s.mowing || s.lighting || s.occlusion || s.shadows || atm.cloud > 0.0 || atm.mist > 0.0 || atm.wet > 0.0 || season_on;
+            self.molten || s.mowing || s.lighting || s.occlusion || s.shadows || atm.cloud > 0.0 || atm.mist > 0.0 || atm.wet > 0.0 || season_on;
         let rot = view_rotation(self);
         let lm = self.fx.lightmap.unwrap_or_else(|| gpu(g).no_lightmap);
         let clouds = gpu(g).clouds;
@@ -1405,6 +1405,8 @@ impl App {
         g.flush();
         let p = *gpu(g);
         // the Curved ground extra's pictures have the mown art's own stripes evened out already
+        // (the ground does not read water.z: there it says how brightly molten rock glows, fx_glsl.rs)
+        u.water[2] = if self.molten { 1.0 } else { 0.0 };
         let mut uc = u;
         uc.water[3] = 1.0;
         for b in self.batches.iter().chain(&self.wall_batches) {

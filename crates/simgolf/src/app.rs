@@ -637,6 +637,12 @@ pub struct App {
     pub unreadable_at: f64,
     /// Sprites drawn from a content pack's high-resolution or person's sheet, by sprite index (packart.rs).
     pub pack_art: HashMap<usize, sg_core::hires::SheetSprite>,
+    /// The added property's slot whose sheets the panels have (0: the theme's own).
+    pub panel_world: usize,
+    /// What glows by itself after dark in a content pack's sprites (packart.rs), by sprite.
+    pub pack_glow: HashMap<usize, sg_core::assets::Rgba>,
+    /// Whether the property is a pack's that says the orange in its ground is molten rock, which glows after dark.
+    pub molten: bool,
     pub props: Vec<Prop>,
     pub show_props: bool,
     /// The clear view (Shift+X, the port's own): trees and scenic trees are not drawn (`scenery_hidden`); buildings,
@@ -1116,6 +1122,9 @@ impl App {
             unreadable_said: false,
             unreadable_at: 0.0,
             pack_art: HashMap::new(),
+            pack_glow: HashMap::new(),
+            panel_world: 0,
+            molten: false,
             props: Vec::new(),
             show_props: true,
             hide_scenery: false,
@@ -2679,6 +2688,14 @@ impl App {
 
     pub fn load_theme(&mut self, g: &mut Gfx, theme: usize) -> bool {
         let dir = self.game_path(&format!("Data/Textures/{}", THEMES[theme]));
+        let world = self.land.as_ref().map(|l| l.slot.property).filter(|&p| p >= 16).unwrap_or(0);
+        if world != self.panel_world {
+            self.panel_world = world;
+            let mut art = std::mem::take(&mut self.panel_art);
+            art.reload_sheets(g, self);
+            self.panel_art = art;
+        }
+        self.molten = self.land.as_ref().and_then(|l| sg_core::data::world_at(l.slot.property)).is_some_and(|w| w.molten);
         let cat = match TextureCatalog::load(&dir) {
             Ok(c) => c,
             Err(e) => {
@@ -2708,6 +2725,7 @@ impl App {
         self.beds.forget();
         self.hd.sprites.clear();
         self.pack_art.clear();
+        self.pack_glow.clear();
         for (_, t) in self.red_tex.drain() {
             g.ctx.delete_texture(t);
         }

@@ -255,8 +255,15 @@ pub fn resolve(base: impl AsRef<Path>, rel: &str) -> PathBuf {
     let mut cur = base.to_path_buf();
     for comp in rel.split('/').filter(|c| !c.is_empty()) {
         let direct = cur.join(comp);
+        // A folder only a content pack has under this name must not hide the game's own of another case ("bldgs" for
+        // "Bldgs"), or what the pack does not replace is not found.
+        let hidden = || {
+            let want = comp.to_lowercase();
+            let entries = std::fs::read_dir(&cur).ok()?;
+            entries.flatten().map(|e| e.path()).find(|p| p.file_name().is_some_and(|n| n.to_string_lossy().to_lowercase() == want))
+        };
         if exists(&direct) {
-            cur = direct;
+            cur = if std::fs::metadata(&direct).is_err() { hidden().unwrap_or(direct) } else { direct };
             continue;
         }
         // any case, and a space for an underscore: some retail installs name the tropical trees' folders "Tree Cerc"
