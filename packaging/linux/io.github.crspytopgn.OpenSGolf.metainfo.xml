@@ -107,6 +107,11 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="0.9.28" date="2026-12-23">
+      <description>
+        <p>Enhanced graphics: at night only real windows light up, shadows end where your land does and no longer thin to a line at sunset, and the grass tufts stay in view when you zoom out. The golfer beside a message looks happy at good news and upset at bad news, pointing at a golfer shows a bigger face, and buttons no longer cut squares out of portraits.</p>
+      </description>
+    </release>
     <release version="0.9.27" date="2026-12-22">
       <description>
         <p>Enhanced graphics: the grass tufts are softer, and the grass, evening lamps and fireflies grow and shrink with the course as you zoom. Lamps no longer stand past the edge of your land. The View Story page grows to hold a long story.</p>

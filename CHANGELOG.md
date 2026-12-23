@@ -8,7 +8,7 @@ Almost everything OpenSGolf adds to the original game is **off until you switch 
 unless you choose otherwise. Most of it is in Preferences: *Extras* holds the extras and presets (also on the title menu), *Graphics* holds
 Enhanced graphics and HD.
 
-## Unreleased
+## 0.9.28 (23 December 2026)
 
 - **Lit windows at night** (Enhanced graphics): only real windows light up now, on every original building from every side.
   The stones of the castle and the Links clubhouse, the water mill's wheel, railings and roof edges no longer sparkle with
