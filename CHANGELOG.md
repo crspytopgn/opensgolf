@@ -8,6 +8,11 @@ Almost everything OpenSGolf adds to the original game is **off until you switch 
 unless you choose otherwise. Most of it is in Preferences: *Extras* holds the extras and presets (also on the title menu), *Graphics* holds
 Enhanced graphics and HD.
 
+## Unreleased
+
+- **Bigger faces when you point at a golfer:** the name tag under the pointer (with *People screen, name tags and live
+  scorecards* on) shows the golfer's face three times as large, so you can see how they feel at a glance.
+
 ## 0.9.27 (22 December 2026)
 
 - **Grass tufts and path lights while zooming** (Enhanced graphics): the grass, the evening lamps along the paths and
