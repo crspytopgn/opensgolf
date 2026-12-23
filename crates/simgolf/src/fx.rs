@@ -128,6 +128,8 @@ pub struct FxSettings {
     pub sun_shafts: bool,
     /// A wet sheen on buildings, rocks and carts in and after rain (fx_wet.rs; the port's own).
     pub wet_shine: bool,
+    /// The rain and heat of the Weather that matters extra drawn while it is on (fx_light.rs `fx_draws_rain`).
+    pub played_weather: bool,
 }
 
 impl Default for FxSettings {
@@ -192,6 +194,7 @@ impl Default for FxSettings {
             sunlit: false,
             sun_shafts: false,
             wet_shine: false,
+            played_weather: false,
         }
     }
 }
@@ -255,7 +258,7 @@ macro_rules! flag {
     };
 }
 
-static OPTIONS: [FxOption; 56] = [
+static OPTIONS: [FxOption; 57] = [
     FxOption { key: "effects", label: "STR_FX_EFFECTS", choices: ON_OFF, get: |s| s.enabled as usize, set: |s, v| s.enabled = v != 0 },
     FxOption {
         key: "scaler",
@@ -330,6 +333,7 @@ static OPTIONS: [FxOption; 56] = [
     flag!("sunlit", "STR_FX_SUNLIT", sunlit),
     flag!("sun-shafts", "STR_FX_SUN_SHAFTS", sun_shafts),
     flag!("wet-shine", "STR_FX_WET_SHINE", wet_shine),
+    flag!("played-weather", "STR_FX_PLAYED_WEATHER", played_weather),
 ];
 
 /// The options in the order a preferences screen lists them; the first is the master switch.
@@ -461,6 +465,7 @@ pub fn from_enhanced(e: &crate::enhanced::Settings) -> FxSettings {
     s.sunlit = e.fx_sunlit;
     s.sun_shafts = e.fx_sun_shafts;
     s.wet_shine = e.fx_wet_shine;
+    s.played_weather = e.fx_played_weather;
     s
 }
 
@@ -1526,7 +1531,7 @@ impl App {
             self.fx.post = Some(make_post(g, size, div));
         }
         let Some(p) = &self.fx.post else { return false };
-        let b = if s.time_of_day || s.rain { crate::fx_light::below_now(self) } else { self.look().below };
+        let b = if s.time_of_day || self.fx_draws_rain() { crate::fx_light::below_now(self) } else { self.look().below };
         g.ctx.begin_pass(Some(p.pass), PassAction::clear_color(b[0], b[1], b[2], 1.0));
         self.fx.pass_now = Some(p.pass);
         self.fx.post_on = true;

@@ -501,6 +501,18 @@ impl App {
         neighbour(day, f)
     }
 
+    /// Whether rain (and the cold snap's snow) is drawn: the Rain tick, or the weather the game plays (Weather that matters).
+    pub(crate) fn fx_draws_rain(&self) -> bool {
+        let s = crate::fx::settings();
+        s.rain || s.played_weather && self.club.extras.weather
+    }
+
+    /// Whether heat waves are drawn: the Heat waves tick, or the weather the game plays.
+    pub(crate) fn fx_draws_heat(&self) -> bool {
+        let s = crate::fx::settings();
+        s.heat || s.played_weather && self.club.extras.weather
+    }
+
     /// How hard it rains on a day (0 dry): about one day in four on parkland, more on the links, never in the desert or the
     /// tropics (sunny resort courses).
     /// `SG_FX_RAIN=1` (or 0) makes every day wet (dry) for stills.
@@ -536,7 +548,7 @@ impl App {
         // the weather's own day (the light's, or the simulation's with Weather that matters on)
         let (wday, wf) = self.fx_weather_day();
         let (wother, wwt) = self.fx_blend_day(wday, wf);
-        let rain = if s.rain { self.fx_rain_on(wday) * (1.0 - wwt) + self.fx_rain_on(wother) * wwt } else { 0.0 };
+        let rain = if self.fx_draws_rain() { self.fx_rain_on(wday) * (1.0 - wwt) + self.fx_rain_on(wother) * wwt } else { 0.0 };
         if s.time_of_day {
             let el0 = base[1].clamp(-1.0, 1.0).asin().to_degrees();
             let (az, el, sun, amb, sprite, top, low, w, shadow) = day_at(phase, el0);
@@ -645,7 +657,7 @@ impl App {
             a.season = if s.seasons { season } else { crate::fx_nature::Season::default() };
             a.season.frost = frost;
         }
-        if s.heat {
+        if self.fx_draws_heat() {
             let heat = self.fx_heat_on(wday) * (1.0 - wwt) + self.fx_heat_on(wother) * wwt;
             if heat > 0.0 {
                 self.fx_heat(&mut a, heat, s.time_of_day.then_some(phase));

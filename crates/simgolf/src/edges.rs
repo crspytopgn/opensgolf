@@ -12,6 +12,9 @@
 //! - never across a texel centre (an opaque texel stays inside the outline and a clear one outside, so nothing appears or
 //!   disappears at the original size).
 use sg_core::assets::Rgba;
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
 
 /// Distances stored in alpha run from -SPREAD to +SPREAD texels (alpha 0 to 255, the outline at 127.5).
 pub const SPREAD: f32 = 4.0;
@@ -43,14 +46,55 @@ pub fn soft_edges(img: &Rgba) -> Option<Rgba> {
     if !is_keyed(img) {
         return None;
     }
-    let (w, h) = (img.w as usize, img.h as usize);
-    let inside: Vec<bool> = img.px.chunks_exact(4).map(|p| p[3] != 0).collect();
-    let field = distance_field(&inside, w, h);
     let mut out = img.clone();
-    for (p, d) in out.px.chunks_exact_mut(4).zip(&field) {
-        p[3] = ((0.5 + d / (2.0 * SPREAD)).clamp(0.0, 1.0) * 255.0).round() as u8;
+    for (p, a) in out.px.chunks_exact_mut(4).zip(outline(img).iter()) {
+        p[3] = *a;
     }
     Some(out)
+}
+
+/// Texels of the largest picture whose outline is remembered, and of all the remembered ones together.
+const REMEMBER: usize = 1 << 16;
+const REMEMBER_ALL: usize = 16 << 20;
+
+/// The outlines worked out before, by the shape's hash and size, and their texels together.
+type Outlines = (HashMap<(u64, u32, u32), Rc<Vec<u8>>>, usize);
+
+thread_local! {
+    static OUTLINES: RefCell<Outlines> = RefCell::default();
+}
+
+/// The distance to the picture's smoothed outline at each texel, as the alpha holds it. Working it out is most of what making
+/// a sprite's texture costs, and the same tree comes again in other colours (the season's, the light of the hour), so a
+/// sprite's is remembered by its shape.
+fn outline(img: &Rgba) -> Rc<Vec<u8>> {
+    let inside: Vec<bool> = img.px.chunks_exact(4).map(|p| p[3] != 0).collect();
+    let make = || {
+        let field = distance_field(&inside, img.w as usize, img.h as usize);
+        Rc::new(field.iter().map(|d| ((0.5 + d / (2.0 * SPREAD)).clamp(0.0, 1.0) * 255.0).round() as u8).collect::<Vec<u8>>())
+    };
+    if inside.len() > REMEMBER {
+        return make();
+    }
+    let hash = inside.chunks(64).fold(inside.len() as u64, |h, c| {
+        let bits = c.iter().fold(0u64, |b, &k| b << 1 | k as u64);
+        (h.rotate_left(5) ^ bits).wrapping_mul(0x517c_c1b7_2722_0a95)
+    });
+    let key = (hash, img.w, img.h);
+    if let Some(o) = OUTLINES.with(|c| c.borrow().0.get(&key).cloned()) {
+        return o;
+    }
+    let o = make();
+    OUTLINES.with(|c| {
+        let (map, texels) = &mut *c.borrow_mut();
+        if *texels + o.len() > REMEMBER_ALL {
+            map.clear();
+            *texels = 0;
+        }
+        *texels += o.len();
+        map.insert(key, o.clone());
+    });
+    o
 }
 
 /// The smoothed signed distance (texels, positive inside) at each texel centre of a mask.
@@ -177,6 +221,31 @@ mod tests {
 
     fn mask(w: usize, h: usize, f: impl Fn(usize, usize) -> bool) -> Vec<bool> {
         (0..w * h).map(|i| f(i % w, i / w)).collect()
+    }
+
+    #[test]
+    fn a_remembered_outline_is_the_one_worked_out() {
+        // the same shape in two colours, and another shape of the same size
+        let shape = |colour: u8, r: i32| {
+            let mut img = Rgba::new(40, 30);
+            for (i, p) in img.px.chunks_exact_mut(4).enumerate() {
+                let (x, y) = ((i % 40) as i32 - 20, (i / 40) as i32 - 15);
+                if x * x + y * y < r * r {
+                    p.copy_from_slice(&[colour, 90, 20, 255]);
+                }
+            }
+            img
+        };
+        let alpha = |img: &Rgba| soft_edges(img).unwrap().px.chunks_exact(4).map(|p| p[3]).collect::<Vec<_>>();
+        let fresh = |img: &Rgba| {
+            let inside: Vec<bool> = img.px.chunks_exact(4).map(|p| p[3] != 0).collect();
+            let field = distance_field(&inside, 40, 30);
+            field.iter().map(|d| ((0.5 + d / (2.0 * SPREAD)).clamp(0.0, 1.0) * 255.0).round() as u8).collect::<Vec<_>>()
+        };
+        for img in [shape(10, 9), shape(200, 9), shape(200, 11), shape(10, 9)] {
+            assert_eq!(alpha(&img), fresh(&img));
+        }
+        assert_eq!(soft_edges(&shape(200, 9)).unwrap().px[(15 * 40 + 20) * 4], 200);
     }
 
     #[test]
