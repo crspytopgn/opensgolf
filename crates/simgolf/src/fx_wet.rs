@@ -147,7 +147,7 @@ impl App {
         let s = crate::fx::settings();
         let env = |k: &str| std::env::var(k).ok().and_then(|v| v.parse::<f32>().ok());
         if s.after_rain {
-            let yesterday = if day > 0 && s.rain { self.fx_rain_on(day - 1) } else { 0.0 };
+            let yesterday = if day > 0 && self.fx_draws_rain() { self.fx_rain_on(day - 1) } else { 0.0 };
             if rain > 0.0 {
                 a.wet = rain * (0.6 + 0.4 * smoothstep(0.0, 0.25, f));
                 a.puddles = rain * if yesterday > 0.0 { 1.0 } else { smoothstep(0.0, 0.45, f) };

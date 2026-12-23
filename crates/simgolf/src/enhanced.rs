@@ -169,6 +169,9 @@ pub struct Settings {
     pub fx_sun_shafts: bool,
     /// A wet sheen and drips on buildings, rocks and carts in and after rain (fx_wet.rs; the port's own). Off by default.
     pub fx_wet_shine: bool,
+    /// The rain, snow and heat waves the Weather that matters extra plays are drawn while it is on, with *Rain* and *Heat
+    /// waves* off too (fx_light.rs `fx_draws_rain`; the port's own).
+    pub fx_played_weather: bool,
     /// The course's render resolution (the port's own, render_scale.rs): 0 Auto, 1 100%, 2 75%, 3 50% of the window's
     /// pixels, scaled up to fill it; the interface stays at the window's own. Counts in Classic too, where Auto is 100%.
     pub render_scale: u8,
@@ -202,8 +205,9 @@ impl Settings {
         fx_ball_impacts: true,
         fx_clouds: true,
         fx_haze: true,
-        // the three that change the mood most are offered, not on by default
-        fx_time_of_day: false,
+        // the dusk lamps, lit windows, sprinklers, stars and sun shafts all need it (Michael, 2026-12-23: on)
+        fx_time_of_day: true,
+        // two that change the mood most are offered, not on by default
         fx_rain: false,
         fx_mist: false,
         fx_reflections: true,
@@ -240,16 +244,17 @@ impl Settings {
         pixel_perfect: false,
         // a different night than the effects have had: offered, not on by default
         fx_bright_night: false,
-        // the port's own of 0.9.18: offered, not on by default
-        fx_night_sky: false,
-        fx_fireworks: false,
+        // the port's own of 0.9.18 and later: the quiet ones on (Michael, 2026-12-23), the stronger looks offered
+        fx_night_sky: true,
+        fx_fireworks: true,
         fx_mowing: false,
-        fx_tracks: false,
+        fx_tracks: true,
         fx_wild_weather: false,
-        fx_life_beyond: false,
+        fx_life_beyond: true,
         fx_puddle_reflections: false,
-        fx_sun_shafts: false,
+        fx_sun_shafts: true,
         fx_wet_shine: false,
+        fx_played_weather: true,
         render_scale: RENDER_AUTO,
     };
 }
@@ -597,6 +602,8 @@ pub const OPTIONS: &[OptionEntry] = &[
     tick!("fx_grading", "STR_ENHANCED_FX_GRADING", ATMOSPHERE, fx_grading),
     tick!("fx_bloom", "STR_ENHANCED_FX_BLOOM", ATMOSPHERE, fx_bloom),
     tick!("fx_rain", "STR_ENHANCED_FX_RAIN", WEATHER, fx_rain),
+    // the port's own: what Weather that matters plays is drawn, without the ticks of its own
+    tick!("fx_played_weather", "STR_ENHANCED_FX_PLAYED_WEATHER", WEATHER, fx_played_weather),
     tick!("fx_after_rain", "STR_ENHANCED_FX_AFTER_RAIN", WEATHER, fx_after_rain),
     tick!("fx_lightning", "STR_ENHANCED_FX_LIGHTNING", WEATHER, fx_lightning),
     tick!("fx_heat", "STR_ENHANCED_FX_HEAT", WEATHER, fx_heat),
@@ -645,9 +652,25 @@ fn settings_json() -> serde_json::Value {
         .unwrap_or_else(|| serde_json::json!({}))
 }
 
+/// The options that were off by default until 0.9.28 (or came on in it): settings saved before then keep them off.
+const ON_FROM_0_9_28: [&str; 7] =
+    ["fx_time_of_day", "fx_night_sky", "fx_fireworks", "fx_tracks", "fx_life_beyond", "fx_sun_shafts", "fx_played_weather"];
+
 /// The settings saved in settings.json (Enhanced off when there are none).
 pub fn saved() -> Settings {
-    serde_json::from_value(settings_json()[SETTINGS_KEY].clone()).unwrap_or_default()
+    from_json(&settings_json()[SETTINGS_KEY])
+}
+
+/// The settings of settings.json's `enhanced` value. An option missing there reads as its default, but for those of
+/// `ON_FROM_0_9_28`: a player's saved look does not change with an update.
+fn from_json(v: &serde_json::Value) -> Settings {
+    let mut v = v.clone();
+    if let Some(o) = v.as_object_mut() {
+        for k in ON_FROM_0_9_28 {
+            o.entry(k).or_insert(serde_json::Value::Bool(false));
+        }
+    }
+    serde_json::from_value(v).unwrap_or_default()
 }
 
 /// A line about Enhanced graphics for the player's report: the standard output on the desktop, and the console in a
@@ -1022,6 +1045,7 @@ pub fn desc_key(key: &str) -> Option<&'static str> {
         "fx_puddle_reflections" => "STR_ENHANCED_DESC_FX_PUDDLE_REFLECTIONS",
         "fx_sun_shafts" => "STR_ENHANCED_DESC_FX_SUN_SHAFTS",
         "fx_wet_shine" => "STR_ENHANCED_DESC_FX_WET_SHINE",
+        "fx_played_weather" => "STR_ENHANCED_DESC_FX_PLAYED_WEATHER",
         "fx_mist" => "STR_ENHANCED_DESC_FX_MIST",
         "fx_wind" => "STR_ENHANCED_DESC_FX_WIND",
         "fx_seasons" => "STR_ENHANCED_DESC_FX_SEASONS",
@@ -1754,6 +1778,17 @@ mod tests {
     fn old_settings_files_read() {
         let s: Settings = serde_json::from_str(r#"{"enabled": true}"#).unwrap();
         assert!(s.enabled && s.native_text);
+        // a new player gets every default; a look saved before 0.9.28 stays as it was, and a choice made since is kept
+        assert_eq!(from_json(&serde_json::Value::Null), Settings::DEFAULT);
+        let on = |s: &Settings| {
+            let v = serde_json::to_value(s).unwrap();
+            ON_FROM_0_9_28.map(|k| v[k].as_bool().unwrap())
+        };
+        assert_eq!(on(&Settings::DEFAULT), [true; 7]);
+        let old = from_json(&serde_json::json!({ "enabled": true, "fx_time_of_day": true }));
+        assert!(old.enabled && old.fx_water);
+        assert_eq!(on(&old), [true, false, false, false, false, false, false]);
+        assert_eq!(from_json(&serde_json::to_value(Settings::DEFAULT).unwrap()), Settings::DEFAULT);
     }
 }
 

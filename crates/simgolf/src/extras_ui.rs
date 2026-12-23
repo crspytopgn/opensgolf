@@ -22,23 +22,44 @@ fn settings_json() -> serde_json::Value {
 
 /// The extras new games start with (all off when none were saved).
 pub fn saved() -> Extras {
-    from_saved(&settings_json()[SETTINGS_KEY])
+    let v = settings_json();
+    from_saved(&v[SETTINGS_KEY], &v[crate::extras::SETTINGS_KEY])
 }
 
-/// The extras of settings.json's `extras` value. Ticks saved before Golfers who quit come back (0.9.15) that are the
-/// OpenSGolf preset's get it too, as the preset now ticks it; any other ticks read it as off.
-fn from_saved(v: &serde_json::Value) -> Extras {
-    let mut e: Extras = serde_json::from_value(v.clone()).unwrap_or_default();
-    if v.is_object() && v.get(COMEBACKS_KEY).is_none() {
-        let with = Extras { comebacks: true, ..e };
-        e.comebacks = is_opensgolf_preset(&with);
+/// The extras of settings.json's `extras` value. Ticks that were the OpenSGolf preset's when they were saved stay the
+/// preset's, with what it has gained since; any other ticks read those as off:
+///
+/// * Set par, Keep the land offer, Eyesore demolition and Move the clubhouse (0.9.28), in a file without `PRESET_KEY`;
+/// * Golfers who quit come back (0.9.15), in a file without `COMEBACKS_KEY`, and in one that old Staff reach (0.8.4) and
+///   Hole boundaries (0.8.7), whose keys are left out when off: the interface ticks saved beside them (`ui`) say whether
+///   the file is older than they are, by a tick that came in the same version.
+fn from_saved(v: &serde_json::Value, ui: &serde_json::Value) -> Extras {
+    let e: Extras = serde_json::from_value(v.clone()).unwrap_or_default();
+    if !v.is_object() || v.get(PRESET_KEY).is_some() || e.set_par || e.keep_land || e.demolish || e.move_clubhouse {
+        return e;
     }
-    e
+    let mut with = Extras { set_par: true, keep_land: true, demolish: true, move_clubhouse: true, ..e };
+    if v.get(COMEBACKS_KEY).is_none() {
+        let before = |tick: &str| ui.is_object() && ui.get(tick).is_none();
+        with.comebacks = true;
+        with.staff_reach |= before("staff_names");
+        with.bounds |= before("fast_speed");
+    }
+    if is_opensgolf_preset(&with) {
+        with
+    } else {
+        e
+    }
 }
 
 /// The `extras` key of Golfers who quit come back, which `save` always writes (the field is left out of a saved game when
 /// off), so its absence means ticks saved before it.
 const COMEBACKS_KEY: &str = "comebacks";
+
+/// The `extras` key `save` writes from 0.9.28 on: the version whose OpenSGolf preset the ticks were chosen beside. When the
+/// preset gains an extra, write a newer version here and add the extra to `from_saved` for the older ones.
+const PRESET_KEY: &str = "preset_version";
+const PRESET_VERSION: &str = "0.9.28";
 
 fn is_opensgolf_preset(e: &Extras) -> bool {
     let mut n = *e;
@@ -55,6 +76,7 @@ fn save(e: &Extras) {
     let mut v = settings_json();
     if let Ok(mut x) = serde_json::to_value(e) {
         x[COMEBACKS_KEY] = e.comebacks.into();
+        x[PRESET_KEY] = PRESET_VERSION.into();
         v[SETTINGS_KEY] = x;
     }
     if let Ok(t) = serde_json::to_string_pretty(&v) {
@@ -1262,20 +1284,52 @@ mod tests {
     use crate::extras::Settings;
 
     #[test]
-    fn opensgolf_preset_ticks_saved_before_comebacks_get_it() {
-        let old = |e: Extras| {
+    fn opensgolf_preset_ticks_saved_before_an_addition_get_it() {
+        // the preset as 0.9.15 to 0.9.27 had it
+        let p27 = Extras { set_par: false, keep_land: false, demolish: false, move_clubhouse: false, ..Extras::OPENSGOLF };
+        let file = |e: Extras| {
             let mut v = serde_json::to_value(e).unwrap();
+            v[COMEBACKS_KEY] = e.comebacks.into();
+            v
+        };
+        // (and before 0.9.15: no comebacks key)
+        let old = |e: Extras| {
+            let mut v = serde_json::to_value(Extras { comebacks: false, ..e }).unwrap();
             v.as_object_mut().unwrap().remove(COMEBACKS_KEY);
             v
         };
-        assert!(from_saved(&old(Extras { comebacks: false, ..Extras::OPENSGOLF })).comebacks);
-        assert!(!from_saved(&old(Extras { tees: false, comebacks: false, ..Extras::OPENSGOLF })).comebacks);
-        assert!(!from_saved(&old(Extras::LOOKS)).comebacks);
-        assert!(!from_saved(&serde_json::Value::Null).comebacks, "no ticks saved: the original");
-        // unticked since: the key is written, so it stays off
-        let mut v = serde_json::to_value(Extras { comebacks: false, ..Extras::OPENSGOLF }).unwrap();
-        v[COMEBACKS_KEY] = false.into();
-        assert!(!from_saved(&v).comebacks);
+        let ui = serde_json::to_value(Settings::HELPERS).unwrap();
+        let before = |ticks: &[&str]| {
+            let mut v = ui.clone();
+            ticks.iter().for_each(|k| drop(v.as_object_mut().unwrap().remove(*k)));
+            v
+        };
+        assert_eq!(from_saved(&file(p27), &ui), Extras::OPENSGOLF);
+        assert_eq!(from_saved(&file(Extras { path_style: 3, ..p27 }), &ui), Extras { path_style: 3, ..Extras::OPENSGOLF });
+        // a mix of the player's own, the other presets and the original stay as they are
+        for e in [
+            Extras { tees: false, ..p27 },
+            Extras { comebacks: false, ..p27 },
+            Extras { set_par: true, ..p27 },
+            Extras::LOOKS,
+            Extras::default(),
+        ] {
+            assert_eq!(from_saved(&file(e), &ui), e);
+        }
+        assert_eq!(from_saved(&serde_json::Value::Null, &ui), Extras::default(), "no ticks saved: the original");
+        // unticked since 0.9.28: they stay off
+        let mut v = file(p27);
+        v[PRESET_KEY] = PRESET_VERSION.into();
+        assert_eq!(from_saved(&v, &ui), p27);
+        // the preset as 0.9.14, 0.8.6 and 0.8.3 saved it: still the preset
+        assert_eq!(from_saved(&old(p27), &ui), Extras::OPENSGOLF);
+        assert!(!from_saved(&old(Extras { tees: false, ..p27 }), &ui).comebacks);
+        let e = Extras { bounds: false, ..p27 };
+        assert_eq!(from_saved(&old(e), &before(&["fast_speed"])), Extras::OPENSGOLF);
+        let e = Extras { staff_reach: false, ..e };
+        assert_eq!(from_saved(&old(e), &before(&["fast_speed", "staff_names"])), Extras::OPENSGOLF);
+        // unticked by the player in a version that had them: left as they are
+        assert_eq!(from_saved(&old(e), &ui), Extras { comebacks: false, ..e });
     }
 
     #[test]
@@ -1431,7 +1485,8 @@ mod tests {
         let o = Extras::OPENSGOLF;
         assert!(o.more_staff && o.animals && o.rotate && o.path_style == 1 && o.weather && o.tees && o.second_course && o.bounds);
         assert!(!o.walk_ins);
-        assert!(!o.more_visitors && !o.hardcore && !o.lefties && !o.set_par && !o.cut_content && !o.keep_land);
+        assert!(o.set_par && o.keep_land && o.demolish && o.move_clubhouse);
+        assert!(!o.more_visitors && !o.hardcore && !o.lefties && !o.cut_content && !o.curves);
         assert!(o.calendar() == 0 && !o.freeze_moods && !o.unlock_all && !o.no_weeds);
         let fewer = Extras {
             more_staff: false,
@@ -1442,6 +1497,10 @@ mod tests {
             staff_reach: false,
             bounds: false,
             comebacks: false,
+            set_par: false,
+            keep_land: false,
+            demolish: false,
+            move_clubhouse: false,
             ..o
         };
         assert_eq!(fewer, Extras::LOOKS);

@@ -88,7 +88,7 @@ decoded terrain light (`sg_core::terrain::Lighting`, `light_direction`) and the 
 | Bloom (`bloom`) | on | The brightest parts (sparkle, white sand, highlights) glow a little: a bright pass, blurred at a quarter (high quality: half) of the resolution, added back. |
 | Vignette (`vignette`) | on | Slightly darker screen corners. |
 | Cast shadows (`cast-shadows`) | on | Sprites cast their own outline along the sun onto the ground (see *Cast shadows* below). |
-| Time of day (`time-of-day`) | off | Morning, midday, golden hour, sunset and a short blue dusk, one day of light per game month (see *Time of day and weather*). |
+| Time of day (`time-of-day`) | on | Morning, midday, golden hour, sunset and a short blue dusk, one day of light per game month (see *Time of day and weather*). |
 | Cloud shadows (`clouds`) | on | Soft cloud shadows drift over the course and dim the sprites under them. |
 | Distance haze (`haze`) | on | The far (upper) part of the view pales towards the sky's horizon colour, more when zoomed out. |
 | Rain (`rain`) | off | Light rain on some days (the same days for a save), with greyer, dimmer light and faint shadows. |
@@ -107,15 +107,16 @@ decoded terrain light (`sg_core::terrain::Lighting`, `light_direction`) and the 
 | Sharpen (`sharpen`) | on | Contrast-adaptive sharpening of the finished picture: the art's own detail (the grass, the trees' leaves, the roofs) comes out crisper on large screens, strongest where the picture is soft and never past its own colours, so no halos. Desktop only, with the other post-processing. |
 | Winter (`winter`) | on | The first days of March on parkland and links courses: full morning frost, snow showers instead of rain, and some mornings a light dusting that melts by mid-morning (see *Winter*). |
 | Tournament gallery (`crowds`) | off | During a tournament or a championship, a gallery of spectators (the game's own golfer sprites) behind a rope round the last green, and smaller ones round the greens in play, leaving the front of each green open to the fairway (see *Tournament atmosphere*). |
-| Night sky (`night-sky`) | off | With the time of day: stars and shooting stars in the sky past the course at night, and glowing yellow balls after dark (see *Night sky and fireworks*). |
+| Night sky (`night-sky`) | on | With the time of day: stars and shooting stars in the sky past the course at night, and glowing yellow balls after dark (see *Night sky and fireworks*). |
 | Mowing stripes (`mowing`) | off | Light and dark bands along each hole, square to the course, on its fairways and tees, a checkerboard on the greens; the art's own stripes evened out under them (see *Mowing stripes*). |
-| Buggy tracks (`tracks`) | off | Faint wheel lines behind the buggies on the grass (see *Buggy tracks*). |
+| Buggy tracks (`tracks`) | on | Faint wheel lines behind the buggies on the grass (see *Buggy tracks*). |
 | Wilder weather (`wild-weather`) | off | Storm clouds on the heaviest rain days, fog banks drifting across on some mornings, short bursts of hail in some spring and summer showers, dust devils on desert afternoons (see *Wilder weather*). |
-| Life beyond your land (`life-beyond`) | off | With the *Beyond your land* extra's blurred land: cars on the road to the club, a train now and then, and after dark lit windows, street lamps and a town's lights (see *Life beyond your land*). |
+| Life beyond your land (`life-beyond`) | on | With the *Beyond your land* extra's blurred land: cars on the road to the club, a train now and then, and after dark lit windows, street lamps and a town's lights (see *Life beyond your land*). |
 | Reflections in the puddles (`puddle-reflections`) | off | After rain, the trees, buildings and golfers standing by a puddle mirrored in it, rippled by the rain rings (see *Puddle reflections, sun shafts and wet shine*). |
-| Sun shafts (`sun-shafts`) | off | With the time of day: soft beams of warm light slanting through the trees at dawn and golden hour, along the cast shadows, stronger in the morning mist (see *Puddle reflections, sun shafts and wet shine*). |
+| Sun shafts (`sun-shafts`) | on | With the time of day: soft beams of warm light slanting through the trees at dawn and golden hour, along the cast shadows, stronger in the morning mist (see *Puddle reflections, sun shafts and wet shine*). |
 | Wet shine (`wet-shine`) | off | In and after rain, buildings, rocks and trees a little darker with a pale sheen of the sky along their tops, drying as the ground dries (see *Puddle reflections, sun shafts and wet shine*). |
-| Fireworks (`fireworks`) | off | Fireworks over the green after a hole-in-one (with confetti), over the last green at a tournament's end and over the clubhouse at the year's end (see *Night sky and fireworks*). |
+| The weather the game plays (`played-weather`) | on | While the *Weather that matters* extra is on, the rain, snow and heat waves it plays are drawn, with *Rain* and *Heat waves* off too. Without the extra it does nothing. |
+| Fireworks (`fireworks`) | on | Fireworks over the green after a hole-in-one (with confetti), over the last green at a tournament's end and over the clubhouse at the year's end (see *Night sky and fireworks*). |
 | Life on the course (`life`) | on | Flocks of birds crossing the sky with their shadows, butterflies over flower beds in summer, leaves falling from the trees in autumn (see *Life on the course*). |
 | Truer water colour (`water-colour`) | on | The theme's own water colour kept as the base and tinted by the distance from the shore: lighter (and, where the art is a deep blue, more turquoise) in the shallows, a deeper blue out in the middle, a little brighter and richer. The sky is mirrored as a brighter wash of the water's own colour, weaker, so the water no longer goes grey, and part of the distance haze is made up for so a lake keeps its blue at the top of the screen (see *Water*). |
 | Painterly waves (`waves`) | on | Soft crescents of light lying across the wind, a little darker behind, swelling, drifting downwind and fading, about 28 art pixels across at any zoom: their strength follows the day's wind and the weather (glassy at dawn and dusk with the time of day, choppy in a storm). |
@@ -613,7 +614,7 @@ The port's own, each its own tick, all with the time of day (without it there is
 
 ### Night sky and fireworks (0.9.18)
 
-The port's own, each its own tick, off by default, drawing only:
+The port's own, each its own tick, on by default from 0.9.28 (settings saved before keep them off), drawing only:
 
 - **Night sky** (*Stars, shooting stars and glowing night balls*, Atmosphere; `crates/simgolf/src/fx_stars.rs`), with
   the time of day: the stars' strength is the evening's night (`fx_night::night_at`) times what the rain and the snowfall
@@ -652,7 +653,7 @@ or the holes change, and takes the reflections' sampler slot, which the terrain 
 
 ### Buggy tracks (0.9.18)
 
-The port's own (*Buggy tracks on the grass*, Effects; `crates/simgolf/src/fx_tracks.rs`), off by default, drawing only.
+The port's own (*Buggy tracks on the grass*, Effects; `crates/simgolf/src/fx_tracks.rs`), on by default from 0.9.28, drawing only.
 After each simulation tick the golfers' places are read (as the ball trails' are) and, for a golfer riding a buggy
 (`flag::CART`), a piece of two thin wheel lines is made every 2.5 art pixels on the grass (tees, fairways, rough; never
 the greens, the paths or the water). The lines are very faint, the grass pressed a little darker, a little more in the
@@ -711,7 +712,7 @@ thick at the top of a tall sprite.
 
 ### Puddle reflections, sun shafts and wet shine (0.9.23)
 
-Three more of the port's own, off by default and drawing only:
+Three more of the port's own, drawing only; the sun shafts are on by default from 0.9.28, the other two off:
 
 - **Reflections in the puddles** (`puddle-reflections`, Weather; `fx_reflect.rs` with `puddles`, `fx_glsl.rs` `wetted`):
   while the ground is wet and has puddles, everything standing on the screen is drawn mirrored about the ground at its
