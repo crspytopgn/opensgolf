@@ -427,7 +427,7 @@ void bunker() {
     float rise = max(light_w.y / max(length(light_w.xz), 0.001), 0.36);
     float t = dot((m.rg - 128.0 / 255.0) * 2.0 * BOWL_LEAN, shade.xy) / rise;
     // (a high sun lights the level sand nearly full already: its bright side gains less)
-    lean = clamp(1.0 + 0.75 * t * (t > 0.0 ? 0.36 * 0.8 / rise : 1.0), 0.3, 1.6);
+    lean = clamp(1.0 + 0.6 * t * (t > 0.0 ? 0.36 * 0.8 / rise : 1.0), 0.44, 1.48);
     // up from here towards the sun: the lip stands between where the ground on the way is higher than the ray
     float reach = BOWL_DEPTH * m.b / rise;
     float over = 0.0;
@@ -436,7 +436,7 @@ void bunker() {
         float d = texture2D(shmask, q + shade.xy * s * shade.zw).b;
         over = max(over, (m.b - d) * BOWL_DEPTH - s * rise);
     }
-    lip = 1.0 - params.y * smoothstep(0.0, 12.0, over);
+    lip = 1.0 - 0.8 * params.y * smoothstep(0.0, 12.0, over);
 }
 void main() {
     vec4 lm = texture2D(lmap, lm_uv);
