@@ -1,6 +1,6 @@
 //! OpenSGolf extras: name tags under the pointer (extras.rs). The golfer or employee nearest the pointer on the course
 //! (within 22 pixels of where they stand) gets a small tag above the head: a golfer's ball portrait with the face of the
-//! moment and the name (in the golfers' name colours: white, red while leaving), an employee's name and job. It shows
+//! moment, big enough to read the expression, and the name (in the golfers' name colours: white, red while leaving), an employee's name and job. It shows
 //! whether the original's golfer names (Shift+N) are on or off; Shift+H, or its tick in Preferences > OpenSGolf extras,
 //! turns the tags off and on. Nothing is drawn while a tool is armed, over the dock and its panel, or on a touch screen
 //! (which has no pointer to hover with).
@@ -9,9 +9,10 @@ use crate::gfx::Gfx;
 use crate::info_ui::c15;
 use crate::ui::{rgba, Screen as Ui, F_ARIAL10};
 
-/// How near the pointer must be (800 x 600 pixels), and the tag's face size.
+/// How near the pointer must be (800 x 600 pixels), and the tag's face size: big enough to tell a happy
+/// face from an upset one at a glance.
 const REACH: f32 = 22.0;
-const FACE: f32 = 18.0;
+const FACE: f32 = 56.0;
 
 /// Who is under the pointer.
 enum Who {
@@ -98,18 +99,46 @@ impl App {
         let (k, row) = (crate::textsize::scale(), crate::textsize::px(12.0));
         let tw = f.width(&name).max(f.width(&sub));
         let w = tw + 10.0 + if face.is_some() { FACE + 4.0 } else { 0.0 };
-        let h = (26.0 * k).round();
-        let top = (y - self.exe_zoom() * 10.0 - h - 6.0).floor().max(2.0);
+        let words = (26.0 * k).round();
+        let h = if face.is_some() { words.max(FACE + 4.0) } else { words };
+        let top = tag_top(y, self.exe_zoom() * 10.0, h);
         let left = (x - w / 2.0).floor().clamp(2.0, 798.0 - w);
         // the ticker strip's translucent dark fill and a thin light edge
         s.fill(g, left - 1.0, top - 1.0, w + 2.0, h + 2.0, rgba(0.85, 0.85, 1.0, 0.55));
         s.fill(g, left, top, w, h, rgba(0.0, 0.0, 0.1, 0.62));
         let mut tx = left + 5.0;
         if let Some((r, e)) = face {
-            self.small_head(g, s, r, e, tx - 2.0, top + 4.0 + ((h - 26.0) / 2.0).floor(), FACE);
+            self.small_head(g, s, r, e, tx - 3.0, top + ((h - FACE) / 2.0).floor(), FACE);
             tx += FACE + 4.0;
         }
-        s.put_shadowed(g, f, tx, top + 2.0, &name, ink, false);
-        s.put(g, f, tx, top + 2.0 + row, &sub, c15(0x6318));
+        // the two lines level with the middle of the face
+        let ty = top + 2.0 + ((h - words) / 2.0).floor();
+        s.put_shadowed(g, f, tx, ty, &name, ink, false);
+        s.put(g, f, tx, ty + row, &sub, c15(0x6318));
+    }
+}
+
+/// The top of a tag `h` tall for someone standing at screen row `y`, `figure` tall: over the head, or under the feet where
+/// the top of the screen leaves no room for it.
+fn tag_top(y: f32, figure: f32, h: f32) -> f32 {
+    let over = (y - figure - h - 6.0).floor();
+    if over >= 2.0 {
+        over
+    } else {
+        (y + 8.0).floor()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_tag_never_covers_the_golfer_it_names() {
+        let (figure, h) = (40.0, FACE + 4.0);
+        for y in 0..600 {
+            let (y, top) = (y as f32, tag_top(y as f32, figure, h));
+            assert!(top >= 2.0 && (top + h < y - figure || top > y), "{y}");
+        }
     }
 }

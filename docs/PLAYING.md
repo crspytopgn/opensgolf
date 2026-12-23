@@ -1063,8 +1063,9 @@ compare pixel for pixel with the build before the extras).
   last thousand, saved with the game. A click on a message
   takes the camera to the golfer it is about (and opens the card) or to the place it is about.
 - **Name tags** (with the People line of the Info page; **Shift+H** hides them and shows them again until the game is
-  closed, and does nothing while the extra is off): the golfer or employee under the pointer gets a small tag with the
-  name, a golfer's face of the moment and type or an employee's job, whether the original's names (Shift+N) are on or not.
+  closed, and does nothing while the extra is off): the golfer or employee under the pointer gets a tag with the name,
+  a golfer's face of the moment (large enough to read the expression) and type or an employee's job, whether the
+  original's names (Shift+N) are on or not. It stands over the head, or under the feet at the top of the screen.
   Not drawn while a tool is armed, over the dock and its panel, or after the screen has been touched.
 - **Tabbed reports**: over the F1 to F10 screens, a strip of ten tabs flips from one report to another without going back
   to the course (on a window taller than 4:3 the strip sits above the page). Click or tap a tab, press Tab or Shift+Tab, or
