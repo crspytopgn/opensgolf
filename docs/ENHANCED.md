@@ -422,7 +422,10 @@ cacti, bushes, grasses and reeds, flags, buildings). Trees, palms, bushes and gr
 its own frequency and phase, palms and grasses more, conifers less, cacti and buildings not at all): the sprite is drawn
 as five strips whose corners move along the screen's right by the bend at their height (height^curve), so the ground
 point stays and the top moves most (`strips`). Flags fly downwind: the art's flag points right of its pole in every
-view, so it is mirrored about the pole when the wind blows to the screen's left. The rain's streaks slant with the wind's
+view, so it is mirrored about the pole when the wind blows to the screen's left. What sways takes its shadow with it
+(`fx_shadow_sway`): each point of a cast shadow moves along the ground as far as the point of the tree it falls from does,
+and the art's painted shadow frames (time of day off) are drawn as a grid moved the same way, the height behind each corner
+worked out from where the art's light stands (fx_shadow.rs `painted_height`). The rain's streaks slant with the wind's
 part across the screen and the clouds drift along it, faster in a stronger wind. Only the drawn corners move (a few
 pixels): the drawing order, the hit tests and the simulation are untouched.
 
@@ -847,7 +850,6 @@ lookups per water pixel are small), 2 ms of CPU either way (the life and spray a
 - The windows are found by shape and shade in the art, so a gap in the stonework may still glow here and there, and some
   windows (light curtained panes, glass on a wall in deep shade) stay dark; HD packs are not searched (the windows glow only in the classic art), nor recoloured for the
   seasons.
-- The wind bends the bodies, not the art's shadow frames or the cast shadows (a pin flag's shadow does flip with the flag).
 
 - The light map follows the heights and water, not the sand bunkers' dished centres (the mesh's own normals still light them).
 - The cast shadows are a sprite's outline laid flat from its ground point: a building's depth is not modelled (the part of
