@@ -421,6 +421,7 @@ impl App {
             } else {
                 tint
             };
+            let smoke = if crate::fx::active() && !shadow && !soft && !p.flat { app.fx_smoking(si, view, p.x, p.z) } else { Vec::new() };
             let plain = tex;
             let (tex, bend, glow) =
                 if crate::fx::active() && !shadow { app.fx_sprite_extras(g, si, view, &p, tex) } else { (tex, None, None) };
@@ -630,6 +631,15 @@ impl App {
                     u,
                     [w(l - e, t + e, 0.0, 0.0), w(r + e, t + e, 1.0, 0.0), w(r + e, b - e, 1.0, 1.0), w(l - e, b - e, 0.0, 1.0)],
                 );
+            }
+            // Enhanced graphics' Chimney smoke (fx_smoke.rs), over its building and under what stands nearer
+            for &(mx, my, seed, k) in &smoke {
+                let (x, y) = ((mx - ax) * s, reshape((mx - ax) * s, (ay - my) * s));
+                let at = [p.x + rx * x + ux * y, y0 + ry * x + uy * y, p.z + rz * x + uz * y];
+                // (tilted, the smoke climbs as the buildings' height is stretched)
+                let tall = s * warp.height;
+                let (right, up) = ([rx * s, ry * s, rz * s], [ux * tall, uy * tall, uz * tall]);
+                app.fx_smoke(g, u, (seed, k), at, right, up, tint.unwrap_or([1.0; 4]));
             }
         };
         // a flower bed piece sprite keeps the palette it is drawn in and a weedy bed is drawn in the one kept (App::bed_palette),

@@ -193,7 +193,7 @@ fn mark(s: &str) -> Option<Mark> {
 /// The shape of what is drawn in a frame, whatever its colours and the clear margin round it, and its top left corner:
 /// what the original's buildings are known by in window_marks.txt (FNV-1a over the size and the solid pixels, eight at a
 /// time along each row).
-fn shape(img: &Rgba) -> Option<(u64, i32, i32)> {
+pub(crate) fn shape(img: &Rgba) -> Option<(u64, i32, i32)> {
     let w = img.w as usize;
     let solid = |x: usize, y: usize| img.px[(y * w + x) * 4 + 3] >= 128;
     let (mut x0, mut x1, mut y0, mut y1) = (usize::MAX, 0, usize::MAX, 0);
