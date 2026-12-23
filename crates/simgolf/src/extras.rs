@@ -825,17 +825,13 @@ fn settings_json() -> serde_json::Value {
         .unwrap_or_else(|| serde_json::json!({}))
 }
 
-/// The ticks saved in settings.json: all off on a first start (a new player starts with the original game; the presets
-/// switch to the extras in one click) and when settings.json has no ticks at all (settings written before the extras
-/// existed, or only by other screens: 0.4.9 read those as most extras on).
+/// The ticks saved in settings.json. A first start (no settings.json yet, or one only other screens have written to) reads as
+/// a new player's: every extra off, the original game, but for the three that are on by default (`from_json`).
 pub fn saved() -> Settings {
-    if sg_core::fsutil::read_file(crate::app::save_dir().join(crate::hd::SETTINGS_FILE)).is_none() {
-        return Settings::ALL_OFF;
-    }
     from_json(&settings_json()[SETTINGS_KEY])
 }
 
-/// The ticks a new player has once settings.json exists (the update check, the interface at the screen's edges and edge
+/// The ticks a new player has (the update check, the interface at the screen's edges and edge
 /// scrolling on): for the web site's feature guide (guide.rs).
 #[cfg(test)]
 pub(crate) fn new_player() -> Settings {
@@ -862,22 +858,25 @@ fn from_json(v: &serde_json::Value) -> Settings {
     s
 }
 
-/// Ticks saved before Shore corners (0.9.13) that are the helper presets' ticks get it too, as the presets now tick it;
-/// any other ticks read it as off.
+/// Ticks that were the helper presets' when they were saved stay the presets': the helpers added to `Settings::HELPERS`
+/// since (their keys missing from the file) are switched on too. Any other ticks, a helper unticked since among them, read
+/// the missing ones as off. Only from 0.5 on (`save_files`), when the presets came.
 fn follow_helpers(v: &serde_json::Value, s: &mut Settings) {
-    if v.get("shore_corners").is_none() {
-        let with = Settings { shore_corners: true, high_ground: true, clear_histograph: true, ..*s };
-        s.shore_corners = with.preset_part() == Settings::HELPERS.preset_part();
+    if v.get("save_files").is_none() {
+        return;
     }
-    // the same for Rock and snow on high ground (0.9.15)
-    if v.get("high_ground").is_none() {
-        let with = Settings { high_ground: true, clear_histograph: true, ..*s };
-        s.high_ground = with.preset_part() == Settings::HELPERS.preset_part();
+    let (Ok(serde_json::Value::Object(helpers)), Ok(mut with)) = (serde_json::to_value(Settings::HELPERS), serde_json::to_value(*s)) else {
+        return;
+    };
+    for (k, on) in helpers {
+        if v.get(&k).is_none() && on == serde_json::Value::Bool(true) {
+            with[k] = on;
+        }
     }
-    // the same for the easier-to-read Histograph (0.9.16)
-    if v.get("clear_histograph").is_none() {
-        let with = Settings { clear_histograph: true, ..*s };
-        s.clear_histograph = with.preset_part() == Settings::HELPERS.preset_part();
+    if let Ok(with) = serde_json::from_value::<Settings>(with) {
+        if with.preset_part() == Settings::HELPERS.preset_part() {
+            *s = with;
+        }
     }
 }
 
@@ -948,7 +947,7 @@ pub fn save(s: &Settings) {
 pub fn init(off: bool) {
     let first = sg_core::fsutil::read_file(crate::app::save_dir().join(crate::hd::SETTINGS_FILE)).is_none();
     let s = if off { Settings::ALL_OFF } else { saved() };
-    // a first start writes its choice down at once (a file without the key reads as all off too)
+    // a first start writes its choice down at once
     if first && !off {
         save(&s);
     }
@@ -1732,6 +1731,39 @@ mod tests {
         assert!(!from_json(&serde_json::to_value(Settings { clear_histograph: false, ..Settings::HELPERS }).unwrap()).clear_histograph);
         let off = serde_json::to_value(Settings { shore_corners: false, ..Settings::HELPERS }).unwrap();
         assert!(!from_json(&off).shore_corners, "unticked since stays off");
+        // and for every helper the presets gained since 0.5: a player on them since then has them all
+        let later = [
+            "hole_flyover",
+            "save_newest",
+            "unlock_info",
+            "challenges",
+            "staff_names",
+            "design_names",
+            "fast_speed",
+            "money_split",
+            "fit_hole",
+            "redo",
+            "practice_hole",
+            "golfer_lines",
+            "camera_more",
+            "shore_corners",
+            "high_ground",
+            "clear_histograph",
+        ];
+        for n in 0..later.len() {
+            let old = |s: Settings| {
+                let mut v = serde_json::to_value(s).unwrap();
+                later[n..].iter().for_each(|k| drop(v.as_object_mut().unwrap().remove(*k)));
+                v
+            };
+            assert_eq!(from_json(&old(Settings::HELPERS)), Settings::HELPERS, "saved before {}", later[n]);
+            // the player's own ticks stay as they are
+            let mine = Settings { pause_events: true, zoom_pointer: true, ..Settings::HELPERS };
+            assert_eq!(from_json(&old(mine)), mine);
+            let fewer = from_json(&old(Settings { graphs: false, ..Settings::HELPERS }));
+            assert!(!fewer.clear_histograph && !fewer.graphs, "a mix of the player's own gets nothing new");
+            assert_eq!(from_json(&old(Settings::ALL_OFF)), Settings::ALL_OFF, "the original game stays the original");
+        }
         let r = Settings { random_trees: true, ..Settings::ALL_OFF };
         assert_eq!(r.bits(), 1 << 21);
         assert_eq!(Settings::from_bits(r.bits()), r);

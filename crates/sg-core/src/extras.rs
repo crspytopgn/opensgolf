@@ -267,16 +267,17 @@ impl Extras {
     };
 
     /// The extras of the "OpenSGolf" preset, the game with OpenSGolf's own additions: the looks, higher staff limits,
-    /// buyable animals, weather that matters, forward and middle tees, the second course and golfers who quit coming
-    /// back. Not Hardcore, not the experimental cut content, not More visitors, Set par, Left-handed golfers, Keep the
-    /// land offer or the sandbox switches.
+    /// buyable animals, weather that matters, forward and middle tees, the second course, golfers who quit coming back, Set
+    /// par, Keep the land offer, Eyesore demolition and Move the clubhouse. Not Hardcore, not the experimental cut content,
+    /// not More visitors, Walk-ins, Left-handed golfers, Curved ground or the sandbox switches.
     pub const OPENSGOLF: Extras = Extras {
         rotate: true,
         cut_content: false,
         hardcore: false,
         more_staff: true,
         animals: true,
-        set_par: false,
+        // nothing changes until the player changes a par
+        set_par: true,
         season_speed: 0,
         pause_calendar: false,
         freeze_moods: false,
@@ -287,15 +288,15 @@ impl Extras {
         path_style: 1,
         more_visitors: false,
         no_weeds: false,
-        // it changes when land can be bought: not part of the preset
-        keep_land: false,
+        // nothing changes until the player says No to the offer
+        keep_land: true,
         // nothing changes until the first 18 holes are open and the player builds on
         second_course: true,
         // nothing changes until the player places a forward or middle tee
         tees: true,
-        // it changes what can be removed: not part of the preset
-        demolish: false,
-        move_clubhouse: false,
+        // each only offers something on a right click
+        demolish: true,
+        move_clubhouse: true,
         // the 40 of the higher limits, not the 100
         most_staff: false,
         // nothing changes on the original's map, and on a bigger one the staff keep up with it
@@ -1184,7 +1185,7 @@ mod path_tests {
         assert_eq!(e.bits(), 1 << 18);
         assert_eq!(Extras::from_bits(e.bits()), e);
         assert_eq!(e.option(KEEP_LAND), 1);
-        const { assert!(!Extras::OPENSGOLF.keep_land && !Extras::LOOKS.keep_land, "in no preset") };
+        const { assert!(Extras::OPENSGOLF.keep_land && !Extras::LOOKS.keep_land, "only in OpenSGolf") };
         let mut club = crate::golfer::Club::default();
         let plain = serde_json::to_string(&club).unwrap();
         assert!(!plain.contains("land_kept"));

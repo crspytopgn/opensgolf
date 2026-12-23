@@ -10,9 +10,9 @@ Enhanced graphics and HD.
 
 ## Unreleased
 
-- **Sunlit trees and buildings** (new Enhanced graphics option, off by default, on the Atmosphere page; needs *Time of
-  day*): the bright side of trees and buildings now turns with the sun. At sunset the side facing it glows gold and the
-  other falls into cool shade, matching the shadows on the ground.
+- **Sunlit trees and buildings** (Enhanced graphics): the bright side of trees and buildings now turns with the sun. At
+  sunset the side facing it glows gold and the other falls into cool shade, matching the shadows on the ground. It is a
+  new tick on the Atmosphere page and needs *Time of day*. It starts on, or off if you have used Enhanced graphics before.
 - **Lit windows at night** (Enhanced graphics): only real windows light up now, on every original building from every side.
   The stones of the castle and the Links clubhouse, the water mill's wheel, railings and roof edges no longer sparkle with
   specks of light. The castle, hotels, shops and houses show whole lit windows.
@@ -37,6 +37,21 @@ Enhanced graphics and HD.
   beam while quitting or scowl while joining your club, and the face could change halfway through the message.
 - **Bigger faces when you point at a golfer:** the name tag under the pointer (with *People screen, name tags and live
   scorecards* on) shows the golfer's face three times as large, so you can see how they feel at a glance.
+- **Enhanced graphics shows the whole day:** switched on for the first time, it now comes with *Time of day*, stars and
+  glowing night balls, sunlit trees and buildings, sun shafts, fireworks for big moments, buggy tracks and life beyond
+  your land already ticked. If you have used Enhanced graphics before, your own choices stay as they are. All of them are in *Enhanced graphics settings*.
+- **See the weather your golfers play in** (Enhanced graphics): with the *Weather that matters* extra on, its rain, snow and
+  desert heat are now drawn without ticking *Rain* too. The tick is *Show the weather the game plays*, on the Weather page.
+  It starts on, or off if you have used Enhanced graphics before.
+- **More in the OpenSGolf preset:** new games with it can now set a hole's par, keep the land offer after saying No, pull
+  down eyesores and move the clubhouse. Nothing changes until you use them. Games already under way keep the extras they
+  have, so their Extras box may now say *Custom*.
+- **A preset stays a preset when you update:** if you chose *Original + helpers* or *OpenSGolf* in an older version and
+  never changed a tick, updating now switches on the helpers added to that preset since. Before, the game could show your
+  choice as *Custom* and leave the new helpers off.
+- **First start with your own SimGolf files, and on Android:** the check for updates, the interface at the screen's edges on
+  wide screens and edge scrolling now start on, as they always should have. If you installed that way before, you can tick
+  them in *Preferences > More* and *Extras*.
 
 ## 0.9.27 (22 December 2026)
 
