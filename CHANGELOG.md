@@ -10,6 +10,9 @@ Enhanced graphics and HD.
 
 ## Unreleased
 
+- **Lit windows at night** (Enhanced graphics): only real windows light up now, on every original building from every side.
+  The stones of the castle and the Links clubhouse, the water mill's wheel, railings and roof edges no longer sparkle with
+  specks of light. The castle, hotels, shops and houses show whole lit windows.
 - **Shadows stay on the land** (Enhanced graphics): shadows from trees, buildings and golfers at the edge of the course no
   longer hang in the sky or down the cliff, whatever the time of day, and they now follow slopes.
 - **Fuller shadows:** with the time of day on, a shadow no longer thins to a line when the sun is low at the side, as at

@@ -410,12 +410,16 @@ pixels): the drawing order, the hit tests and the simulation are untouched.
 
 `crates/simgolf/src/fx_night.rs`, with the time of day only. From sunset (phase 0.84 to 0.935) to just after dawn:
 
-- **Windows.** A building frame's windows are found in its art: dark, neutral or bluish pixels (glass) with light, low
-  saturated pixels (frames, walls) within three pixels on both sides or round a corner, gathered into small compact
-  patches (at most 80 pixels and 16 across, at least 40% of their box filled, so roof edges and dark trim are not
-  taken), plus turquoise stained glass. About four windows in five are lit (a hash of the window), each a slightly
-  different warm white, with a soft orange halo; the glow is cached per frame and drawn over the building (the bloom
-  picks it up on the desktop).
+- **Windows.** The windows of every original building are marked by hand, view by view, in
+  crates/simgolf/src/window_marks.txt (places and sizes only, none of the art), as no rule tells glass from stonework,
+  awnings and doorways in all of them. A frame is known by its outline, so recoloured art keeps its windows, and a frame
+  whose outline is not in the list is searched instead: for upright panes (2 to 10 pixels wide, 3 to 12 high, their top and
+  bottom level or running with the wall) that are darker than the plain wall or frame along each of their four sides, by
+  several times what that wall varies itself, and for small patches of bright blue or turquoise glass. That covers the
+  free set, art packs and mods; there a window that is pale, or in deep shade, can stay dark. About four windows in five
+  are lit (a hash of the window; all of them where a building has three or fewer), each a slightly different warm white,
+  with a soft orange halo; the glow is cached per frame and drawn over the building (the bloom picks it up on the
+  desktop).
 - **Lamps.** A slim post with a glowing head and a halo beside the two outer corners (on the screen) of each building and
   every few tiles along the paths (a hash keeps them at least two tiles apart), drawn in the sprites' order; a pool of
   warm light on the ground under each, and a wider glow round each building.
@@ -553,8 +557,7 @@ The port's own, each its own tick, all with the time of day (without it there is
 
 - **Lit windows** (*Warm light in the buildings' windows at night*, Atmosphere, on): the windows of *Evening lights* above
   on a tick of their own, with the warm pool spilling round each building; *Lamps and fireflies at dusk* keeps the lamps
-  and the fireflies. The windows are found in each frame's art, so the original's buildings and the free set's alike glow
-  (the free set's pale-blue panes are framed by its light walls as the original's dark ones are). Both lights share the
+  and the fireflies. The original's buildings and the free set's alike glow. Both lights share the
   evening's strength (`Atmos::night`).
 - **Dawn sprinklers** (*Sprinklers on the fairways and greens at dawn*, Atmosphere, on; `crates/simgolf/src/fx_dawn.rs`):
   from phase 0.975 (just before dawn) to 0.09, gone by 0.15, not in the rain, the snow or on a frosty morning. Where they
@@ -785,8 +788,8 @@ lookups per water pixel are small), 2 ms of CPU either way (the life and spray a
 
 - The reflections mirror the sprites, not the terrain (a hill behind a lake is not mirrored), and a reflection is the
   sprite flipped, not the far side of the object.
-- The windows are found by colour in the art, so a few dark patches that are not windows glow and a few windows (light
-  grey panes) stay dark; HD packs are not searched (the windows glow only in the classic art), nor recoloured for the
+- The windows are found by shape and shade in the art, so a gap in the stonework may still glow here and there, and some
+  windows (light curtained panes, glass on a wall in deep shade) stay dark; HD packs are not searched (the windows glow only in the classic art), nor recoloured for the
   seasons.
 - The wind bends the bodies, not the art's shadow frames or the cast shadows (a pin flag's shadow does flip with the flag).
 
