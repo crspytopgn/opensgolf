@@ -676,6 +676,8 @@ impl App {
             }
             // the evening's pools of lamp and window light on the ground (fx_night.rs)
             self.fx_light_pools(g, u);
+            // and the shadows of those who walk through the lamps' (fx_lamplight.rs)
+            self.fx_lamp_shadows(g, u);
             // the grass the dawn's sprinklers water (fx_dawn.rs)
             self.fx_sprinkler_wet(g, u);
         }

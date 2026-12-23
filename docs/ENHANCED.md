@@ -341,7 +341,13 @@ gradient over the upper part of the view in the sky's horizon colour, stronger t
 water's own sprites) is drawn mirrored into a render target (half the frame's size; a third at low quality, full at high):
 an upright object's mirror image is its own picture flipped on the screen about the reflection of its ground point in
 the water's plane (the nearest water's height), so each sprite is drawn flipped there, bending with the wind as the
-sprite does, a little darker and fading towards its top. The water shader samples that target at its own pixel moved by
+sprite does, a little darker and fading towards its top. A building's front walls stand nearer the viewer than its
+middle, so its picture is flipped about the foot of those walls, read from its outline, and fades out above them: from
+lower down, as the water sees it, the roof is hidden. The gardens and steps before the walls, drawn from above, are left
+out (the windows tell where a wall stands), and the lowest part of a wing that stands further back is drawn out to the
+edge of the lot, so that no water shows between the bank and its reflection. Tennis courts, spas, pools and putting
+greens, mostly open ground, are flipped about their middle. At night the lit windows are drawn into the mirrored walls.
+The water shader samples that target at its own pixel moved by
 the waves' slope, so the reflections ripple and only show on the water itself (not on the bank art, which the water
 shader already tells apart). Objects in front of the water mirror onto the land in front of them, as in life, so the
 reflections show where the trees and buildings stand behind the water from the camera. The same option makes the glints
@@ -440,6 +446,17 @@ pixels): the drawing order, the hit tests and the simulation are untouched.
 - **Lamp posts** of the Path styles and lamps extra (docs/PLAYING.md; crates/simgolf/src/paths_lamps.rs): the lantern
   lights warm with a halo, and a wider, brighter pool of light than the automatic lamps' lies round each post. The pools
   go into the same pass and draw call as the other pools (two soft quads a post), so they cost next to nothing.
+- **Light on the water** (`crates/simgolf/src/fx_lamplight.rs`; with *Water reflections*). Lamps, lamp posts and lit windows
+  near water lay warm, rippling streaks on it. They are drawn mirrored into a small target of their own (a third of the
+  frame's width and height; black where a tree, a building or a golfer standing nearer hides them), each drawn out down the
+  screen. The water shader samples it six times along the line of sight, moved by the slope of its own waves, and breaks it
+  into bars, so the streaks move with the water, stay on it and not on the bank, and are duller on ice. The target is
+  only made at night with a light near water in sight.
+- **Shadows in the lamplight** (`fx_lamplight.rs`; with *Cast shadows*). Golfers, staff, residents and animals on foot within
+  reach of a lamp cast their outline away from it: short beside the lamp, longer and a little wider further off, fading out
+  past the pool of light. Someone between two lamps has two shadows. The lamps are lower than the people, whose shadows
+  would then never end, so the light is taken as well above their heads. The outlines are those of *Cast shadows* and follow the ground the
+  same way. Trees and buildings cast none by lamplight.
 - **Fireflies.** On parkland and tropical courses, at dusk and more in summer (with the seasons), a few on some tiles of
   rough, brush, woods, marsh and within reach of water: green-gold lights drifting slowly a little above the ground,
   glowing up and fading.

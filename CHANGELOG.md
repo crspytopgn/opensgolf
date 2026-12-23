@@ -16,6 +16,12 @@ Enhanced graphics and HD.
 - **Lit windows at night** (Enhanced graphics): only real windows light up now, on every original building from every side.
   The stones of the castle and the Links clubhouse, the water mill's wheel, railings and roof edges no longer sparkle with
   specks of light. The castle, hotels, shops and houses show whole lit windows.
+- **Lights on the water at night** (Enhanced graphics, with the time of day on): lamps and lit windows beside a pond, river or
+  the sea now shine on it in warm streaks that ripple with the waves.
+- **Buildings mirrored properly in water** (Enhanced graphics): a hotel, shop, clubhouse or house by the water now shows its
+  walls in it, day and night, where only a grey roof showed before. After dark its lit windows glow in the reflection too.
+- **Shadows in the lamplight** (Enhanced graphics, with the time of day on): golfers, staff and animals passing a lamp at
+  night cast a soft shadow away from it, which turns and stretches as they walk by.
 - **Shadows stay on the land** (Enhanced graphics): shadows from trees, buildings and golfers at the edge of the course no
   longer hang in the sky or down the cliff, whatever the time of day, and they now follow slopes.
 - **Shadows on water** (Enhanced graphics): a shadow falling on a pond, river or the sea now looks like one on water. It is

@@ -492,6 +492,29 @@ float rings(vec2 p, float t, float s, float k) {
     }
     return min(r, 1.0);
 }
+// the lamps and lit windows mirrored in the water (fx_lamplight.rs draws them into `prefl`; fx4.y how much of it shows, fx4.z
+// the target's pixels to a world unit, fx2 the part of the screen they reach, from its lower left to its upper right). A wave leaning towards or from the viewer (`g` the slope) mirrors what is higher or
+// lower, one leaning aside what is beside it but far less, so a light is drawn out into a streak down the screen, broken into
+// bars where the waves lie across it
+vec3 lamplit(vec2 g, float t) {
+    vec2 at = gl_FragCoord.xy * cover.zw;
+    vec2 px = fx4.z * cover.zw;
+    vec2 v = normalize(eye_w.xz + vec2(0.0001));
+    vec2 side = vec2(v.y, -v.x);
+    vec2 q = vec2(dot(w_pos.xz, side) * 0.035, dot(w_pos.xz, v) * 0.13);
+    float n1 = noise(q + vec2(t * 0.15, t * 0.55));
+    float n2 = noise(q * 2.1 - vec2(t * 0.2, -t * 0.8));
+    // (and its sides are ragged)
+    vec2 lean = vec2(dot(g, side) * 38.0 + (n2 - 0.5) * 16.0, dot(g, v) * 60.0);
+    vec3 l = texture2D(prefl, at + lean * 0.5 * px).rgb * 0.30;
+    l += texture2D(prefl, at + (lean * 0.8 + vec2(0.0, 9.0)) * px).rgb * 0.24;
+    l += texture2D(prefl, at + (lean + vec2(0.0, 19.0)) * px).rgb * 0.18;
+    l += texture2D(prefl, at + (lean * 1.2 + vec2(0.0, 31.0)) * px).rgb * 0.13;
+    l += texture2D(prefl, at + (lean * 1.4 + vec2(0.0, 45.0)) * px).rgb * 0.10;
+    l += texture2D(prefl, at + (lean * 0.8 - vec2(0.0, 9.0)) * px).rgb * 0.12;
+    float bars = n1 * 0.65 + n2 * 0.35;
+    return l * (0.22 + 1.05 * smoothstep(0.30, 0.68, bars));
+}
 void main() {
     vec4 lm = texture2D(lmap, lm_uv);
     vec4 tc = texture2D(tex, uv);
@@ -692,6 +715,8 @@ void main() {
         k *= 0.3 + 0.7 * sun;
         c.rgb = clamp(c.rgb + (c.rgb - sky_low) * k * wet, 0.0, 1.0);
     }
+    vec2 sc = gl_FragCoord.xy * cover.zw;
+    if (fx4.y > 0.0 && sc.x > fx2.x && sc.y > fx2.y && sc.x < fx2.z && sc.y < fx2.w) c.rgb += lamplit(g, t) * (1.0 - 0.45 * c.rgb) * fx4.y * wet * (1.0 - 0.6 * ice);
     c.rgb = misty(c.rgb, lm);
     if (shade.w > 0.0) {
         // the whole frame's ground is multiplied by the shadows later, what floats on the water and crosses it included: made

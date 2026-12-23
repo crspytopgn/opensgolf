@@ -1010,6 +1010,8 @@ pub struct FxWorld {
     /// Near-water tiles (fx_reflect.rs): per tile, the water's height when water is within a few tiles.
     pub(crate) water_near: Vec<Option<f32>>,
     pub(crate) water_near_key: u64,
+    /// How each building's picture is mirrored (fx_reflect.rs), by sprite and frame.
+    pub(crate) mirror_feet: HashMap<(usize, usize), crate::fx_reflect::Flipped>,
     /// Tiles with water of more than one level within reach (a stream stepping down a slope): nothing is mirrored there
     /// (fx_reflect.rs), as a reflection made for one level would show on the water below it.
     pub(crate) water_mixed: Vec<bool>,
@@ -1017,6 +1019,8 @@ pub struct FxWorld {
     pub(crate) cloud_acc: [f32; 2],
     /// The evening lights: windows' glow per sprite frame (fx_night.rs).
     pub(crate) night: crate::fx_night::NightState,
+    /// The lamps of the frame and their light on the water (fx_lamplight.rs).
+    pub(crate) lamplight: crate::fx_lamplight::LamplightState,
     /// The bodies of water and each tile's distance from the land (fx_water.rs).
     pub(crate) ponds: crate::fx_water::Ponds,
     /// The fireworks going on (fx_fireworks.rs).
@@ -1308,6 +1312,9 @@ impl App {
         self.fx_cast_shadows(g, &Uniforms::flat(proj, mv));
         // what stands round the water, drawn mirrored for the water shader (fx_reflect.rs)
         let reflt = if s.reflections && self.fx.has_water() { self.fx_reflections(g, proj, mv, false) } else { None };
+        // the lamps and lit windows mirrored in it (fx_lamplight.rs)
+        self.fx_find_lamps();
+        let lights = if s.reflections && self.fx.has_water() { self.fx_mirrored_lights(g, proj, mv) } else { None };
         // and everything on the screen mirrored about its own feet, for the puddles (fx_reflect.rs, fx_glsl.rs `wetted`)
         let prefl = if s.puddle_reflections && atm.wet > 0.02 && atm.puddles > 0.0 { self.fx_reflections(g, proj, mv, true) } else { None };
         let upp = 2.0 / (proj.0[0] * self.draw_w).max(1e-6);
@@ -1368,6 +1375,9 @@ impl App {
         let imgs = |t: TextureId| [t, lm, clouds, detail, reflt, prefl, cast];
         // the mowing stripes (fx_mow.rs): the terrain shader does not read the reflections, so their map takes that slot
         let mow = if s.mowing { self.fx_mow_map(g) } else { None };
+        // (the water has no puddles: their slot holds the lights mirrored in it)
+        let lights_tex = lights.map_or(prefl, |l| l.0);
+        let water_imgs = |t: TextureId| [t, lm, clouds, detail, reflt, lights_tex, cast];
         let ground_imgs = |t: TextureId| [t, lm, clouds, detail, mow.unwrap_or(reflt), prefl, cast];
         let mut u = u;
         if mow.is_some() {
@@ -1376,6 +1386,12 @@ impl App {
         // the water's own options (fx_water.rs): in slots the water shader does not otherwise use (fx_glsl.rs water_fs)
         let mut uw = u;
         uw.fx4 = [0.0; 4];
+        // the lamps' and windows' light on it, and the target's pixels to a world unit
+        if let Some((_, area)) = lights {
+            uw.fx2 = area;
+            uw.fx4[1] = 1.0;
+            uw.fx4[2] = px.0 / (self.draw_w * upp).max(1e-6);
+        }
         uw.fx3[0] = if has_reflt { 1.0 } else { 0.0 };
         if s.shoreline {
             u.fx3[2] = 2.0;
@@ -1400,14 +1416,14 @@ impl App {
             }
         }
         for b in &self.fx.water {
-            g.draw_mesh_with(&p.water, &b.mesh, &imgs(b.tex), UniformsSource::table(&uw));
+            g.draw_mesh_with(&p.water, &b.mesh, &water_imgs(b.tex), UniformsSource::table(&uw));
         }
         let mut ue = uw;
         ue.fx4[0] = 1.0;
         // (the curved shores' water is drawn over the ground it lies on: not over a cliff's top that stands before it)
         crate::gfx::nearer(&mut ue.mvp, proj, 4.0);
         for b in &self.fx.water_edge {
-            g.draw_mesh_with(&p.water_lying, &b.mesh, &imgs(b.tex), UniformsSource::table(&ue));
+            g.draw_mesh_with(&p.water_lying, &b.mesh, &water_imgs(b.tex), UniformsSource::table(&ue));
         }
         if crate::extras::land_beyond() {
             // its water wears the theme's plain open water: a course water tile's own picture may be a shore piece, its
@@ -1449,7 +1465,7 @@ impl App {
                 g.draw_mesh_with(
                     &p.water_overlay,
                     m,
-                    &[wt, p.sea_lightmap, clouds, detail, reflt, prefl, cast],
+                    &[wt, p.sea_lightmap, clouds, detail, reflt, lights_tex, cast],
                     UniformsSource::table(&ubw),
                 );
             }

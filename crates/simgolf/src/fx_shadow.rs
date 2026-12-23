@@ -26,7 +26,7 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 /// Transparent pixels round each outline, room for the blur.
-const PAD: usize = 10;
+pub(crate) const PAD: usize = 10;
 
 /// How deep (away from the viewer) what a sprite shows is taken to be, as a share of its width.
 const DEPTH: f32 = 0.8;
@@ -37,13 +37,13 @@ const BANDS: usize = 8;
 /// A sprite frame's softened outline and the middle of its shape (in the frame's pixels) at the bands' edges, from the
 /// padded picture's top down to the ground point.
 #[derive(Clone, Copy)]
-struct Outline {
-    tex: TextureId,
-    mids: [f32; BANDS + 1],
+pub(crate) struct Outline {
+    pub(crate) tex: TextureId,
+    pub(crate) mids: [f32; BANDS + 1],
 }
 
 /// A corner of a shadow on the ground: world x and z, texture u and v.
-type Corner = [f32; 4];
+pub(crate) type Corner = [f32; 4];
 
 /// The mask target and the outlines made so far.
 #[derive(Default)]
@@ -159,7 +159,7 @@ fn middles(o: &Rgba, base: f32) -> [f32; BANDS + 1] {
 /// z from the ground point): its row is a round slice about `mid`, seen from the sun, so the row lies across the shadow
 /// (`dir`, a unit direction) and keeps at least DEPTH of its width whichever way the sun stands. With the sun behind or in
 /// front of the viewer that is the picture's own row along the screen's `right`.
-fn cast_point(right: (f32, f32), dir: [f32; 2], mid: f32, c: f32) -> (f32, f32) {
+pub(crate) fn cast_point(right: (f32, f32), dir: [f32; 2], mid: f32, c: f32) -> (f32, f32) {
     let l = right.0.hypot(right.1).max(1e-6);
     let mut across = (-dir[1], dir[0]);
     let mut cos = (across.0 * right.0 + across.1 * right.1) / l;
@@ -169,6 +169,26 @@ fn cast_point(right: (f32, f32), dir: [f32; 2], mid: f32, c: f32) -> (f32, f32) 
     }
     let half = l * (cos * cos + DEPTH * DEPTH * (1.0 - cos * cos).max(0.0)).sqrt();
     (right.0 * mid + across.0 * half * (c - mid), right.1 * mid + across.1 * half * (c - mid))
+}
+
+/// A padded outline `w` x `h` with its ground point on row `ay`, parted into its bands above that and what is below it: `at`
+/// says where a point of the picture falls (its column and row, and the middle of the shape on that row, `mids`).
+pub(crate) fn picture_shapes(mids: &[f32; BANDS + 1], w: f32, h: f32, ay: f32, at: impl Fn(f32, f32, f32) -> Corner) -> Vec<[Corner; 4]> {
+    let pad = PAD as f32;
+    let (l0, r0, b0) = (-pad, w + pad, h + pad);
+    let base = base_row(ay, h);
+    let mut shapes: Vec<[Corner; 4]> = Vec::with_capacity(BANDS + 1);
+    for (n, m) in mids.windows(2).enumerate() {
+        let y = |n: usize| base * n as f32 / BANDS as f32 - pad;
+        let (y0, y1) = (y(n), y(n + 1).min(ay));
+        shapes.push([at(l0, y0, m[0]), at(r0, y0, m[0]), at(r0, y1, m[1]), at(l0, y1, m[1])]);
+    }
+    // (a hair under the ground point: what is below it lies on the ground as the picture has it)
+    let foot = base - pad + 1e-3;
+    if foot < b0 {
+        shapes.push([at(l0, foot, 0.0), at(r0, foot, 0.0), at(r0, b0, 0.0), at(l0, b0, 0.0)]);
+    }
+    shapes
 }
 
 /// The part of a convex shape on one side of a line across world axis `axis` (0 x, 1 z): where `sign` * (position - `at`) >= 0.
@@ -197,7 +217,11 @@ fn tiles_of<'a>(t: &Terrain, corners: impl Iterator<Item = &'a Corner> + Clone) 
 }
 
 /// The height of the ground under some corners when it is all land and level, else None.
-fn level_ground<'a>(t: &Terrain, corners: impl Iterator<Item = &'a Corner> + Clone, land: impl Fn(i32, i32) -> bool) -> Option<f32> {
+pub(crate) fn level_ground<'a>(
+    t: &Terrain,
+    corners: impl Iterator<Item = &'a Corner> + Clone,
+    land: impl Fn(i32, i32) -> bool,
+) -> Option<f32> {
     let ((a0, b0), (a1, b1)) = tiles_of(t, corners);
     if !t.inside(a0, b0) || !t.inside(a1, b1) {
         return None;
@@ -212,7 +236,7 @@ fn level_ground<'a>(t: &Terrain, corners: impl Iterator<Item = &'a Corner> + Clo
 
 /// Lays a convex shape on the ground: cut along the tiles, each piece at its tile's own height, and nothing where there is no
 /// `land`. `emit` gets each piece and its corners' heights; on level land the shape stays whole.
-fn drape(t: &Terrain, shape: &[Corner], land: impl Fn(i32, i32) -> bool, mut emit: impl FnMut(&[Corner], &[f32])) {
+pub(crate) fn drape(t: &Terrain, shape: &[Corner], land: impl Fn(i32, i32) -> bool, mut emit: impl FnMut(&[Corner], &[f32])) {
     if let Some(y) = level_ground(t, shape.iter(), &land) {
         emit(shape, &vec![y; shape.len()]);
         return;
@@ -501,7 +525,7 @@ impl App {
     }
 
     /// The softened outline of a sprite's frame.
-    fn fx_outline(&mut self, g: &mut Gfx, si: usize, frame_index: usize) -> Outline {
+    pub(crate) fn fx_outline(&mut self, g: &mut Gfx, si: usize, frame_index: usize) -> Outline {
         if let Some(&t) = self.fx.cast.outlines.get(&(si, frame_index)) {
             return t;
         }
@@ -667,19 +691,7 @@ impl App {
                 };
                 [bx + dx, bz + dz, (px_x + pad) / tw, (px_y + pad) / th]
             };
-            let (l0, r0, b0) = (-pad, w + pad, h + pad);
-            let base = base_row(ay, h);
-            let mut shapes: Vec<[Corner; 4]> = Vec::with_capacity(BANDS + 1);
-            for (n, m) in mids.windows(2).enumerate() {
-                let y = |n: usize| base * n as f32 / BANDS as f32 - pad;
-                let (y0, y1) = (y(n), y(n + 1).min(ay));
-                shapes.push([at(l0, y0, m[0]), at(r0, y0, m[0]), at(r0, y1, m[1]), at(l0, y1, m[1])]);
-            }
-            // (a hair under the ground point: what is below it lies on the ground as the picture has it)
-            let foot = base - pad + 1e-3;
-            if foot < b0 {
-                shapes.push([at(l0, foot, 0.0), at(r0, foot, 0.0), at(r0, b0, 0.0), at(l0, b0, 0.0)]);
-            }
+            let shapes = picture_shapes(&mids, w, h, ay, at);
             let mut v: Vec<Vert> = Vec::with_capacity(6 * (BANDS + 1));
             let mut lay = |c: &[Corner], ys: &[f32]| {
                 let p = |i: usize| Vert::new(c[i][0], ys[i] + 0.5, c[i][1], c[i][2], c[i][3]).col(col);
