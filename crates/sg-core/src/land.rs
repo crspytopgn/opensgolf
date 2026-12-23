@@ -1326,7 +1326,7 @@ pub fn generate(slot_index: usize, slot: Slot, difficulty: i32, sandbox: bool, r
         9 => Some(6),
         11 => Some(0xe),
         14 => Some(8),
-        _ => None,
+        _ => crate::data::world_at(prop as usize).and_then(|w| w.building),
     };
     match prop {
         0 | 10 => {
@@ -1403,6 +1403,24 @@ pub fn generate(slot_index: usize, slot: Slot, difficulty: i32, sandbox: bool, r
                 land.objects[o].sub = if rng.below(2) != 0 { 7 } else { 13 };
                 let hi = (b + a * hp()) as usize;
                 land.height[hi] = land.height[hi].wrapping_add(2);
+            }
+        }
+        // a property a pack added: its landmarks, within sight of the clubhouse and on the land the club owns
+        16.. => {
+            let m = owned_margin(&slot, size).max(2) + 1;
+            let near = crate::mapsize::scale(9);
+            for &kind in crate::data::world_at(prop as usize).map(|w| &w.landmarks[..]).unwrap_or(&[]) {
+                for n in 0..TRIES {
+                    let far = near + n / 64;
+                    let a = (ca + rng.below(2 * far + 1) - far).clamp(m, size - 1 - m);
+                    let b = (cb + rng.below(2 * far + 1) - far).clamp(m, size - 1 - m);
+                    if land.fits(a - 1, b - 1, 3, K_CLUBHOUSE, theme).is_none() || land.ty[idx(a, b)] == T_WATER {
+                        continue;
+                    }
+                    let o = land.place(rng, a, b, K_LANDMARK, 0, theme);
+                    land.objects[o].sub = kind as _;
+                    break;
+                }
             }
         }
         _ => {}

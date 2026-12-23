@@ -85,7 +85,7 @@ pub const THEME_CLIMATES: [Climate; 4] = [cl(0.25, 0.3), cl(0.04, 0.0), cl(0.30,
 /// in the desert or the tropics, whatever a property says.
 pub fn climate(property: Option<usize>, theme: u8) -> Climate {
     let theme = theme.min(3) as usize;
-    let c = property.and_then(|p| CLIMATES.get(p)).copied().unwrap_or(THEME_CLIMATES[theme]);
+    let c = property.and_then(|p| CLIMATES.get(p).copied().or_else(|| crate::data::world_climate(p))).unwrap_or(THEME_CLIMATES[theme]);
     if theme == 1 || theme == 2 {
         Climate { snow: 0.0, ..c }
     } else {

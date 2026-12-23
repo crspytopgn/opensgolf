@@ -469,6 +469,8 @@ impl App {
             if let Some(&(sheet, cut)) = self.land.as_ref().and_then(|l| crate::files_ui::EMBLEM.get(l.slot.property)) {
                 let sy = if sheet == 0 { 396.0 } else { 481.0 };
                 s.image_part(g, &self.title.art.emblems[sheet], x + 8.0, y, 4.0 + 88.0 * cut as f32, sy, 80.0, 80.0);
+            } else if let Some(i) = self.land.as_ref().and_then(|l| self.info.art.worlds.emblem(l.slot.property)) {
+                s.image_part(g, i, x + 8.0, y, 0.0, 0.0, i.w, i.h);
             }
         } else {
             // the PopUpIcons pieces (90 x 80 at x = 90 k): -20 trophy, -3 star, -2 book, -22 exclamation, -21 laurel ball

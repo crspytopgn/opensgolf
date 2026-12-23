@@ -1131,6 +1131,8 @@ impl App {
         if let Some(&(sheet, cut)) = i.property.and_then(|p| EMBLEM.get(p)) {
             let sy = if sheet == 0 { 396.0 } else { 481.0 };
             s.image_part(g, &art.emblems[sheet], 84.0, 32.0, 4.0 + 88.0 * cut as f32, sy, 80.0, 80.0);
+        } else if let Some(e) = i.property.and_then(|p| self.info.art.worlds.emblem(p)) {
+            s.image_part(g, e, 84.0, 32.0, 0.0, 0.0, e.w, e.h);
         }
         let (grey, label, fun, skill) = (c15(0x4210), c15(0x2108), c15(0x1284), c15(0x0210));
         const X: [f32; 3] = [66.0, 125.0, 184.0];

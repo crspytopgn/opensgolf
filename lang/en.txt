@@ -2122,6 +2122,7 @@ STR_WORLD_LEGEND_PURCHASED              :Already purchased
 STR_WORLD_CANCEL                        :Cancel
 STR_WORLD_SAVE_GAME                     :Save Game
 STR_WORLD_RESET_WORLD                   :Reset World
+STR_WORLD_TURN_GLOBE                    :Turn the globe
 STR_WORLD_LOAD_GAME                     :Load Game
 STR_WORLD_OFF_TO                        :We're off to {PLACE}!
 STR_WORLD_ONE_MOMENT                    :... one moment please ...

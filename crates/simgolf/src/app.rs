@@ -517,7 +517,7 @@ pub fn original_save(g: sg_core::sve::Game, game_dir: &Path) -> SaveGame {
     }
     let mut rng = ExeRng::from_clock(g.tick ^ g.course_id as u32);
     let noise = g.noise.unwrap_or_else(|| Noise::new(&mut rng));
-    let mut bought = vec![-1; sg_core::data::properties().len()];
+    let mut bought = vec![-1; 16];
     if let Some(b) = bought.get_mut(g.land.slot.property) {
         *b = (g.tick >> 13) as i32;
     }
@@ -689,7 +689,10 @@ pub struct App {
     pub noise: Noise,
     /// This game's deal of properties to offer slots, and the slot each property is in.
     pub offer: [Slot; 16],
-    pub slot_of: [usize; 16],
+    pub slot_of: [usize; sg_core::data::PROPERTY_SLOTS],
+    /// The deals of the properties packs added (slots 16 and up), beside the exe's sixteen: which offer slot's price and
+    /// ground each comes with, from a deal of its own (`deal_worlds`).
+    pub world_offer: [Slot; 16],
     /// The land of the current game, when it was generated (None for the demo course or a loaded course file).
     pub land: Option<Land>,
     /// Course staff, the tile flags they work on (weeds), what they know of each golfer, and the game tick that drives them.
@@ -1073,7 +1076,7 @@ impl App {
         let noise = Noise::new(&mut exe_rng);
         let offer = land::deal_offer(&mut exe_rng, false);
         let slot_of = slots_of(&offer);
-        App {
+        let mut app = App {
             game_dir,
             theme: 0,
             seed: 7,
@@ -1138,6 +1141,7 @@ impl App {
             noise,
             offer,
             slot_of,
+            world_offer: [Slot { property: 0, acres: 0 }; 16],
             land: None,
             employees: Vec::new(),
             staff_tiles: TileState::new(0, 0),
@@ -1333,7 +1337,9 @@ impl App {
             exe_frame: 0,
             sprouts: HashMap::new(),
             sprout_tick: 0,
-        }
+        };
+        app.deal_worlds(false);
+        app
     }
 
     /// Counts the exe's frames that have passed since the last drawn frame (exe_steps), for the per-frame delays and blinks.
@@ -3568,6 +3574,7 @@ impl App {
         let _size = sg_core::mapsize::scoped(self.course_size);
         self.offer = land::deal_offer(&mut self.exe_rng, sandbox);
         self.slot_of = slots_of(&self.offer);
+        self.deal_worlds(sandbox);
     }
 
     /// Swaps property `k` with the one in the cheapest slot it may hold (0 for Parkland, else 1).
@@ -3577,12 +3584,27 @@ impl App {
         if from == to {
             return;
         }
+        if k >= 16 {
+            let _size = sg_core::mapsize::scoped(self.course_size);
+            self.slot_of[k] = to;
+            self.world_offer[k - 16] = Slot { property: k, acres: land::slot_acres(to as i32, k, self.econ.sandbox) };
+            return;
+        }
         let other = self.offer[to].property;
         let sandbox = self.econ.sandbox;
         let _size = sg_core::mapsize::scoped(self.course_size);
         self.offer[to] = Slot { property: k, acres: land::slot_acres(to as i32, k, sandbox) };
         self.offer[from] = Slot { property: other, acres: land::slot_acres(from as i32, other, sandbox) };
-        self.slot_of = slots_of(&self.offer);
+        self.slot_of[..16].copy_from_slice(&slots_of(&self.offer)[..16]);
+    }
+
+    /// The deal of property `k` in this game's offer: its acres (`slot_of` has its price's slot).
+    fn deal_of(&self, k: usize) -> Slot {
+        if k < 16 {
+            self.offer[self.slot_of[k]]
+        } else {
+            self.world_offer[k - 16]
+        }
     }
 
     /// Acres and price (in money) of a property in this game's offer. On a larger course size the price grows with the map's
@@ -3593,7 +3615,7 @@ impl App {
         // the Hardcore extra's dearer land (nothing when it is off): the game's own extras when the club moves (F6), else
         // the next new game's
         let extras = if self.world_move { self.club.extras } else { self.extras_next };
-        (self.offer[slot].acres, extras.land(price as f64) as i32)
+        (self.deal_of(prop_idx).acres, extras.land(price as f64) as i32)
     }
 
     pub fn start_game(&mut self, g: &mut Gfx, prop_idx: usize, sandbox: bool) {
@@ -3631,10 +3653,11 @@ impl App {
             self.econ.start_cash = (self.econ.start_cash / 2.0).round();
         }
         let slot_index = self.slot_of[prop_idx];
-        let land = land::generate(slot_index, self.offer[slot_index], self.difficulty, sandbox, &mut self.exe_rng, &self.noise);
+        let land = land::generate(slot_index, self.deal_of(prop_idx), self.difficulty, sandbox, &mut self.exe_rng, &self.noise);
         self.terrain = land.to_terrain();
         self.land = Some(land);
         self.course_name = p.course().to_string();
+        self.enter_world();
         self.load_theme(g, p.theme);
         self.club.course_name = self.course_name.clone();
         self.club.course_theme = self.exe_theme();
@@ -3812,7 +3835,7 @@ impl App {
         if self.bought.iter().all(|&y| y < 0) {
             // a game saved before the purchases were kept: its own property, bought in a year not recorded (shown as 2001)
             if let Some(p) = self.land.as_ref().map(|l| l.slot.property) {
-                self.bought = vec![-1; sg_core::data::properties().len()];
+                self.bought = vec![-1; 16.max(p + 1)];
                 if let Some(b) = self.bought.get_mut(p) {
                     *b = 0;
                 }
@@ -3820,8 +3843,10 @@ impl App {
         }
         self.adopt_holes = false;
         self.hole_b_view = false;
+        // (the scratch copy leaves the art of the game in play alone)
+        let world = g.is_some() && self.enter_world();
         match g.as_deref_mut() {
-            Some(g) if keep_art && s.theme == self.theme => {
+            Some(g) if keep_art && !world && s.theme == self.theme => {
                 self.rebuild_batches(g);
                 self.populate_props();
             }
@@ -5153,8 +5178,8 @@ pub fn clock_ms() -> u32 {
     (miniquad::date::now() * 1000.0) as u64 as u32
 }
 
-fn slots_of(offer: &[Slot; 16]) -> [usize; 16] {
-    let mut out = [0; 16];
+fn slots_of(offer: &[Slot; 16]) -> [usize; sg_core::data::PROPERTY_SLOTS] {
+    let mut out = [0; sg_core::data::PROPERTY_SLOTS];
     for (i, s) in offer.iter().enumerate() {
         out[s.property] = i;
     }

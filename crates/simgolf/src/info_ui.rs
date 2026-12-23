@@ -25,6 +25,8 @@ pub struct InfoArt {
     pub land_buttons: Image,
     pub world_buttons: Image,
     pub tacks: Image,
+    /// The world map's other side with the world packs' properties, its turn button and their pictures (world_ui.rs).
+    pub worlds: crate::world_ui::WorldArt,
 }
 
 impl InfoArt {
@@ -46,6 +48,7 @@ impl InfoArt {
             land_buttons: keyed(g, "infoscreens/buy_land_buttons.pcx"),
             world_buttons: keyed(g, "WorldButton.pcx"),
             tacks: alpha(g, "TacksandArrow.pcx", "TacksandArrow_A.pcx"),
+            worlds: crate::world_ui::WorldArt::load(g, &p("WorldBase.pcx"), app.on_free_set()),
         }
     }
 }
@@ -69,6 +72,8 @@ pub struct Info {
     pub world_go: Option<(usize, u32)>,
     /// The world map's button under the pointer and for how many frames (its label shows after 20).
     pub world_tip: (i32, u32),
+    /// The world map shows the globe's other side, with the properties packs added (world_ui.rs).
+    pub world_east: bool,
 }
 
 /// 15-bit exe colour (5-5-5) to RGBA.

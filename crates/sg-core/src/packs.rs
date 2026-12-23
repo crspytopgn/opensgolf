@@ -186,6 +186,10 @@ pub struct Manifest {
     /// sheets are this many times the original's size (1, 2 or 4). The port's own.
     #[serde(default = "scale_one", skip_serializing_if = "is_scale_one")]
     pub scale: u32,
+    /// A world pack (docs/MODDING.md, "World packs"): the properties.toml id of the property the pack's art and text belong
+    /// to, which it usually adds itself. They count only on a course there; every other course keeps its look.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub world: Option<String>,
     /// The mod API the pack was made for (docs/MODDING.md, section 12): 1 when not given (the packs made before it was
     /// counted). A pack made for a newer one than [`MOD_API`] is not loaded, with a message saying so.
     #[serde(default = "api_one", skip_serializing_if = "is_api_one")]
@@ -194,8 +198,8 @@ pub struct Manifest {
 
 /// The mod API this game offers. It goes up by one whenever a release changes what packs see in a way that can break
 /// one (a data file's or objects.toml's keys, a script hook or function): 1 up to 0.9.3, 2 from the pack objects, tools,
-/// panels and map views, 3 from pack pro name lists (pronames.dta). Old packs are not kept working: one that fails is told it was made for an older game.
-pub const MOD_API: u32 = 3;
+/// panels and map views, 3 from pack pro name lists (pronames.dta), 4 from world packs (pack.toml `world`, new properties). Old packs are not kept working: one that fails is told it was made for an older game.
+pub const MOD_API: u32 = 4;
 
 fn api_one() -> u32 {
     1
@@ -248,6 +252,9 @@ impl Manifest {
         for r in m.requires.iter().chain(&m.conflicts) {
             Requirement::parse(r).map_err(|e| format!("pack.toml: {e}"))?;
         }
+        if let Some(w) = m.world.as_deref().filter(|w| !valid_id(w)) {
+            return Err(format!("pack.toml: bad world \"{w}\" (the id of a property: lower case letters, digits and dashes)"));
+        }
         if !SCALES.contains(&m.scale) {
             return Err(format!("pack.toml: scale = {} (1, 2 or 4)", m.scale));
         }
@@ -291,6 +298,7 @@ impl Manifest {
             requires: Vec::new(),
             conflicts: Vec::new(),
             scale: 1,
+            world: None,
             api: MOD_API,
         }
     }
@@ -617,6 +625,7 @@ pub fn resolve(found: &Found, settings: &Settings) -> Plan {
             requires: Vec::new(),
             conflicts: Vec::new(),
             scale: 1,
+            world: None,
             api: MOD_API,
         };
         rows.push(Row { manifest, location: loc.clone(), pack: None, status: Status::Error(e.clone()), warnings: Vec::new() });
@@ -635,6 +644,8 @@ pub struct Loaded {
     /// The text the packs carry (`lang/<code>.txt`), in load order, as (pack id, file, text): laid over the string table by
     /// [`apply`].
     pub lang: Vec<(String, String, String)>,
+    /// The world packs' text, as (the property's id, text), in load order: shown on a course there alone.
+    pub worlds: Vec<(String, String)>,
     /// The language a translation pack switches to when it has no file for the player's language (its only one).
     pub language: Option<String>,
 }
@@ -689,13 +700,18 @@ pub fn load(found: &Found, plan: &Plan) -> Loaded {
     let mut layers = Vec::new();
     let mut warnings = Vec::new();
     let mut lang = Vec::new();
+    let mut worlds = Vec::new();
     let mut language = None;
     let current = crate::lang::language();
     for &i in &plan.order {
         let p = &found.packs[i];
         let id = &p.manifest.id;
         let (texts, switch) = pack_lang(p, &current);
-        lang.extend(texts.into_iter().map(|(f, t)| (id.clone(), f, t)));
+        // a world pack's text counts on its property alone, like its art
+        match &p.manifest.world {
+            Some(w) => worlds.extend(texts.into_iter().map(|(_, t)| (w.clone(), t))),
+            None => lang.extend(texts.into_iter().map(|(f, t)| (id.clone(), f, t))),
+        }
         language = language.or(switch);
         for rel in p.source.files() {
             let low = rel.to_lowercase();
@@ -717,11 +733,16 @@ pub fn load(found: &Found, plan: &Plan) -> Loaded {
         if id == FREE && !matches!(*p.source, Source::Generated) {
             layers.push(Layer::new(id, Arc::new(Source::Generated)));
         }
-        layers.push(Layer::with_scale(id, p.source.clone(), p.manifest.scale));
+        layers.push(Layer::with_scale(id, p.source.clone(), p.manifest.scale).for_world(p.manifest.world.clone()));
     }
     let (data, w) = crate::data::Data::from_tables(&tables);
     warnings.extend(w.into_iter().map(|w| (String::new(), w)));
-    Loaded { layers, data, warnings, lang, language }
+    for (w, p) in plan.order.iter().map(|&i| &found.packs[i]).filter_map(|p| Some((p.manifest.world.as_ref()?, p))) {
+        if data.world(w).is_none() && !(0..crate::land::RECORDS.len()).any(|i| crate::data::property_id(i) == *w) {
+            warnings.push((p.manifest.id.clone(), format!("world = \"{w}\": no pack adds a property with that id (data/properties.toml)")));
+        }
+    }
+    Loaded { layers, data, warnings, lang, worlds, language }
 }
 
 /// Puts the loaded packs in effect: their files over the game folder at `game_dir`, their data as the tables the game
@@ -734,6 +755,7 @@ pub fn apply(game_dir: &Path, loaded: Loaded) {
     for (_, _, text) in &loaded.lang {
         crate::lang::load_overlay(text);
     }
+    crate::lang::set_world_texts(loaded.worlds);
     if loaded.layers.is_empty() {
         crate::vfs::unmount();
         crate::data::reset();

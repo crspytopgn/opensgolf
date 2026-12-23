@@ -266,13 +266,13 @@ pub enum Relief {
     Hilly,
 }
 
-/// data/properties.toml: one of the sixteen properties of the world map.
+/// data/properties.toml: one of the sixteen properties of the world map, or one a pack adds on the globe's other side.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PropertyDef {
     pub id: String,
     /// The property's place in the exe's list (0..15; 0..9 on the map's left arc, 10..15 on the right); fixed for the
-    /// built-in entries.
+    /// built-in entries. A property a pack adds takes one from 16 to 31 for good: saved games know it by that number.
     pub index: u8,
     /// The place, as the world map shows it.
     pub name: String,
@@ -287,6 +287,18 @@ pub struct PropertyDef {
     /// inland: the owned land is a square; coast: the sea runs along one side; island: the land is ringed by water.
     pub coast: Coast,
     pub relief: Relief,
+    /// The port's own, for a property a pack adds: how many days in a hundred it rains, and how likely (in percent) a year
+    /// is to end its winter with snow. None: as the theme's others.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rain: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub snow: Option<u8>,
+    /// Also for a property a pack adds, its bonus: landmarks (`LANDMARK_IDS`) that stand near the clubhouse from the start,
+    /// and a building (`FREE_BUILDINGS`) beside it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub landmarks: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub building: Option<String>,
 }
 
 impl Entry for PropertyDef {
@@ -300,8 +312,67 @@ impl Entry for PropertyDef {
         if self.name.is_empty() || self.course.is_empty() {
             return Err("name and course must not be empty".into());
         }
+        if self.index as usize >= PROPERTY_SLOTS {
+            return Err(format!("index = {}: 16 to {} for a new property", self.index, PROPERTY_SLOTS - 1));
+        }
+        if self.rain.is_some_and(|r| r > 100) || self.snow.is_some_and(|s| s > 100) {
+            return Err("rain and snow are percentages, 0 to 100".into());
+        }
+        if let Some(l) = self.landmarks.iter().find(|l| !LANDMARK_IDS.contains(&l.as_str())) {
+            return Err(format!("landmarks: no landmark \"{l}\"; there are {}", LANDMARK_IDS.join(", ")));
+        }
+        if let Some(b) = self.building.as_ref().filter(|b| !FREE_BUILDINGS.iter().any(|f| f.0 == b.as_str())) {
+            return Err(format!("building: no building \"{b}\"; there are {}", FREE_BUILDINGS.map(|f| f.0).join(", ")));
+        }
         Ok(())
     }
+}
+
+/// The properties a game can hold: the exe's sixteen and as many again that packs may add.
+pub const PROPERTY_SLOTS: usize = 32;
+
+/// The landmarks by type, as a pack's property names them (docs/MODDING.md, World packs).
+pub const LANDMARK_IDS: [&str; 16] = [
+    "sundial",
+    "barn",
+    "cannon",
+    "stonehenge",
+    "water-mill",
+    "rock-face",
+    "statue",
+    "lighthouse",
+    "buddha",
+    "windmill",
+    "historic-statue",
+    "easter-island",
+    "pagoda",
+    "hatteras",
+    "oriental-house",
+    "tarpit",
+];
+
+/// The buildings a pack's property can start with, and their kinds.
+pub const FREE_BUILDINGS: [(&str, i32); 9] = [
+    ("putting-green", 6),
+    ("snack-bar", 7),
+    ("pro-shop", 8),
+    ("swim-club", 9),
+    ("driving-range", 10),
+    ("cart-garage", 11),
+    ("marina", 12),
+    ("resort-hotel", 13),
+    ("airstrip", 14),
+];
+
+/// A property a pack added.
+#[derive(Clone, Debug, PartialEq)]
+pub struct World {
+    pub slot: usize,
+    pub id: String,
+    pub climate: Option<crate::weather::Climate>,
+    /// Its bonus: landmark types near the clubhouse, a building's kind beside it.
+    pub landmarks: Vec<u8>,
+    pub building: Option<i32>,
 }
 
 /// data/economy.toml: the money rules, one `[economy]` table.
@@ -580,6 +651,10 @@ impl Tables {
                 theme: theme_of(r.theme),
                 coast: [Coast::Inland, Coast::Coast, Coast::Island][(r.coast as usize).min(2)],
                 relief: [Relief::Gentle, Relief::Rolling, Relief::Hilly][(r.relief as usize).min(2)],
+                rain: None,
+                snow: None,
+                landmarks: Vec::new(),
+                building: None,
             })
             .collect();
         let economy = EconomyDef {
@@ -809,8 +884,12 @@ pub struct Data {
     pub wages: [[i32; 2]; 4],
     pub staff_names: [&'static str; 4],
     /// land::RECORDS and properties::PROPERTIES.
-    pub records: [PropertyRecord; 16],
-    pub properties: [Property; 16],
+    /// The first sixteen are the exe's; a slot from 16 on holds the property a pack added there (`worlds` has its id), or
+    /// Monterey's row when none did (a saved game whose pack is missing still opens, as ordinary parkland).
+    pub records: [PropertyRecord; PROPERTY_SLOTS],
+    pub properties: [Property; PROPERTY_SLOTS],
+    /// The properties packs added, by slot.
+    pub worlds: Vec<World>,
     pub economy: EconomyData,
     /// The More visitors extra's visitors and rules (sg_core::visitors), as merged.
     pub visitors: Vec<crate::visitors::VisitorDef>,
@@ -864,6 +943,11 @@ fn name_of(text: &str, key: &'static str) -> &'static str {
 }
 
 impl Data {
+    /// The slot of the property a pack added under `id`.
+    pub fn world(&self, id: &str) -> Option<usize> {
+        self.worlds.iter().find(|w| w.id == id).map(|w| w.slot)
+    }
+
     /// Builds the engine's tables from merged ones. Built-in entries a pack removed keep their built-in values (the engine
     /// has a slot for each); entries with ids the engine does not know are kept in the tables but not used. Both are
     /// reported in the returned warnings.
@@ -888,7 +972,6 @@ impl Data {
         unknown(&t.buildings, &b.buildings, "buildings", &mut warn);
         unknown(&t.amenities, &b.amenities, "amenities", &mut warn);
         unknown(&t.staff, &b.staff, "staff", &mut warn);
-        unknown(&t.properties, &b.properties, "properties", &mut warn);
 
         let ter: Vec<&TerrainDef> = TERRAIN_IDS.iter().map(|id| pick(&t.terrain, &b.terrain, id, "terrain", &mut warn)).collect();
         let rows: [TypeRow; TILE_ROWS] = std::array::from_fn(|i| {
@@ -926,9 +1009,39 @@ impl Data {
         let staff: Vec<&StaffDef> = STAFF_IDS.iter().map(|id| pick(&t.staff, &b.staff, id, "staff", &mut warn)).collect();
         let props: Vec<&PropertyDef> =
             b.properties.iter().map(|bp| pick(&t.properties, &b.properties, &bp.id, "properties", &mut warn)).collect();
-        let records: [PropertyRecord; 16] = std::array::from_fn(|i| {
-            let p = props[i];
-            let r = &crate::land::RECORDS[i];
+        let mut added: Vec<&PropertyDef> = Vec::new();
+        for p in t.properties.iter().filter(|p| !b.properties.iter().any(|q| q.id == p.id)) {
+            if (p.index as usize) < b.properties.len() {
+                warn.push(format!("data/properties.toml: {}: index {} is a built-in property's; a new one takes 16 to 31", p.id, p.index));
+            } else if let Some(q) = added.iter().find(|q| q.index == p.index) {
+                warn.push(format!("data/properties.toml: {}: index {} is already {}'s", p.id, p.index, q.id));
+            } else {
+                added.push(p);
+            }
+        }
+        added.sort_by_key(|p| p.index);
+        let worlds = added
+            .iter()
+            .map(|p| {
+                let d = crate::weather::THEME_CLIMATES[p.theme as usize];
+                let climate = (p.rain.is_some() || p.snow.is_some()).then(|| crate::weather::Climate {
+                    rain: p.rain.map_or(d.rain, |r| r as f32 / 100.0),
+                    snow: p.snow.map_or(d.snow, |s| s as f32 / 100.0),
+                });
+                World {
+                    slot: p.index as usize,
+                    id: p.id.clone(),
+                    climate,
+                    landmarks: p.landmarks.iter().filter_map(|l| LANDMARK_IDS.iter().position(|i| i == l)).map(|l| l as u8).collect(),
+                    building: p.building.as_ref().and_then(|b| FREE_BUILDINGS.iter().find(|f| f.0 == b)).map(|f| f.1),
+                }
+            })
+            .collect();
+        let records: [PropertyRecord; PROPERTY_SLOTS] = std::array::from_fn(|i| {
+            let (p, r) = match props.get(i) {
+                Some(p) => (*p, &crate::land::RECORDS[i]),
+                None => (added.iter().find(|p| p.index as usize == i).copied().unwrap_or(props[0]), &crate::land::RECORDS[0]),
+            };
             PropertyRecord {
                 name_key: name_of(&p.name, r.name_key),
                 course_key: name_of(&p.course, r.course_key),
@@ -959,8 +1072,9 @@ impl Data {
                 course_key: records[i].course_key,
                 bonus_key: records[i].bonus_key,
                 theme: crate::land::port_theme(records[i].theme),
-                column: if i < 10 { 0 } else { 1 },
+                column: if i % 16 < 10 { 0 } else { 1 },
             }),
+            worlds,
             economy: EconomyData {
                 start_funds: e.start_funds as i32,
                 sandbox_funds: e.sandbox_funds as i32,
@@ -1046,12 +1160,12 @@ pub fn buildings() -> &'static [(&'static str, i32, i32); 20] {
 }
 
 /// The property records.
-pub fn records() -> &'static [PropertyRecord; 16] {
+pub fn records() -> &'static [PropertyRecord; PROPERTY_SLOTS] {
     &get().records
 }
 
 /// The properties as the chooser lays them out.
-pub fn properties() -> &'static [Property; 16] {
+pub fn properties() -> &'static [Property; PROPERTY_SLOTS] {
     &get().properties
 }
 
@@ -1086,12 +1200,30 @@ pub fn object_id(kind: usize) -> &'static str {
 
 /// The id of the property in slot `i` (properties.toml), e.g. "las-vegas". The ids of the slots are fixed.
 pub fn property_id(i: usize) -> String {
-    crate::land::RECORDS.get(i).map(|r| slug(en(r.name_key))).unwrap_or_default()
+    match crate::land::RECORDS.get(i) {
+        Some(r) => slug(en(r.name_key)),
+        None => world_at(i).map(|w| w.id.clone()).unwrap_or_default(),
+    }
+}
+
+/// The property a pack added in slot `i`.
+pub fn world_at(i: usize) -> Option<&'static World> {
+    get().worlds.iter().find(|w| w.slot == i)
+}
+
+/// The slots of the properties packs added (16 and up), in order.
+pub fn world_slots() -> Vec<usize> {
+    get().worlds.iter().map(|w| w.slot).collect()
+}
+
+/// The climate of the property a pack added in slot `i`, when it gives one.
+pub fn world_climate(i: usize) -> Option<crate::weather::Climate> {
+    world_at(i).and_then(|w| w.climate)
 }
 
 /// The slot of a property id.
 pub fn property_index(id: &str) -> Option<usize> {
-    (0..crate::land::RECORDS.len()).find(|&i| property_id(i) == id)
+    (0..PROPERTY_SLOTS).find(|&i| !id.is_empty() && property_id(i) == id)
 }
 
 /// The theme of the property in slot `i` as the loaded tables have it.
@@ -1145,7 +1277,8 @@ pub fn file_header(file: &str) -> &'static str {
         "properties" => {
             "# data/properties.toml: the sixteen properties of the world map (OpenSGolf built-in values).
 #   id          the entry's id (fixed for built-in entries)
-#   index       place in the list, 0..15 (fixed): 0..9 on the map's left arc, 10..15 on the right
+#   index       place in the list, 0..15 (fixed): 0..9 on the map's left arc, 10..15 on the right; a new property takes
+#               one from 16 to 31, for good (docs/MODDING.md, World packs)
 #   name        the place, as the map shows it
 #   course      the course's own name
 #   bonus       the property's bonus, as the map shows it
@@ -1153,6 +1286,8 @@ pub fn file_header(file: &str) -> &'static str {
 #   theme       parkland | desert | tropical | links
 #   coast       inland (a square of land) | coast (the sea along one side) | island (water all round)
 #   relief      gentle | rolling | hilly
+#   rain, snow  a new property's: days in a hundred it rains, and years in a hundred with snow in early March
+#   landmarks, building   a new property's bonus: landmarks near the clubhouse and a building beside it from the start
 "
         }
         "visitors" => {
@@ -1230,8 +1365,9 @@ mod tests {
         assert_eq!(d.rows, crate::course::TYPES);
         assert_eq!(d.land_types, crate::land::TYPES);
         assert_eq!(d.buildings, crate::land::BUILDINGS);
-        assert_eq!(d.records, crate::land::RECORDS);
-        assert_eq!(d.properties, crate::properties::PROPERTIES);
+        assert_eq!(d.records[..16], crate::land::RECORDS);
+        assert!(d.worlds.is_empty());
+        assert_eq!(d.properties[..16], crate::properties::PROPERTIES);
         assert_eq!(d.wages, crate::economy::WAGE_UNITS);
         assert_eq!(d.staff_names, STAFF_NAMES);
         assert_eq!(d.economy.offer_units, crate::land::SLOT_PRICE_UNITS);
@@ -1269,6 +1405,33 @@ mod tests {
             assert_eq!(t.merge(file, &text), Vec::<String>::new(), "{file}");
         }
         assert_eq!(t, b);
+    }
+
+    #[test]
+    fn a_pack_adds_properties() {
+        let one = |id: &str, index: i32, more: &str| {
+            format!(
+                "[[property]]\nid = \"{id}\"\nindex = {index}\nname = \"{id}\"\ncourse = \"C\"\nbonus = \"B\"\nmap_x = 9\n\
+                 map_y = 8\ntheme = \"parkland\"\ncoast = \"island\"\nrelief = \"hilly\"\n{more}\n"
+            )
+        };
+        let mut t = Tables::builtin();
+        assert!(t.merge("properties", &one("garden", 16, "snow = 50\nlandmarks = [\"pagoda\"]\nbuilding = \"pro-shop\"")).is_empty());
+        assert!(t.merge("properties", &one("alps", 17, "")).is_empty());
+        t.merge("properties", &one("late", 16, ""));
+        t.merge("properties", &one("low", 3, ""));
+        assert_eq!(t.merge("properties", &one("high", 32, "")).len(), 1);
+        let (d, warn) = Data::from_tables(&t);
+        assert_eq!(warn.len(), 2, "{warn:?}");
+        assert_eq!((d.world("garden"), d.world("alps"), d.world("late")), (Some(16), Some(17), None));
+        assert_eq!((d.records[16].map_x, d.records[16].coast, d.records[16].relief), (9, 2, 2));
+        assert_eq!(d.worlds[0].climate.unwrap().snow, 0.5);
+        assert_eq!(d.worlds[1].climate, None);
+        assert_eq!((&d.worlds[0].landmarks[..], d.worlds[0].building), (&[12u8][..], Some(8)));
+        assert_eq!(t.merge("properties", &one("bad", 18, "landmarks = [\"moon\"]")).len(), 1);
+        // the exe's own are untouched, and an empty slot reads as Monterey
+        assert_eq!(d.records[..16], crate::land::RECORDS);
+        assert_eq!(d.records[20], crate::land::RECORDS[0]);
     }
 
     #[test]

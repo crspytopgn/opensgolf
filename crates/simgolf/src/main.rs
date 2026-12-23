@@ -1812,7 +1812,7 @@ impl Stage {
             }
         }
         if let Some(name) = &o.property {
-            let k = name.parse::<usize>().ok().filter(|&k| k < 16).or_else(|| {
+            let k = name.parse::<usize>().ok().filter(|&k| !sg_core::data::property_id(k).is_empty()).or_else(|| sg_core::data::property_index(name)).or_else(|| {
                 let n = name.to_lowercase();
                 sg_core::data::properties()
                     .iter()
@@ -1850,7 +1850,7 @@ impl Stage {
                 app.world_move = true;
                 app.course_size = sg_core::mapsize::n();
                 app.deal_offer(app.econ.sandbox);
-                app.move_to_property(&mut g, v[0].clamp(0, 15) as usize);
+                app.move_to_property(&mut g, v[0].clamp(0, sg_core::data::PROPERTY_SLOTS as i32 - 1) as usize);
             }
         }
         if o.editor && o.property.is_none() && o.edit_scenario.is_none() && app.ui_ok {

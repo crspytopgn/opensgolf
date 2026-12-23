@@ -13,6 +13,9 @@
 //! of a sprite's .flc is likewise read only by the sprite loader (crate::hires::sheet_sprite); other reads of the .flc get
 //! the file under the pack.
 //!
+//! A world pack (pack.toml `world`) brings the art of one property of its own: its files count only while the course in play
+//! is on that property ([`set_world`]), so every other course keeps its look.
+//!
 //! Nothing is mounted until the game mounts its enabled packs, and with no packs every lookup returns at once, so the game
 //! reads exactly what it read before.
 use crate::zip::Zip;
@@ -95,6 +98,10 @@ pub struct Layer {
     /// The pictures and sheets of a pack with `scale` > 1 (same keys as `index`), which the classic loaders cannot read
     /// as they are.
     pub art: HashMap<String, String>,
+    /// The property (its properties.toml id) a world pack's files belong to; None for every other pack.
+    pub world: Option<String>,
+    /// A world pack's layer while the course in play is somewhere else: nothing in it is found.
+    off: bool,
 }
 
 impl Layer {
@@ -136,7 +143,14 @@ impl Layer {
                 }
             }
         }
-        Layer { id: id.to_string(), source, index, scale, art }
+        Layer { id: id.to_string(), source, index, scale, art, world: None, off: false }
+    }
+
+    /// The layer of a world pack: its files count only on the property `world`.
+    pub fn for_world(mut self, world: Option<String>) -> Layer {
+        self.off = world.is_some();
+        self.world = world;
+        self
     }
 }
 
@@ -152,7 +166,7 @@ struct Vfs {
 fn dir_index(layers: &[Layer]) -> HashMap<String, HashMap<String, (String, bool)>> {
     let mut dirs: HashMap<String, HashMap<String, (String, bool)>> = HashMap::new();
     dirs.entry(String::new()).or_default();
-    for l in layers {
+    for l in layers.iter().filter(|l| !l.off) {
         for file in l.index.values() {
             // the path under the override folder, with the pack's spelling
             let Some((_, rest)) = file.split_once('/') else { continue };
@@ -182,13 +196,20 @@ static ART: AtomicBool = AtomicBool::new(false);
 /// High-resolution pictures scaled down for the classic loaders, by layer and lower-case game path.
 static SCALED: RwLock<Option<HashMap<String, Arc<Vec<u8>>>>> = RwLock::new(None);
 
+/// The property the course in play is on, when it is a world pack's.
+static WORLD: RwLock<Option<String>> = RwLock::new(None);
+
 /// Tests that mount layers take this first: the mount is global.
 #[cfg(test)]
 pub(crate) static TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 static VFS: RwLock<Option<Vfs>> = RwLock::new(None);
 
 /// Puts `layers` (in load order: later ones win) over the game folder. Replaces whatever was mounted.
-pub fn mount(game_dir: &Path, layers: Vec<Layer>) {
+pub fn mount(game_dir: &Path, mut layers: Vec<Layer>) {
+    let world = WORLD.read().map(|w| w.clone()).unwrap_or_default();
+    for l in layers.iter_mut().filter(|l| l.world.is_some()) {
+        l.off = l.world != world;
+    }
     let any = layers.iter().any(|l| !l.index.is_empty() || !l.art.is_empty());
     let art = layers.iter().any(|l| !l.art.is_empty() || l.index.keys().any(|k| k.starts_with("flics/") && k.ends_with(".png")));
     if let Ok(mut c) = SCALED.write() {
@@ -199,6 +220,33 @@ pub fn mount(game_dir: &Path, layers: Vec<Layer>) {
         *v = any.then(|| Vfs { game_dir: game_dir.to_path_buf(), dirs: dir_index(&layers), layers });
     }
     MOUNTED.store(any, Ordering::Release);
+}
+
+/// The course in play is on the property `id` (its properties.toml id; None: on none a pack added, or no course). World
+/// packs of that property come into effect and every other one's files are out of sight. Returns whether that changed what
+/// the game reads, so that the art must be loaded again.
+pub fn set_world(id: Option<&str>) -> bool {
+    if let Ok(mut w) = WORLD.write() {
+        *w = id.map(str::to_string);
+    }
+    let Ok(mut v) = VFS.write() else { return false };
+    let Some(v) = v.as_mut() else { return false };
+    let mut changed = false;
+    for l in v.layers.iter_mut().filter(|l| l.world.is_some()) {
+        let off = l.world.as_deref() != id;
+        changed |= off != l.off;
+        l.off = off;
+    }
+    if changed {
+        v.dirs = dir_index(&v.layers);
+    }
+    changed
+}
+
+/// A file of the world pack of property `id` by its path in the pack (`world/icon.png`), wherever the course in play is.
+pub fn world_file(id: &str, rel: &str) -> Option<Vec<u8>> {
+    let v = VFS.read().ok()?;
+    v.as_ref()?.layers.iter().rev().filter(|l| l.world.as_deref() == Some(id)).find_map(|l| l.source.read(rel))
 }
 
 /// Takes every layer away: the game folder alone again.
@@ -234,7 +282,7 @@ fn game_rel(v: &Vfs, p: &Path) -> Option<String> {
 /// Finds the layer and pack path that replace `rel` (lower case), searching from the last layer.
 fn find<'a>(layers: &'a [Layer], rel: &str) -> Option<(&'a Layer, &'a str)> {
     let cands = candidates(rel);
-    layers.iter().rev().find_map(|l| cands.iter().find_map(|c| l.index.get(c).map(|f| (l, f.as_str()))))
+    layers.iter().rev().filter(|l| !l.off).find_map(|l| cands.iter().find_map(|c| l.index.get(c).map(|f| (l, f.as_str()))))
 }
 
 /// The bytes of the pack file that replaces the game file at `p`, if any.
@@ -270,6 +318,9 @@ fn hires_picture(rel: &str) -> bool {
 }
 
 fn layer_hit<'a>(l: &'a Layer, rel: &str) -> Option<Hit<'a>> {
+    if l.off {
+        return None;
+    }
     if let Some(stem) = rel.strip_suffix(".flc") {
         let png = format!("{stem}.png");
         if let Some(f) = l.art.get(&png).or_else(|| l.index.get(&png)) {
@@ -477,6 +528,31 @@ mod tests {
         // an unlisted type in an override folder is ignored
         let c = layer("c", &[("gfx/readme.txt", b"")]);
         assert!(c.index.is_empty());
+    }
+
+    #[test]
+    fn a_world_packs_files_count_only_on_its_property() {
+        let _l = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let dir = std::env::temp_dir().join("sg-vfs-world");
+        let other = layer("other", &[("gfx/Data/Textures/Parkland/RoughA0001.png", b"other")]);
+        let files: &[(&str, &[u8])] =
+            &[("gfx/Data/Textures/Parkland/RoughA0001.png", b"garden"), ("gfx/New/Only.pcx", b"n"), ("world/icon.png", b"icon")];
+        let garden = layer("garden", files).for_world(Some("japanese-garden".into()));
+        mount(&dir, vec![other, garden]);
+        let rough = dir.join("Data/Textures/Parkland/RoughA0001.bmp");
+        assert_eq!(read_override(&rough).unwrap(), b"other");
+        assert_eq!((virtual_kind(&dir.join("New")), virtual_kind(&dir.join("New/Only.pcx"))), (0, 0));
+        assert_eq!(world_file("japanese-garden", "world/icon.png").unwrap(), b"icon");
+        assert!(world_file("alpine", "world/icon.png").is_none());
+        assert!(!set_world(Some("alpine")), "no pack is that property's");
+        assert!(set_world(Some("japanese-garden")));
+        assert!(!set_world(Some("japanese-garden")), "nothing changed");
+        assert_eq!(read_override(&rough).unwrap(), b"garden");
+        assert_eq!((virtual_kind(&dir.join("New")), virtual_kind(&dir.join("New/Only.pcx"))), (2, 1));
+        assert_eq!(overridden_by(&rough).as_deref(), Some("garden"));
+        assert!(set_world(None));
+        assert_eq!(read_override(&rough).unwrap(), b"other");
+        unmount();
     }
 
     #[test]
