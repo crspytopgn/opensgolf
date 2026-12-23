@@ -75,6 +75,8 @@ pub struct Prop {
     pub shadow: Option<usize>,
     /// Ground overlay (building base), drawn under everything else.
     pub flat: bool,
+    /// A flat picture of the water's own, on or under its surface (shore ripples, rocks, coral).
+    pub in_water: bool,
     /// Frame within a view.
     pub frame: i32,
     /// World heading in degrees (atan2(z, x)); only used by 8 view sprites.
@@ -153,6 +155,7 @@ impl Default for Prop {
             body: None,
             shadow: None,
             flat: false,
+            in_water: false,
             frame: 0,
             heading: -1000.0,
             employee: None,

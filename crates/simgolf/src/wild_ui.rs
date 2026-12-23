@@ -278,7 +278,7 @@ impl App {
                 let body = self.sprite_for(&format!("{file}.flc"), false, if flat { Some(&wpal) } else { None });
                 let n = self.frames_of(body);
                 let (x, z) = self.terrain.tile_centre(a, b);
-                add.push(Prop { x, z, body, frame: frame.rem_euclid(n.max(1)), facing, flat, ..Default::default() });
+                add.push(Prop { x, z, body, frame: frame.rem_euclid(n.max(1)), facing, flat, in_water: flat, ..Default::default() });
             }
             // waterfalls and their spray where water meets higher water, laid out at the exe zoom nearest the port's and
             // scaled to it; the exe draws them straight onto the frame in its tile loop (0x4628d0, not the sprite queue), so

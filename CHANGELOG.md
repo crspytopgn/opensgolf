@@ -15,6 +15,10 @@ Enhanced graphics and HD.
   specks of light. The castle, hotels, shops and houses show whole lit windows.
 - **Shadows stay on the land** (Enhanced graphics): shadows from trees, buildings and golfers at the edge of the course no
   longer hang in the sky or down the cliff, whatever the time of day, and they now follow slopes.
+- **Shadows on water** (Enhanced graphics): a shadow falling on a pond, river or the sea now looks like one on water. It is
+  fainter and softer than on grass, ripples with the waves, shows most in the shallows and fades where it is deep, and
+  the sun no longer sparkles inside it. Cloud and hill shadows are gentler on water too, so the open sea no longer has
+  near-black patches.
 - **Fuller shadows:** with the time of day on, a shadow no longer thins to a line when the sun is low at the side, as at
   sunset. It keeps the width of the tree, building or golfer that casts it.
 - **Grass tufts when zoomed out** (Enhanced graphics): the tufts in the rough now stay in view, in scale with the course,
