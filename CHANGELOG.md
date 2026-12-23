@@ -10,6 +10,10 @@ Enhanced graphics and HD.
 
 ## Unreleased
 
+- **Shadows stay on the land** (Enhanced graphics): shadows from trees, buildings and golfers at the edge of the course no
+  longer hang in the sky or down the cliff, whatever the time of day, and they now follow slopes.
+- **Fuller shadows:** with the time of day on, a shadow no longer thins to a line when the sun is low at the side, as at
+  sunset. It keeps the width of the tree, building or golfer that casts it.
 - **Grass tufts when zoomed out** (Enhanced graphics): the tufts in the rough now stay in view, in scale with the course,
   however far out you zoom, instead of fading away.
 - **View Story page:** the last round button no longer cuts a square out of the partner's portrait.

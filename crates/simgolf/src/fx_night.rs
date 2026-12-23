@@ -248,7 +248,7 @@ impl App {
     }
 
     /// Whether a tile is part of the course's land: on the map and not past the property.
-    fn fx_on_land(&self, a: i32, b: i32) -> bool {
+    pub(crate) fn fx_on_land(&self, a: i32, b: i32) -> bool {
         self.terrain.inside(a, b) && self.terrain.type_at(a, b) != sg_core::land::T_OUT as i32
     }
 
