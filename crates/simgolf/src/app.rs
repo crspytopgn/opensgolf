@@ -2698,6 +2698,7 @@ impl App {
             g.ctx.delete_texture(t);
         }
         self.forget_atlas(g);
+        self.fx.figures.clear();
         self.sprite_index.clear();
         self.beds.forget();
         self.hd.sprites.clear();

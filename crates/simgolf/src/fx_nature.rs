@@ -38,6 +38,8 @@ pub enum Kind {
     Grass,
     Flag,
     Building,
+    /// Golfers (and their buggies), staff, celebrities, animals and birds.
+    Figure,
 }
 
 /// Whether a sprite is the body of a building, which can have windows, from its file (as `kind_of`): not the ground, water,
@@ -63,6 +65,12 @@ pub fn kind_of(rel: &str) -> Kind {
     let has = |k: &str| n.contains(k);
     if has("shadow") {
         return Kind::Other;
+    }
+    let bird = |b: &&str| n.starts_with(&format!("scenic/{}_", b.to_ascii_lowercase()));
+    if ["male/", "female/", "employee/", "celebs/", "animals/", "scenic/dolphin"].iter().any(|k| n.starts_with(k))
+        || sg_core::wildlife::BIRDS.iter().any(bird)
+    {
+        return Kind::Figure;
     }
     if n.starts_with("tees/") {
         return if has("flag") { Kind::Flag } else { Kind::Other };
@@ -824,6 +832,10 @@ mod tests {
         }
         assert!(has_walls("Bldgs/Park/clubL1.flc") && !has_walls("bldgs/park/tenL1") && !has_walls("bldgs/park/puttL1"));
         assert_eq!(kind_of("Bldgs/Park/clubL1Shadow.flc"), Kind::Other);
+        for f in ["Male/MalePSS_Cart", "Female/FemaleSkTT_sq", "Celebs/x_SQ", "Employee/GKWalk", "Animals/Duck_SQ", "Scenic/Eagle_SQ"] {
+            assert_eq!(kind_of(&format!("{f}.flc")), Kind::Figure);
+        }
+        assert_eq!(kind_of("Animals/Duck_SQShadow.flc"), Kind::Other);
     }
 
     #[test]

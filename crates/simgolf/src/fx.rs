@@ -995,6 +995,8 @@ pub struct FxWorld {
     pub(crate) nature: crate::fx_nature::NatureState,
     /// The trees and buildings lit by the sun of the hour (fx_relight.rs).
     pub(crate) relight: crate::fx_relight::RelightState,
+    /// Which way the parts of the golfers, staff and animals face, for the same sun (fx_figure.rs).
+    pub(crate) figures: crate::fx_figure::Figures,
     /// The colour of the rough's pictures (fx_life.rs), by file.
     pub(crate) grass_colours: std::collections::HashMap<std::path::PathBuf, [f32; 3]>,
     /// The detail map (puddle potential, grass; fx_wet.rs) and the key of the ground it was made for.

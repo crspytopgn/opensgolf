@@ -8,6 +8,12 @@ Almost everything OpenSGolf adds to the original game is **off until you switch 
 unless you choose otherwise. Most of it is in Preferences: *Extras* holds the extras and presets (also on the title menu), *Graphics* holds
 Enhanced graphics and HD.
 
+## Unreleased
+
+- **Sunlit people and animals** (Enhanced graphics): golfers, buggies, staff, celebrities, animals and birds now have a bright
+  side and a shaded side that turn with the sun, golden at sunset, like the trees and buildings around them. It is part
+  of the *Sunlit trees, buildings and people* tick on the Atmosphere page and needs *Time of day*.
+
 ## 0.9.28 (23 December 2026)
 
 - **Sunlit trees and buildings** (Enhanced graphics): the bright side of trees and buildings now turns with the sun. At
