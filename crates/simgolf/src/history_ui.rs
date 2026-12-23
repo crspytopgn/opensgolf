@@ -234,7 +234,7 @@ impl App {
 
     /// The extras' part of posting a ticker message (message_ui::post_message): the history keeps it, and the ticker
     /// remembers the place it is about for its Show button.
-    pub fn keep_message(&mut self, text: &str, speaker: i32, shown: bool) {
+    pub fn keep_message(&mut self, text: &str, speaker: i32, look: Option<crate::screens_ui::Look>, shown: bool) {
         let place = self.xs.next_place.take();
         if shown {
             self.xs.ticker_place = place.map(|p| (speaker, p));
@@ -248,7 +248,7 @@ impl App {
         }
         let golfer = (speaker >= 0).then_some(speaker as usize).filter(|&g| g < sg_core::golfer::SLOTS);
         let roster = golfer.map(|g| self.club.g[g].roster).unwrap_or(-1);
-        let face = golfer.map(|g| self.club.attitude(g) as u8).unwrap_or(0);
+        let face = golfer.map(|g| look.map_or_else(|| self.club.attitude(g) as u8, |l| l.base as u8)).unwrap_or(0);
         let at = place.or(golfer.map(|g| (self.club.g[g].x, self.club.g[g].y)));
         // the date it was said on (the extras' calendar, sg_core::extras::Calendar)
         let tick = self.date();

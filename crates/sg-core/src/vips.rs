@@ -6,7 +6,7 @@
 //! Facts are from the publisher's golf.exe (docs/PUBLISHER_EXE_NOTES.md, "Special visitors"), restated in our own words.
 
 use crate::economy::money_digits;
-use crate::golfer::{Club, Column, Event};
+use crate::golfer::{face, Club, Column, Event};
 use crate::land::ExeRng;
 use crate::lang::{tr, trf};
 
@@ -95,6 +95,15 @@ pub fn landmark_short_name(t: i32) -> &'static str {
         return n;
     }
     tr(N.get(t as usize).copied().unwrap_or("STR_LANDMARK_FALLBACK"))
+}
+
+/// The face that goes with `mood_remark`.
+pub fn mood_face(m: i32) -> u8 {
+    match m {
+        ..=2 => face::UPSET,
+        3 | 4 => face::NEUTRAL,
+        _ => face::HAPPY,
+    }
 }
 
 /// What a visitor thinks of the course at mood m (0x469a20).
@@ -364,7 +373,7 @@ impl Club {
         } else {
             trf("STR_VIP_HEIRESS_PLAYING", &[("LEAD", &lead), ("WHO", &who), ("VISITOR", &name)])
         };
-        self.message_by(text, p2 as i32, 1);
+        self.message_as(text, p2 as i32, 1, Some(face::NEUTRAL));
         self.g[p2].class = class;
         let mut mask: u16 = fixed;
         for _ in 0..4 {
@@ -417,48 +426,61 @@ impl Club {
                 if finished && m > 2 {
                     if 2 * k < self.g[g].hole {
                         let amount = ((m > 4) as i32 + 1) * 50;
-                        self.message_by(
+                        self.message_as(
                             // the exe's pieces (0x4c71b0, 0x4c7124, 0x4c7100)
                             trf("STR_VIP_CEO_YES", &[("VISITOR", &name), ("MONEY", &money_digits(amount as i64 * 100))]),
                             g as i32,
                             1,
+                            Some(face::HAPPY),
                         );
                         self.out.push(Event::Earn { units: amount, column: Column::Other, at: (self.g[g].x, self.g[g].y) });
                         self.log_event(crate::records::log::CEO, k);
                         self.sound(0x19, None);
                     } else {
-                        self.message_by(trf("STR_VIP_CEO_NEEDS_MORE_HOLES", &[("VISITOR", &name)]), g as i32, 1);
+                        self.message_as(trf("STR_VIP_CEO_NEEDS_MORE_HOLES", &[("VISITOR", &name)]), g as i32, 1, Some(face::NEUTRAL));
                         self.ceo_count = k - 1;
                     }
                 } else {
                     let pq = partner_quit(self);
-                    self.message_by(trf("STR_VIP_CEO_NO", &[("VISITOR", &name), ("QUIT", &pq), ("REMARK", &mood_remark(m))]), g as i32, 1);
+                    self.message_as(
+                        trf("STR_VIP_CEO_NO", &[("VISITOR", &name), ("QUIT", &pq), ("REMARK", &mood_remark(m))]),
+                        g as i32,
+                        1,
+                        Some(face::UPSET),
+                    );
                 }
             }
             0x40 => {
                 if finished && m > 2 {
                     let goal = self.rating_goal((self.difficulty + 2) * (self.purchases + 3) * 50);
-                    self.message_by(trf("STR_VIP_COMMISSIONER_YES", &[("VISITOR", &name), ("GOAL", &goal)]), g as i32, 1);
+                    self.message_as(
+                        trf("STR_VIP_COMMISSIONER_YES", &[("VISITOR", &name), ("GOAL", &goal)]),
+                        g as i32,
+                        1,
+                        Some(face::HAPPY),
+                    );
                     self.sound(0x2f, None);
                     self.land_offer = true;
                     // the Keep the land offer extra: the approval waits for a purchase (extras.rs)
                     self.land_kept |= self.extras.keep_land;
                 } else {
                     let pq = partner_quit(self);
-                    self.message_by(
+                    self.message_as(
                         trf("STR_VIP_COMMISSIONER_NO", &[("VISITOR", &name), ("QUIT", &pq), ("REMARK", &mood_remark(m))]),
                         g as i32,
                         1,
+                        Some(face::UPSET),
                     );
                 }
             }
             0x80 => {
                 if !finished || m < 3 {
                     let pq = partner_quit(self);
-                    self.message_by(
+                    self.message_as(
                         trf("STR_VIP_HEIRESS_NO", &[("VISITOR", &name), ("QUIT", &pq), ("REMARK", &mood_remark(m))]),
                         g as i32,
                         1,
+                        Some(face::UPSET),
                     );
                 } else {
                     let mut t = m;
@@ -499,7 +521,7 @@ impl Club {
                             ("GOAL", &goal),
                         ],
                     );
-                    self.message_by(text, g as i32, 1);
+                    self.message_as(text, g as i32, 1, Some(face::HAPPY));
                     self.donations += 1;
                     self.sound(0x2f, None);
                     self.landmarks_owned |= 1 << id;
@@ -539,6 +561,22 @@ impl Club {
 
 #[cfg(test)]
 mod tests {
+    /// The visitors' verdicts come with the face of their words, whatever last happened to the visitor (docs/FIXES.md 19).
+    #[test]
+    fn verdict_faces() {
+        for (kind, mood, want) in [(0x40, 5, face::HAPPY), (0x40, 1, face::UPSET), (0x60, 1, face::UPSET), (0x80, 2, face::UPSET)] {
+            let mut cl = Club::default();
+            let mut rng = ExeRng { state: 1 };
+            (cl.g[2].kind, cl.g[2].mood, cl.g[2].hole) = (kind, mood, 3);
+            // his newest reaction says the opposite
+            cl.g[2].args[0] = if want == face::HAPPY { 0xc000 } else { 0x4000 };
+            cl.vip_verdict(&mut rng, 2);
+            let got = cl.out.iter().find_map(|e| if let Event::Message { face, .. } = e { Some(*face) } else { None });
+            assert_eq!(got, Some(Some(want)), "visitor {kind:#x} at mood {mood}");
+        }
+        assert_eq!([0, 2, 3, 4, 5, 8, -1].map(mood_face), [2, 2, 1, 1, 0, 0, 2]);
+    }
+
     #[test]
     fn rename_pros_by_sex_and_strength() {
         let pro = |name: &str, body: u8, skill: u8| Pro { name: name.into(), body, skills: [skill; 12], ..Default::default() };
