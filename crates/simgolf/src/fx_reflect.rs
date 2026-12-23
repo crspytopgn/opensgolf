@@ -16,9 +16,33 @@ use sg_core::terrain::TILE_SIZE;
 /// How far from water (tiles) a sprite may stand and still be mirrored in it.
 const REACH: i32 = 4;
 
+/// Where something at (x, y, z) mirrored in water at `level` is on the screen (clip space), None behind the viewer.
+pub(crate) fn mirrored_at(mvp: &[f32; 16], x: f32, y: f32, z: f32, level: f32) -> Option<(f32, f32)> {
+    let my = 2.0 * level - y;
+    let row = |k: usize| mvp[k] * x + mvp[4 + k] * my + mvp[8 + k] * z + mvp[12 + k];
+    let w = row(3);
+    (y >= level - 1.0 && w > 0.0).then(|| (row(0) / w, row(1) / w))
+}
+
+/// The render target in `slot`, made, or made again when its size changes.
+pub(crate) fn target(g: &mut Gfx, slot: &mut Option<(TextureId, RenderPass, (u32, u32))>, size: (u32, u32)) -> (TextureId, RenderPass) {
+    if slot.is_some_and(|r| r.2 != size) {
+        if let Some((t, p, _)) = slot.take() {
+            g.ctx.delete_render_pass(p);
+            g.ctx.delete_texture(t);
+        }
+    }
+    let &mut (t, p, _) = slot.get_or_insert_with(|| {
+        let params = TextureParams { width: size.0, height: size.1, format: TextureFormat::RGBA8, ..Default::default() };
+        let t = g.ctx.new_render_texture(params);
+        (t, g.ctx.new_render_pass(t, None), size)
+    });
+    (t, p)
+}
+
 impl App {
     /// Whether any of the course's water is on the screen (or just off it), `mvp` the view's.
-    fn fx_water_in_sight(&self, mvp: &[f32; 16]) -> bool {
+    pub(crate) fn fx_water_in_sight(&self, mvp: &[f32; 16]) -> bool {
         let t = &self.terrain;
         (0..t.h).any(|b| {
             (0..t.w).any(|a| {
@@ -93,6 +117,25 @@ impl App {
         self.fx.water_near_key = (w * 1000 + h) as u64;
     }
 
+    /// Makes `fx_water_near`'s map when the course has none yet.
+    pub(crate) fn fx_water_near_ready(&mut self) {
+        if self.fx.water_near.len() != (self.terrain.w.max(0) * self.terrain.h.max(0)) as usize {
+            self.fx_water_near();
+        }
+    }
+
+    /// The level of the water something standing at (x, z) is mirrored in: None away from water, and where water of more than
+    /// one level is near.
+    pub(crate) fn fx_mirror_level(&self, x: f32, z: f32) -> Option<f32> {
+        let (a, b) = self.terrain.tile_of(x, z);
+        if !self.terrain.inside(a, b) {
+            return None;
+        }
+        let k = b as usize * self.terrain.w.max(0) as usize + a as usize;
+        let mixed = self.fx.water_mixed.get(k).copied().unwrap_or(false);
+        self.fx.water_near.get(k).copied().flatten().filter(|_| !mixed)
+    }
+
     /// Draws the reflections into their target (made or resized as needed) and returns it; the frame's own pass is
     /// resumed afterwards. None when nothing stands near the water on the screen.
     ///
@@ -104,10 +147,7 @@ impl App {
         if !self.show_props || self.props.is_empty() {
             return None;
         }
-        let tw = self.terrain.w.max(0) as usize;
-        if self.fx.water_near.len() != tw * self.terrain.h.max(0) as usize {
-            self.fx_water_near();
-        }
+        self.fx_water_near_ready();
         let m = mv.0;
         let mvp = proj.mul(mv).0;
         let (rx, ry, rz) = (m[0], m[4], m[8]);
@@ -132,10 +172,7 @@ impl App {
             let level = if puddles {
                 self.terrain.height_at(x, z)
             } else {
-                let Some(level) = self.fx.water_near.get(ty as usize * tw + tx as usize).copied().flatten() else { continue };
-                if self.fx.water_mixed.get(ty as usize * tw + tx as usize).copied().unwrap_or(false) {
-                    continue;
-                }
+                let Some(level) = self.fx_mirror_level(x, z) else { continue };
                 level
             };
             let gy = self.terrain.height_at(x, z) + lift;
@@ -160,26 +197,7 @@ impl App {
         let (cw, ch) = crate::fx::course_size(self.draw_w, self.draw_h);
         let size = ((cw / div).ceil().max(1.0) as u32, (ch / div).ceil().max(1.0) as u32);
         let slot = if puddles { &mut self.fx.puddle_reflect } else { &mut self.fx.reflect };
-        if slot.is_some_and(|r| r.2 != size) {
-            if let Some((t, p, _)) = slot.take() {
-                g.ctx.delete_render_pass(p);
-                g.ctx.delete_texture(t);
-            }
-        }
-        let (tex, pass) = match *slot {
-            Some((t, p, _)) => (t, p),
-            None => {
-                let t = g.ctx.new_render_texture(TextureParams {
-                    width: size.0,
-                    height: size.1,
-                    format: TextureFormat::RGBA8,
-                    ..Default::default()
-                });
-                let p = g.ctx.new_render_pass(t, None);
-                *slot = Some((t, p, size));
-                (t, p)
-            }
-        };
+        let (tex, pass) = target(g, slot, size);
         g.flush();
         let back = self.fx.pass_now;
         g.ctx.pause_render_pass();

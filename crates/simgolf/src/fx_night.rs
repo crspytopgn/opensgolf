@@ -9,6 +9,7 @@
 //! halo (the bloom picks it up on the desktop). Which windows are lit, where the path lamps stand and where the
 //! fireflies fly come from render-side hashes, the same each time.
 use crate::app::App;
+use crate::fx_lamplight::{EVENING, POST};
 use crate::fx_light::Atmos;
 use crate::gfx::{Gfx, Mode, Uniforms, Vert};
 use miniquad::*;
@@ -584,7 +585,7 @@ impl App {
 
     /// Where the lamps stand (world x, z): at the two outer corners (on the screen) of each building and the clubhouse, and
     /// every few tiles along the paths.
-    fn fx_lamp_spots(&self) -> Vec<(f32, f32)> {
+    pub(crate) fn fx_lamp_spots(&self) -> Vec<(f32, f32)> {
         let mut out = Vec::new();
         let t = &self.terrain;
         let m = self.mv;
@@ -649,17 +650,14 @@ impl App {
                 v.extend_from_slice(&[p(x0, z0), p(x1, z0), p(x1, z1), p(x0, z0), p(x1, z1), p(x0, z1)]);
             }
         };
-        let lamps = if s.evening_lights { self.fx_lamp_spots() } else { Vec::new() };
-        for (x, z) in lamps {
+        for &(x, z) in &self.fx.lamplight.lamps {
             let y = self.terrain.height_at(x, z) + 0.5;
-            pool(&mut v, x, z, y, 1.2 * TILE_SIZE, 0.42 * k);
-            pool(&mut v, x, z, y, 0.45 * TILE_SIZE, 0.22 * k);
+            EVENING.pools.iter().for_each(|&(r, a)| pool(&mut v, x, z, y, r * TILE_SIZE, a * k));
         }
         // the Path styles and lamps extra's lamp posts (paths_lamps.rs): a wider, warmer pool each, in this same pass
         for (x, z) in self.lamp_spots() {
             let y = self.terrain.height_at(x, z) + 0.5;
-            pool(&mut v, x, z, y, 1.6 * TILE_SIZE, 0.5 * k);
-            pool(&mut v, x, z, y, 0.6 * TILE_SIZE, 0.28 * k);
+            POST.pools.iter().for_each(|&(r, a)| pool(&mut v, x, z, y, r * TILE_SIZE, a * k));
         }
         // the windows' light spilling round the buildings (with the lit windows)
         if let Some(l) = self.land.as_ref().filter(|_| s.window_lights) {
@@ -688,7 +686,7 @@ impl App {
         let (ux, uy, uz) = (m[1], m[5], m[9]);
         let s = SPRITE_UNITS_PER_PIXEL;
         let mut out = Vec::new();
-        for (x, z) in self.fx_lamp_spots() {
+        for &(x, z) in &self.fx.lamplight.lamps {
             let y = self.terrain.height_at(x, z);
             let key = m[2] * x + m[6] * y + m[10] * z;
             let at = |cx: f32, cy: f32, tu: f32, tv: f32, c: [f32; 4]| {
