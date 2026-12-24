@@ -579,7 +579,8 @@ impl App {
         }
         if rain > 0.0 {
             // overcast: the sun dimmed and its shadows faint, the sky and the colours greyer
-            let k = rain;
+            // (falling snow leaves a frozen property's white ground bright)
+            let k = if self.frozen { 0.35 * rain } else { rain };
             a.sun = a.sun.map(|v| v * (1.0 - 0.5 * k));
             a.amb = grey(a.amb, 0.3 * k).map(|v| v * (1.0 - 0.08 * k));
             a.sprite = grey(a.sprite, 0.15 * k).map(|v| v * (1.0 - 0.17 * k));
@@ -588,7 +589,7 @@ impl App {
             a.sky_low = lerp3(a.sky_low, grey(a.sky_low, 1.0).map(|v| v * 0.85), 0.7 * k);
             a.below = lerp3(a.below, grey(a.below, 1.0), 0.6 * k);
             a.haze_col = a.sky_low;
-            a.rain = k;
+            a.rain = rain;
             a.tinted = true;
         }
         a.sun_e = crate::fx::to_eye(&rot, a.sun_w);
