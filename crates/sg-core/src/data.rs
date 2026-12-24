@@ -302,6 +302,9 @@ pub struct PropertyDef {
     /// Also for a property a pack adds: how many ponds it is sure to have, whatever the lie of its land.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ponds: Option<u8>,
+    /// The same for its wetlands (a world may draw them as something else, such as a lava field).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wetlands: Option<u8>,
     /// Also for a property a pack adds: the orange in its ground is molten rock, which glows after dark (Enhanced graphics).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub molten: bool,
@@ -380,6 +383,7 @@ pub struct World {
     pub landmarks: Vec<u8>,
     pub building: Option<i32>,
     pub ponds: u8,
+    pub wetlands: u8,
     pub molten: bool,
 }
 
@@ -664,6 +668,7 @@ impl Tables {
                 landmarks: Vec::new(),
                 building: None,
                 ponds: None,
+                wetlands: None,
                 molten: false,
             })
             .collect();
@@ -1045,6 +1050,7 @@ impl Data {
                     landmarks: p.landmarks.iter().filter_map(|l| LANDMARK_IDS.iter().position(|i| i == l)).map(|l| l as u8).collect(),
                     building: p.building.as_ref().and_then(|b| FREE_BUILDINGS.iter().find(|f| f.0 == b)).map(|f| f.1),
                     ponds: p.ponds.unwrap_or(0),
+                    wetlands: p.wetlands.unwrap_or(0),
                     molten: p.molten,
                 }
             })
@@ -1309,7 +1315,7 @@ pub fn file_header(file: &str) -> &'static str {
 #   relief      gentle | rolling | hilly
 #   rain, snow  a new property's: days in a hundred it rains, and years in a hundred with snow in early March
 #   landmarks, building   a new property's bonus: landmarks near the clubhouse and a building beside it from the start
-#   ponds       a new property's: at least this many ponds, whatever the lie of its land
+#   ponds, wetlands       a new property's: at least this many of each, whatever the lie of its land
 #   molten      a new property's: true when the orange in its ground is molten rock, which glows after dark
 "
         }

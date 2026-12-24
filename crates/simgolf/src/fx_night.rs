@@ -563,16 +563,16 @@ pub fn window_glow(img: &Rgba, salt: u32) -> Option<Rgba> {
     Some(out)
 }
 
-/// A pack sprite's own light (packart.rs: fire, molten rock) of one view, with a soft halo.
-fn own_glow(sheet: &Rgba, view: u32, views: u32) -> Rgba {
-    let (w, h) = (sheet.w as usize, (sheet.h / views) as usize);
+/// A pack sprite's own light (packart.rs: fire, molten rock) of one frame, with a soft halo.
+fn own_glow(sheet: &Rgba, (column, view): (u32, u32), (columns, views): (u32, u32)) -> Rgba {
+    let (w, h) = ((sheet.w / columns) as usize, (sheet.h / views) as usize);
     let (pw, ph) = (w + 2 * GLOW_PAD, h + 2 * GLOW_PAD);
     let mut out = Rgba::new(pw as u32, ph as u32);
     // the light with its colour (premultiplied), and a halo of it: box blurs, wide enough to reach past the outline
     let mut core = vec![[0f32; 4]; pw * ph];
     for y in 0..h {
         for x in 0..w {
-            let k = ((view as usize * h + y) * w + x) * 4;
+            let k = ((view as usize * h + y) * sheet.w as usize + column as usize * w + x) * 4;
             let p = &sheet.px[k..k + 4];
             let a = p[3] as f32 / 255.0;
             core[(y + GLOW_PAD) * pw + x + GLOW_PAD] = [p[0] as f32 * a, p[1] as f32 * a, p[2] as f32 * a, a];
@@ -628,7 +628,10 @@ impl App {
         let view = frame_index as u32 / s.frames_per_view.max(1) as u32;
         // (a pack's own picture of what is lit has its windows too, so none are looked for)
         let img = match self.pack_glow.get(&si) {
-            Some(sheet) => Some(own_glow(sheet, view, self.sprites[si].s.views.max(1) as u32)),
+            Some(sheet) => {
+                let columns = (sheet.w / (self.sprites[si].s.w as u32).max(1)).max(1);
+                Some(own_glow(sheet, (frame_index as u32 % columns, view), (columns, self.sprites[si].s.views.max(1) as u32)))
+            }
             None => window_glow(&self.sprites[si].s.frame(frame_index), si as u32 * 7919 + view),
         };
         let t = img.map(|i| {
@@ -721,15 +724,21 @@ impl App {
             let y = self.terrain.height_at(x, z) + 0.5;
             POST.pools.iter().for_each(|&(r, a)| pool(&mut v, x, z, y, r * TILE_SIZE, a * k));
         }
-        // molten rock lights the ground round it (a pack's, app.rs `molten`): the lava field's tiles and what glows by itself
+        // molten rock lights the ground round it (a pack's, app.rs `molten`): the lava field's tiles, a thin
+        // stream of it (land type 10) and what glows by itself
         if self.molten {
             let red = [1.0, 0.36, 0.10];
             for b in 0..self.terrain.h {
                 for a in 0..self.terrain.w {
-                    if self.terrain.type_at(a, b) == 18 {
+                    let glow = match self.terrain.type_at(a, b) {
+                        18 => 0.13,
+                        10 => 0.08,
+                        _ => 0.0,
+                    };
+                    if glow > 0.0 {
                         let (x, z) = self.terrain.tile_centre(a, b);
                         let from = v.len();
-                        pool(&mut v, x, z, self.terrain.height_at(x, z) + 0.5, 1.7 * TILE_SIZE, 0.13 * k);
+                        pool(&mut v, x, z, self.terrain.height_at(x, z) + 0.5, 1.7 * TILE_SIZE, glow * k);
                         v[from..].iter_mut().for_each(|p| p.color[..3].copy_from_slice(&red));
                     }
                 }

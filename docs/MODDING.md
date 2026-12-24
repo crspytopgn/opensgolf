@@ -651,6 +651,7 @@ snow = 20                         # optional: percent of years with snow in earl
 landmarks = ["pagoda", "barn"]    # optional: these stand near the clubhouse from the start
 building = "snack-bar"            # optional: a building beside the clubhouse from the start
 ponds = 3                         # optional: at least this many ponds, whatever the lie of the land
+wetlands = 2                      # optional: the same for wetlands (a world may draw them as something else, such as a lava field)
 molten = true                     # optional: orange ground is molten rock, which glows after dark (Enhanced graphics)
 ```
 
@@ -768,7 +769,7 @@ All keys are optional (`frames` is frames per view; a two-frame flag instead of 
 
 * **Shadows** stay separate sheets with the same layout: `TreeMapleLargeShadow.png` for `TreeMapleLargeShadow.flc`, drawn
   in black with the alpha as the shadow's strength (about 40 to 50%).
-* **Light after dark** (Enhanced graphics): `<name>.glow.png`, one column of views at the original's size, holds what is lit
+* **Light after dark** (Enhanced graphics): `<name>.glow.png` at the original's size, a row for each view with one column or a column for each frame, holds what is lit
   by itself at night (windows, lanterns, fire) in its colours, with the alpha as its strength. A sheet with one is not
   searched for windows. OpenSGolf after 0.9.28.
 * **Colour variants** (trees and flowers drawn with a `*Pal*.pcx`, golfers' and celebrities' clothes): draw the sprite in
