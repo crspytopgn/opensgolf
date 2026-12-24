@@ -689,7 +689,9 @@ void main() {
         float clear = smoothstep(0.55, 0.75, noise(w_pos.xz * 0.016 + 2.3)) * (1.0 - dust);
         float streak = noise(w_pos.xz * vec2(0.012, 0.05)) * 0.6 + noise(w_pos.xz * 0.03) * 0.4;
         vec3 pale = vec3(0.86, 0.92, 0.97) * (0.94 + 0.10 * streak);
-        vec3 iced = mix(c.rgb, pale * lit, 0.52 + 0.26 * thick + 0.18 * dust - 0.26 * clear);
+        // (past 1: a frozen property's (fx_winter.rs), whose own tiles are drawn as ice already, so they show through)
+        float cover = fx1.z > 1.0 ? 0.10 : 0.52 + 0.26 * thick - 0.26 * clear;
+        vec3 iced = mix(c.rgb, pale * lit, cover + 0.18 * dust);
         // the sheen: a soft band of the sky's light lying across the ice
         float sheen_i = smoothstep(0.55, 0.85, noise(w_pos.xz * vec2(0.007, 0.022) + vec2(t * 0.002, 0.0)));
         iced = mix(iced, mix(sky_low, vec3(1.0), 0.5) * lit, sheen_i * 0.22 * (1.0 - dust));

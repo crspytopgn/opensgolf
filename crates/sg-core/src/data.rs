@@ -311,6 +311,10 @@ pub struct PropertyDef {
     /// Also for a property a pack adds: fog lies over it most dry mornings and evenings (Enhanced graphics, time of day).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub foggy: bool,
+    /// Also for a property a pack adds: its winter never ends. The lakes are ice all year, rain falls as snow, and the
+    /// seasons do not colour its trees and grass (Enhanced graphics).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub frozen: bool,
 }
 
 impl Entry for PropertyDef {
@@ -389,6 +393,7 @@ pub struct World {
     pub wetlands: u8,
     pub molten: bool,
     pub foggy: bool,
+    pub frozen: bool,
 }
 
 /// data/economy.toml: the money rules, one `[economy]` table.
@@ -675,6 +680,7 @@ impl Tables {
                 wetlands: None,
                 molten: false,
                 foggy: false,
+                frozen: false,
             })
             .collect();
         let economy = EconomyDef {
@@ -1058,6 +1064,7 @@ impl Data {
                     wetlands: p.wetlands.unwrap_or(0),
                     molten: p.molten,
                     foggy: p.foggy,
+                    frozen: p.frozen,
                 }
             })
             .collect();
@@ -1324,6 +1331,7 @@ pub fn file_header(file: &str) -> &'static str {
 #   ponds, wetlands       a new property's: at least this many of each, whatever the lie of its land
 #   molten      a new property's: true when the orange in its ground is molten rock, which glows after dark
 #   foggy       a new property's: true for fog most dry mornings and evenings
+#   frozen      a new property's: true for a winter that never ends (lakes of ice, snow instead of rain)
 "
         }
         "visitors" => {

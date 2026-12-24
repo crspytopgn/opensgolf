@@ -675,6 +675,9 @@ impl App {
         if s.winter {
             self.fx_winter(&mut a, wday, s.time_of_day.then_some(phase));
         }
+        if self.frozen {
+            self.fx_frozen_property(&mut a);
+        }
         if s.wild_weather {
             // storm clouds, fog banks, hail and dust devils (fx_storm.rs)
             self.fx_wild_weather(&mut a, wday, wf, s.time_of_day.then_some(phase), rain);

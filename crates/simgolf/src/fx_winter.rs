@@ -20,6 +20,10 @@ fn hash(a: u32, b: u32) -> f32 {
     (h >> 8) as f32 / (1u32 << 24) as f32
 }
 
+/// The ice of a frozen property: past 1, so that it reaches out over the widest water (fx_glsl.rs `water_fs`, whose ice
+/// comes in from the shore 0.42 tiles for each 1, over a distance known for three tiles).
+pub(crate) const FROZEN: f32 = 9.0;
+
 impl App {
     /// The course's climate: its property's, else its theme's.
     pub(crate) fn fx_climate(&self) -> Climate {
@@ -71,6 +75,18 @@ impl App {
         // the water ices over in the cold snap (the port's own, fx_water.rs): with the snow lying or falling, thawing as it
         // melts
         a.ice = (k * (1.6 * a.snow + 0.8 * a.snowfall)).clamp(0.0, 1.0);
+    }
+
+    /// A property a pack says is frozen (app.rs `frozen`), where winter never ends: what rain there is falls as snow and
+    /// leaves no puddles, no season colours the pack's own winter art, and the lakes are ice from bank to bank.
+    pub(crate) fn fx_frozen_property(&self, a: &mut Atmos) {
+        a.snowfall = a.snowfall.max(a.rain);
+        a.rain = 0.0;
+        a.wet = 0.0;
+        a.puddles = 0.0;
+        a.season = crate::fx_nature::Season::default();
+        a.snow = 0.0;
+        a.ice = FROZEN;
     }
 
     /// Falling snow: small square flakes drifting down the screen and swaying, pale, in the art's pixel style.
