@@ -520,9 +520,14 @@ impl App {
                     (false, true) => [0.86, 0.86, 0.86, 1.0],
                     (false, false) => [1.0, 1.0, 1.0, 1.0],
                 };
-                // the theme's picture fills 46 x 46 from (2, 2): a pixel over it all round, so that its colours do not show
-                // at the soft edge
-                s.image_scaled_tint(g, i, (cx + 1.0, cy + 1.0, 48.0, 48.0), (0.0, 0.0, i.w, i.h), c);
+                // over the theme's picture and a pixel more all round, so that its colours do not show at the soft edge: that
+                // is 46 x 46 from (2, 2), and in the free set 42 x 42 from (10, 3), a little larger on the selected card
+                let (dx, dy, d) = match (self.on_free_set(), sel) {
+                    (false, _) => (1.0, 1.0, 48.0),
+                    (true, false) => (9.0, 2.0, 44.0),
+                    (true, true) => (7.5, 0.0, 47.0),
+                };
+                s.image_scaled_tint(g, i, (cx + dx, cy + dy, d, d), (0.0, 0.0, i.w, i.h), c);
             }
             let black = rgb(0.0, 0.0, 0.0);
             s.text_centered_fit(g, cx + 96.0, cy + 15.0, CardRoom::NAME, sg_core::data::records()[p].name(), 13.0, black);
