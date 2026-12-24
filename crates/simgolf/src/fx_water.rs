@@ -275,6 +275,8 @@ impl App {
                         let c = level(self, x, zz);
                         let n = 5 + (hash(hs, 4) * 4.0) as u32;
                         let (dark, light) = match theme {
+                            // the straw that stands through a winter's ice
+                            _ if self.frozen => ([0.50, 0.42, 0.26], [0.78, 0.70, 0.48]),
                             1 => ([0.36, 0.42, 0.18], [0.55, 0.60, 0.26]),
                             3 => ([0.40, 0.44, 0.24], [0.58, 0.60, 0.34]),
                             _ => ([0.20, 0.38, 0.14], [0.38, 0.56, 0.20]),
