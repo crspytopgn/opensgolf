@@ -654,6 +654,7 @@ ponds = 3                         # optional: at least this many ponds, whatever
 wetlands = 2                      # optional: the same for wetlands (a world may draw them as something else, such as a lava field)
 molten = true                     # optional: orange ground is molten rock, which glows after dark (Enhanced graphics)
 frozen = true                     # optional: winter never ends: lakes of ice, snow instead of rain, no seasons' colours (Enhanced graphics)
+airless = true                    # optional: no air: a black sky with stars by day too, no wind, clouds, rain or haze (Enhanced graphics)
 foggy = true                      # optional: fog lies over it most dry mornings and evenings (Enhanced graphics, Time of day)
 ```
 

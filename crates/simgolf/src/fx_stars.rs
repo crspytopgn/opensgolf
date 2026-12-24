@@ -23,6 +23,23 @@ fn hash(w: &[u32]) -> u32 {
     crate::fx_light::hash_of(w)
 }
 
+/// The sky of a property a pack says is airless (app.rs `airless`), over all the rest of this moment's atmosphere: black by
+/// day too, with its stars (`stars`: the Night sky tick) a little fainter in the sun, and nothing that needs air to happen:
+/// no wind, cloud, rain, snow, mist, haze or fireflies, and no season's colours on the ground.
+pub(crate) fn airless_sky(a: &mut Atmos, stars: bool) {
+    a.sky_top = [0.010, 0.010, 0.025];
+    a.sky_low = [0.035, 0.040, 0.075];
+    a.below = [0.020, 0.020, 0.040];
+    a.haze_col = a.sky_low;
+    if stars {
+        a.stars = a.stars.max(0.7);
+    }
+    (a.cloud, a.cloud_vel, a.wind) = (0.0, [0.0; 2], Default::default());
+    (a.rain, a.wet, a.puddles, a.rainbow, a.flash, a.storm, a.hail) = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
+    (a.snow, a.snowfall, a.ice, a.season) = (0.0, 0.0, 0.0, Default::default());
+    (a.mist, a.haze, a.fog_bank, a.dust_devils, a.fireflies) = (0.0, 0.0, 0.0, 0.0, 0.0);
+}
+
 impl App {
     /// The night sky's part of this moment's atmosphere: how bright the stars are (0 by day, under rain or snow or a grey
     /// sky).
@@ -121,5 +138,24 @@ impl App {
                 g.tris(Mode::Flat, Some(dot), &u, &v);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// An airless property's sky is black whatever the hour and the weather before it, and shows its stars by day.
+    #[test]
+    fn an_airless_sky_is_black_with_stars_by_day() {
+        let mut a =
+            Atmos { sky_top: [0.3, 0.5, 0.8], sky_low: [0.8, 0.9, 1.0], rain: 1.0, cloud: 0.4, haze: 0.5, mist: 0.8, ..Atmos::default() };
+        airless_sky(&mut a, true);
+        assert!(a.sky_top.iter().chain(&a.sky_low).chain(&a.below).all(|&v| v < 0.1));
+        assert!(a.stars > 0.0);
+        assert_eq!((a.rain, a.cloud, a.haze, a.mist, a.wind.k), (0.0, 0.0, 0.0, 0.0, 0.0));
+        let mut b = Atmos::default();
+        airless_sky(&mut b, false);
+        assert_eq!(b.stars, 0.0, "no stars with the Night sky tick off");
     }
 }

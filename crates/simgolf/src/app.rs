@@ -647,6 +647,8 @@ pub struct App {
     pub foggy: bool,
     /// Whether it is a pack's where winter never ends: the lakes are ice and the rain falls as snow (fx_winter.rs).
     pub frozen: bool,
+    /// Whether it is a pack's without air: a black sky by day too and no weather (fx_stars.rs).
+    pub airless: bool,
     pub props: Vec<Prop>,
     pub show_props: bool,
     /// The clear view (Shift+X, the port's own): trees and scenic trees are not drawn (`scenery_hidden`); buildings,
@@ -1131,6 +1133,7 @@ impl App {
             molten: false,
             foggy: false,
             frozen: false,
+            airless: false,
             props: Vec::new(),
             show_props: true,
             hide_scenery: false,
@@ -2702,7 +2705,8 @@ impl App {
             self.panel_art = art;
         }
         let own = self.land.as_ref().and_then(|l| sg_core::data::world_at(l.slot.property));
-        (self.molten, self.foggy, self.frozen) = own.map_or((false, false, false), |w| (w.molten, w.foggy, w.frozen));
+        (self.molten, self.foggy, self.frozen, self.airless) =
+            own.map_or((false, false, false, false), |w| (w.molten, w.foggy, w.frozen, w.airless));
         let cat = match TextureCatalog::load(&dir) {
             Ok(c) => c,
             Err(e) => {

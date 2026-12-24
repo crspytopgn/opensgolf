@@ -236,8 +236,8 @@ impl App {
     /// Grass tufts: small clumps of soft blades standing up from the rough round the view, in the rough's own colours, the
     /// tips swaying with the wind. They are sized with the sprites, so they keep their place in the scene at every zoom.
     pub(crate) fn fx_grass(&mut self, g: &mut Gfx, u: &Uniforms) {
-        // (none stands out of a frozen property's snow, app.rs `frozen`)
-        if !crate::fx::settings().grass || self.frozen || self.land.is_none() {
+        // (none stands out of a frozen property's snow or an airless one's dust, app.rs `frozen`, `airless`)
+        if !crate::fx::settings().grass || self.frozen || self.airless || self.land.is_none() {
             return;
         }
         let (Some(rough), Some(deep)) = (self.ground_colour(TT_ROUGH, 0), self.ground_colour(TT_DEEP_ROUGH, 0)) else { return };
