@@ -537,6 +537,9 @@ void main() {
     // texture's own middle colour, read from a small mip level
     vec3 ref = texture2D(tex, vec2(0.5, 0.5), 5.0).rgb;
     float wet = own ? 1.0 : 1.0 - smoothstep(0.10, 0.26, length(tc.rgb - ref));
+    // a frozen property's lake (fx_winter.rs `FROZEN`): its tiles are drawn as ice, so it is lit as the land is, dry
+    bool solid = fx1.z > 1.0;
+    if (solid) wet = 0.0;
     float sd = (lm.b - 0.5) * 6.0; // tiles into the water from the shore (fx.rs: up to three)
     float t = water.x;
     bool truer = fx3.w > 0.0;
@@ -680,7 +683,11 @@ void main() {
         c.rgb = mix(c.rgb, vec3(0.95, 0.98, 1.0) * light(lm) * lies, lap * fx3.z * 0.6);
         c.rgb += (1.0 - smoothstep(0.0, lw, sd)) * on * 0.07 * fx3.z;
     }
-    if (ice > 0.0) {
+    if (solid) {
+        // only the sheen, as below
+        float sheen_i = smoothstep(0.55, 0.85, noise(w_pos.xz * vec2(0.007, 0.022) + vec2(t * 0.002, 0.0)));
+        c.rgb = mix(c.rgb, mix(sky_low, vec3(1.0), 0.5) * min(light(lm), vec3(1.0)), sheen_i * 0.16);
+    } else if (ice > 0.0) {
         // ice: pale and see-through, thicker and whiter towards the bank, patches of clear dark ice and of a dusting of
         // snow, a broad sheen, a few cracks, and a thin broken lip of light where it meets the open water
         vec3 lit = min(light(lm) * 1.2 + 0.08, vec3(1.0)) * lies;
@@ -689,9 +696,7 @@ void main() {
         float clear = smoothstep(0.55, 0.75, noise(w_pos.xz * 0.016 + 2.3)) * (1.0 - dust);
         float streak = noise(w_pos.xz * vec2(0.012, 0.05)) * 0.6 + noise(w_pos.xz * 0.03) * 0.4;
         vec3 pale = vec3(0.86, 0.92, 0.97) * (0.94 + 0.10 * streak);
-        // (past 1: a frozen property's (fx_winter.rs), whose own tiles are drawn as ice already, so they show through)
-        float cover = fx1.z > 1.0 ? 0.10 : 0.52 + 0.26 * thick - 0.26 * clear;
-        vec3 iced = mix(c.rgb, pale * lit, cover + 0.18 * dust);
+        vec3 iced = mix(c.rgb, pale * lit, 0.52 + 0.26 * thick + 0.18 * dust - 0.26 * clear);
         // the sheen: a soft band of the sky's light lying across the ice
         float sheen_i = smoothstep(0.55, 0.85, noise(w_pos.xz * vec2(0.007, 0.022) + vec2(t * 0.002, 0.0)));
         iced = mix(iced, mix(sky_low, vec3(1.0), 0.5) * lit, sheen_i * 0.22 * (1.0 - dust));

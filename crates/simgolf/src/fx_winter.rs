@@ -78,7 +78,8 @@ impl App {
     }
 
     /// A property a pack says is frozen (app.rs `frozen`), where winter never ends: what rain there is falls as snow and
-    /// leaves no puddles, no season colours the pack's own winter art, and the lakes are ice from bank to bank.
+    /// leaves no puddles, no season colours the pack's own winter art, the lakes are ice from bank to bank, and the evening
+    /// light does not brown the snow.
     pub(crate) fn fx_frozen_property(&self, a: &mut Atmos) {
         a.snowfall = a.snowfall.max(a.rain);
         a.rain = 0.0;
@@ -87,6 +88,14 @@ impl App {
         a.season = crate::fx_nature::Season::default();
         a.snow = 0.0;
         a.ice = FROZEN;
+        // snow under a low sun is pink and bright with the sky's light, where the evening's amber would turn it brown; and
+        // it lies bright under a snow cloud
+        let low = a.golden * (1.0 - a.night);
+        let top = a.sun.iter().fold(0.0f32, |m, v| m.max(*v));
+        for (i, pink) in [1.0, 0.88, 0.92].into_iter().enumerate() {
+            a.sun[i] = (a.sun[i] + (top * pink - a.sun[i]) * 0.7 * low) * (1.0 + 0.4 * low);
+            a.amb[i] *= 1.0 + 0.5 * low + 0.35 * a.snowfall;
+        }
     }
 
     /// Falling snow: small square flakes drifting down the screen and swaying, pale, in the art's pixel style.
