@@ -85,7 +85,7 @@ for s in range(4):
     c=Image.new('RGBA',(24*S,36*S),(0,0,0,0)); d=ImageDraw.Draw(c); d.rectangle([3*S,3*S,5*S,34*S],fill=(236,236,240,255)); d.rectangle([4.4*S,3*S,5*S,34*S],fill=(150,150,170,255)); d.polygon([(5*S,3*S),(14*S,5*S),(13*S,11*S),(5*S,10*S)],fill=(214,26,30,255)); d.line([(5*S,10*S),(13*S,11*S)],fill=(120,10,20,255),width=S)
     c=c.resize((24,36),Image.BOX); p=np.array(c); p[...,3]=np.where(p[...,3]>120,255,0); c=Image.fromarray(p); out.paste(recol(c,grey) if s==3 else c,(62*s,498))
 os.makedirs(P+'Interface',exist_ok=True); 
-def key(im): b=Image.new('RGB',im.size,(248,0,248)); b.paste(im.convert('RGB'),(0,0),im.split()[3]); return b
+def key(im): b=Image.new('RGB',im.size,(248,0,248)); b.paste(im.convert('RGB'),(0,0),im.split()[3].point(lambda v:255 if v>110 else 0)); return b  # a hard edge: a soft one lets the key colour through as a pink fringe
 key(out).save(P+'Interface/'+SHEET+'.png')
 # ---- the lots
 lay=Image.new('RGBA',(751,812),(0,0,0,0))
