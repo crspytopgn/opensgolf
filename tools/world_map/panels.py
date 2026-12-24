@@ -88,7 +88,7 @@ os.makedirs(P+'Interface',exist_ok=True);
 def key(im): b=Image.new('RGB',im.size,(248,0,248)); b.paste(im.convert('RGB'),(0,0),im.split()[3]); return b
 key(out).save(P+'Interface/'+SHEET+'.png')
 # ---- the lots
-lay=Image.new('RGBA',(800,600),(0,0,0,0))
+lay=Image.new('RGBA',(751,812),(0,0,0,0))
 def lawn(w):
     '''a putting green on its lot'''
     f=6; g=Image.new('RGBA',(w*f,int(w*.62)*f)); d=ImageDraw.Draw(g); h=g.height; cx,cy=w*f/2,h*.47; p=lambda k,o=0:[(cx,cy-k*h*.46+o),(cx+k*w*f*.49,cy+o),(cx,cy+k*h*.46+o),(cx-k*w*f*.49,cy+o)]

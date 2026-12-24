@@ -308,6 +308,9 @@ pub struct PropertyDef {
     /// Also for a property a pack adds: the orange in its ground is molten rock, which glows after dark (Enhanced graphics).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub molten: bool,
+    /// Also for a property a pack adds: fog lies over it most dry mornings and evenings (Enhanced graphics, time of day).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub foggy: bool,
 }
 
 impl Entry for PropertyDef {
@@ -385,6 +388,7 @@ pub struct World {
     pub ponds: u8,
     pub wetlands: u8,
     pub molten: bool,
+    pub foggy: bool,
 }
 
 /// data/economy.toml: the money rules, one `[economy]` table.
@@ -670,6 +674,7 @@ impl Tables {
                 ponds: None,
                 wetlands: None,
                 molten: false,
+                foggy: false,
             })
             .collect();
         let economy = EconomyDef {
@@ -1052,6 +1057,7 @@ impl Data {
                     ponds: p.ponds.unwrap_or(0),
                     wetlands: p.wetlands.unwrap_or(0),
                     molten: p.molten,
+                    foggy: p.foggy,
                 }
             })
             .collect();
@@ -1317,6 +1323,7 @@ pub fn file_header(file: &str) -> &'static str {
 #   landmarks, building   a new property's bonus: landmarks near the clubhouse and a building beside it from the start
 #   ponds, wetlands       a new property's: at least this many of each, whatever the lie of its land
 #   molten      a new property's: true when the orange in its ground is molten rock, which glows after dark
+#   foggy       a new property's: true for fog most dry mornings and evenings
 "
         }
         "visitors" => {

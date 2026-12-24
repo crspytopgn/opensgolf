@@ -679,6 +679,9 @@ impl App {
             // storm clouds, fog banks, hail and dust devils (fx_storm.rs)
             self.fx_wild_weather(&mut a, wday, wf, s.time_of_day.then_some(phase), rain);
         }
+        if self.foggy && s.time_of_day {
+            self.fx_foggy_property(&mut a, wday, phase, rain);
+        }
         if s.sprinklers && s.time_of_day {
             // the dawn's sprinklers (fx_dawn.rs): after the winter, whose cold keeps them off
             a.sprinklers = crate::fx_dawn::sprinklers_at(phase, &a);

@@ -643,6 +643,8 @@ pub struct App {
     pub pack_glow: HashMap<usize, sg_core::assets::Rgba>,
     /// Whether the property is a pack's that says the orange in its ground is molten rock, which glows after dark.
     pub molten: bool,
+    /// Whether it is one that says fog lies over it most dry mornings and evenings.
+    pub foggy: bool,
     pub props: Vec<Prop>,
     pub show_props: bool,
     /// The clear view (Shift+X, the port's own): trees and scenic trees are not drawn (`scenery_hidden`); buildings,
@@ -1125,6 +1127,7 @@ impl App {
             pack_glow: HashMap::new(),
             panel_world: 0,
             molten: false,
+            foggy: false,
             props: Vec::new(),
             show_props: true,
             hide_scenery: false,
@@ -2695,7 +2698,8 @@ impl App {
             art.reload_sheets(g, self);
             self.panel_art = art;
         }
-        self.molten = self.land.as_ref().and_then(|l| sg_core::data::world_at(l.slot.property)).is_some_and(|w| w.molten);
+        let own = self.land.as_ref().and_then(|l| sg_core::data::world_at(l.slot.property));
+        (self.molten, self.foggy) = own.map_or((false, false), |w| (w.molten, w.foggy));
         let cat = match TextureCatalog::load(&dir) {
             Ok(c) => c,
             Err(e) => {
