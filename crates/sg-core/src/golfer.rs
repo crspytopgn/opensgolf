@@ -409,6 +409,10 @@ pub struct Club {
     /// game sets it again from the land.
     #[serde(skip)]
     pub land_sold_out: bool,
+    /// The property being played is Las Vegas ("Fun, Fun, Fun"), whose pairs arrive happier with the original's bugs
+    /// fixed (`pair_setup`). Not saved: the game sets it from the land.
+    #[serde(skip)]
+    pub las_vegas: bool,
     pub sandbox: bool,
     /// Building kinds unlocked (0x5a6364): kinds below it may be built. Starts at 6, 17 in sandbox; only ever grows.
     pub unlocked: i32,
@@ -605,6 +609,7 @@ impl Club {
             celeb_homes: 0,
             island: false,
             land_sold_out: false,
+            las_vegas: false,
             sandbox: false,
             unlocked: 6,
             celebrities: Vec::new(),
@@ -1370,6 +1375,12 @@ impl Club {
         for gg in [p1, p2] {
             self.g[gg].mood = compat + 2;
             self.g[gg].smooth_mood = 2 * compat;
+        }
+        // Las Vegas's bonus, one more mood for a golfer of the pair (0x45edb5). The exe adds it at a golfer index left over
+        // from an earlier loop, 152, one past the last golfer (or 5, whoever holds that place, when the pair was made by
+        // hand), so nobody of the pair ever got it: docs/FIXES.md 20 gives it to the pair's first golfer.
+        if self.las_vegas && crate::fixes::on() {
+            self.g[p1].mood += 1;
         }
         let owner = if self.g[p1].flags & flag::STORY != 0 { p1 } else { p2 };
         self.g[owner].hole_mood[1] = (2 * compat) as u8;
@@ -4638,6 +4649,25 @@ mod soak {
         club.g[4].mood = 3;
         club.weather_mood(4);
         assert_eq!(club.g[4].mood, 3);
+    }
+
+    /// Las Vegas's "Fun, Fun, Fun" (docs/FIXES.md 20): with the original's bugs fixed the first golfer of each pair starts
+    /// one happier there; the original gave it to nobody.
+    #[test]
+    fn las_vegas_pairs_start_happier() {
+        let moods = |vegas: bool, fixed: bool| {
+            let (mut c, mut club) = test_course();
+            let mut rng = ExeRng { state: 5 };
+            club.new_game(&mut rng);
+            club.las_vegas = vegas;
+            crate::fixes::set(fixed);
+            club.start_pair(&mut c, &mut rng, 0);
+            crate::fixes::set(false);
+            (club.g[0].mood, club.g[1].mood)
+        };
+        let (a, b) = moods(false, true);
+        assert_eq!(moods(true, true), (a + 1, b));
+        assert_eq!(moods(true, false), (a, b));
     }
 
     /// A long run on the test course at every difficulty: no panics, golfers keep coming and finishing.

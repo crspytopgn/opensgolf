@@ -1285,7 +1285,7 @@ impl App {
             .filter_map(|(k, v)| {
                 let name = k.split('|').next().unwrap_or("").to_ascii_lowercase();
                 let name = name.strip_suffix(".flc").unwrap_or(&name);
-                let mark = (name.starts_with("landmarks/") || name.starts_with("scenic/"))
+                let mark = (name.starts_with("landmarks/") || name.starts_with("scenic/") || name == "flowers/rosebush")
                     && !name.contains("shadow")
                     && !name.contains("base")
                     && crate::walk_landmarks::Landmark::of_picture(name).is_none();
@@ -1388,7 +1388,8 @@ impl App {
                 self.walk_marker(o, &p, si, x, z, dist, &mut solids, &mut blobs);
                 continue;
             }
-            if p.flat {
+            // (a scenic spot's bones, gold and flowers are flat to the overhead view only: here they stand as pictures)
+            if p.flat && !mark_cards.contains(&si) {
                 let r = (w.max(h)) * s;
                 if !sphere_visible(&sc.planes, [x, ground, z], r) {
                     o.culled += 1;
