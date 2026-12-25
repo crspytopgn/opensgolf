@@ -270,6 +270,12 @@ fn tile_ty(c: &Course, a: i32, b: i32) -> u8 {
     }
 }
 
+/// Whether a water tile lies off the shore (a water depth above 0, `water_depth`).
+pub fn off_shore(c: &Course, a: i32, b: i32) -> bool {
+    let water = |a: i32, b: i32| crate::data::row(c.ty[idx(a, b)]).class == 17;
+    water(a, b) && (0..8).all(|k| !inside(a + DX[k], b + DY[k]) || water(a + DX[k], b + DY[k]))
+}
+
 /// The water depth of each tile (0x42f1c0): 0 at the shore, 1 next to it, 2 in open water; 255 off the water.
 pub fn water_depth(c: &Course) -> Vec<u8> {
     let n = crate::course::n();

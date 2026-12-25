@@ -8,6 +8,15 @@ Almost everything OpenSGolf adds to the original game is **off until you switch 
 unless you choose otherwise. Most of it is in Preferences: *Extras* holds the extras and presets (also on the title menu), *Graphics* holds
 Enhanced graphics and HD.
 
+## Unreleased
+
+- **The original's scenic spots are back:** courses now show the special scenery the original drew here and there, which was
+  missing until now. Look for pots of gold in Ireland, a vineyard round Spain's barn, bones, cacti and rock arches in the
+  desert, and flowering trees, roses, grasses and wildflowers elsewhere. Links courses get their yellow gorse too. Golfers
+  who admire a pot of gold, a vineyard, a statue or a dolphin now call it by its name.
+- **Las Vegas's bonus works:** the "Fun, Fun, Fun" the property is sold with never reached a golfer in the original, because
+  of a bug. With *Fix the original game's bugs* on, one golfer of every pair now arrives in a better mood.
+
 ## 0.9.28 (23 December 2026)
 
 - **Sunlit trees and buildings** (Enhanced graphics): the bright side of trees and buildings now turns with the sun. At

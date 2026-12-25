@@ -3052,6 +3052,7 @@ impl App {
             // the exe holds a sandbox's cash at 10000 units every frame
             self.econ.cash = 10000.0 * Economy::UNIT;
         }
+        self.club.las_vegas = self.land.as_ref().is_some_and(|l| l.slot.property == land::P_LAS_VEGAS);
         self.club.island = self.land.as_ref().map(|l| l.slot.record().coast == 2).unwrap_or(false);
         // every tract bought (docs/FIXES.md 18): the commissioner stops coming (vips.rs `vip_check`), and an approval
         // given before the last tract was bought is let go, as there is nothing left to buy
@@ -5693,6 +5694,21 @@ impl App {
                         draws.push((a, b, d));
                     }
                 }
+                // the scenery of a scenic spot, and a Links course's gorse
+                if f & 0x100 != 0 {
+                    if f & 0x1000 == 0 {
+                        for d in sg_core::decor::scenic_spot(land.ty[i], exe_theme, land.slot.property, a, b) {
+                            draws.push((a, b, d));
+                        }
+                    }
+                } else if exe_theme == 3 && land.ty[i] == land::T_BRUSH {
+                    let (d, size) = sg_core::decor::gorse(a, b);
+                    let n = self.props.len();
+                    self.push_decor(a, b, d, true, false);
+                    if let Some(p) = self.props.get_mut(n) {
+                        (p.scale, p.scenic) = (size, true);
+                    }
+                }
             }
         }
         if bent {
@@ -5701,9 +5717,11 @@ impl App {
         for (a, b, d) in draws {
             let n = self.props.len();
             self.push_decor(a, b, d, true, false);
-            // a scenic tree, the willow, and the flowers at their foot (decor::ornamental): hidden by the clear view
-            if self.props.len() > n && (d.sprite == 0xf9 || d.sprite == 0xfc || (0x12f..=0x135).contains(&d.sprite)) {
-                self.props[n].scenic = true;
+            // a scenic tree, the willow, the flowers at their foot (decor::ornamental) and a scenic spot's plants: hidden by
+            // the clear view
+            if let Some(p) = self.props.get_mut(n) {
+                p.scenic = sg_core::decor::is_plant(d.sprite);
+                p.flat = sg_core::decor::lies_flat(d.sprite);
             }
             // the beds go straight onto the frame in the exe's tile loop, under the queued sprites
             if (0x1a2..=0x1b3).contains(&d.sprite) && self.props.len() > n {

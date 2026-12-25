@@ -203,7 +203,7 @@ fn tree_leaf(name: &str) -> Option<Col> {
         ("tropbrush", rgb(56, 128, 56)),
         ("scotspine", rgb(66, 116, 66)),
     ];
-    const SCENIC: [(&str, Col); 22] = [
+    const SCENIC: [(&str, Col); 25] = [
         ("aspenpal", rgb(196, 170, 64)),
         ("blackpinepal", rgb(62, 106, 66)),
         ("bougainvilleapal", rgb(64, 120, 52)),
@@ -222,6 +222,9 @@ fn tree_leaf(name: &str) -> Option<Col> {
         ("scenic_treepal", rgb(78, 130, 56)),
         ("scenicelmpal", rgb(70, 124, 54)),
         ("heatherpal", rgb(146, 92, 146)),
+        ("rosebushpal", rgb(58, 112, 52)),
+        ("tropical wildflowerspal", rgb(76, 134, 58)),
+        ("grousepal", rgb(92, 116, 48)),
         ("scenic_ograsspal", rgb(150, 166, 86)),
         ("cattailspal", rgb(110, 140, 70)),
         ("bamboopal", rgb(120, 164, 72)),
@@ -272,12 +275,15 @@ fn staff_colours(name: &str) -> Option<[Col; 6]> {
 
 /// The flower colour of a flowering scenic plant's palette file (lower case name).
 fn scenic_flower(name: &str) -> Option<Col> {
-    const F: [(&str, Col); 5] = [
+    const F: [(&str, Col); 8] = [
         ("bougainvilleapal", rgb(214, 60, 150)),
         ("dogwoodpal", rgb(240, 236, 226)),
         ("peachtreepal", rgb(244, 166, 186)),
         ("plumpal", rgb(226, 150, 206)),
         ("rhodypal", rgb(222, 92, 170)),
+        ("rosebushpal", rgb(214, 48, 62)),
+        ("tropical wildflowerspal", rgb(236, 120, 60)),
+        ("grousepal", rgb(240, 200, 52)),
     ];
     F.iter().find(|(k, _)| name.starts_with(k)).map(|(_, c)| *c)
 }
@@ -866,8 +872,10 @@ fn draw(ix: &mut Ix, c: &Ctx) {
     let in_dir = |d: &str| l.contains(d);
     if in_dir("flics/male/") || in_dir("flics/female/") || in_dir("flics/celebs/") || in_dir("flics/employee/") {
         person(ix, c);
-    } else if in_dir("flics/animals/") || ["eagle", "hawk", "pelican", "vulture", "ghog", "dolphin", "grouse"].iter().any(|k| c.has(k)) {
+    } else if in_dir("flics/animals/") || ["eagle", "hawk", "pelican", "vulture", "ghog", "dolphin"].iter().any(|k| c.has(k)) {
         animal(ix, c);
+    } else if c.has("rosebush") || c.has("grouse") || c.has("wildflowers") {
+        bush(ix, c);
     } else if in_dir("flics/trees/") || is_tree_name(c.name) {
         tree(ix, c);
     } else if c.has("waterfall") {
@@ -890,7 +898,7 @@ fn draw(ix: &mut Ix, c: &Ctx) {
         flag(ix, c);
     } else if in_dir("flics/flowers/") {
         flowers(ix, c);
-    } else if in_dir("flics/bridges/") || c.has("bridge") {
+    } else if in_dir("flics/bridges/") || c.has("bridge") && !c.has("natural bridge") {
         bridge(ix, c);
     } else if in_dir("flics/homes/cars") || c.has("car") && !c.has("cart") {
         car(ix, c);
@@ -1420,20 +1428,20 @@ fn animal(ix: &mut Ix, c: &Ctx) {
         return;
     }
     // birds on legs and four-legged animals
-    let bird = ["crane", "flamingo", "duck", "rr_", "grouse"].iter().any(|k| n.contains(k));
+    let bird = ["crane", "flamingo", "duck", "rr_"].iter().any(|k| n.contains(k));
     let m = if n.contains("sheep") {
         WHITE
     } else if n.contains("flamingo") {
         RED
     } else if n.contains("crane") {
         STONE
-    } else if n.contains("duck") || n.contains("grouse") {
+    } else if n.contains("duck") {
         BARK
     } else {
         EARTH
     };
     if bird {
-        let leg = if n.contains("duck") || n.contains("grouse") { size * 0.25 } else { size * 0.5 };
+        let leg = if n.contains("duck") { size * 0.25 } else { size * 0.5 };
         let body_y = leg + size * 0.12;
         for (i, z) in [(0, 0.8f32), (1, -0.8)] {
             let swing = if walking { cyc * 2.0 * if i == 0 { 1.0 } else { -1.0 } } else { 0.0 };
@@ -1584,6 +1592,31 @@ fn tree(ix: &mut Ix, c: &Ctx) {
             let x = ax + jitter(k * 3) * rw * 1.6;
             let y = crown_y + jitter(k * 3 + 1) * rh * 1.4;
             ix.ball(x, y, 0.9, 0.9, m, 0.3);
+        }
+    }
+}
+
+/// A patch of low shrubs in flower: the roses, the wildflowers, and the gorse (whose file the original calls "grouse").
+fn bush(ix: &mut Ix, c: &Ctx) {
+    let (ax, ay) = (c.view.ax, c.view.ay);
+    let half = (ax.min(c.w - ax) * 0.72).max(5.0);
+    let r = half * 0.36;
+    // back to front, turned with the view
+    let mut clumps: Vec<(f32, f32, f32)> = (0..9)
+        .map(|k| {
+            let a = k as f32 * 2.4 + c.view.yaw;
+            let d = half * 0.62 * (k as f32 / 8.0).sqrt();
+            (a.cos() * d, a.sin() * d * 0.62, r * (0.8 + 0.1 * (k % 4) as f32))
+        })
+        .collect();
+    clumps.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal));
+    for (i, &(x, y, r)) in clumps.iter().enumerate() {
+        let (cx, cy) = (ax + x, ay + y - r * 0.6);
+        ix.ball(cx, cy, r, r * 0.85, LEAF, if i % 2 == 0 { -0.05 } else { 0.05 });
+        for k in 0..6 {
+            let a = (k + i) as f32 * 2.4;
+            let d = r * 0.75 * ((k as f32 + 0.5) / 6.0).sqrt();
+            ix.ball(cx + a.cos() * d, cy - r * 0.15 + a.sin() * d * 0.8, 1.0, 1.0, RED, 0.25);
         }
     }
 }
@@ -2080,9 +2113,45 @@ fn landmark(ix: &mut Ix, c: &Ctx) {
     let half = ax.min(c.w - ax).max(3.0);
     let hgt = (ay - 2.0).max(4.0);
     let has = |k: &str| n.contains(k);
+    if has("natural bridge") {
+        // a rock arch: two feet and the span between them
+        let v = c.view;
+        for k in -6..=6 {
+            let f = k as f32 / 6.0;
+            let (x, y) = v.p(f * half * 0.6, (1.0 - f.powi(4)) * half * 0.75, 0.0);
+            let r = half * (0.2 + 0.1 * f * f);
+            ix.ball(x, y - r * 0.6, r, r, STONE, 0.05 * (k % 2) as f32);
+        }
+        return;
+    }
+    if has("skull") || has("deadgolfer") {
+        // bones in the sand; the golfer's have a club beside them
+        let v = c.view;
+        let bone = |ix: &mut Ix, x0: f32, z0: f32, x1: f32, z1: f32| {
+            let (p, q) = (v.p(x0 * half, 1.0, z0 * half), v.p(x1 * half, 1.0, z1 * half));
+            ix.rod(p, q, 0.9, WHITE, 0.0);
+            ix.ball(p.0, p.1, 1.6, 1.4, WHITE, 0.1);
+            ix.ball(q.0, q.1, 1.6, 1.4, WHITE, 0.1);
+        };
+        for k in 0..4 {
+            let x = -0.05 + k as f32 * 0.14;
+            bone(ix, x, -0.25, x, 0.25);
+        }
+        bone(ix, -0.1, 0.0, 0.55, 0.0);
+        let (x, y) = v.p(-half * 0.32, 3.0, 0.0);
+        ix.ball(x, y, half * 0.17, half * 0.14, WHITE, 0.1);
+        ix.ball(x - half * 0.06, y, 1.2, 1.2, DARK, 0.0);
+        ix.ball(x + half * 0.06, y, 1.2, 1.2, DARK, 0.0);
+        if has("skull") {
+            ix.rod((x - half * 0.12, y - half * 0.06), (x - half * 0.32, y - half * 0.2), 0.9, WHITE, 0.0);
+            ix.rod((x + half * 0.12, y - half * 0.06), (x + half * 0.32, y - half * 0.2), 0.9, WHITE, 0.0);
+        } else {
+            ix.rod(v.p(-half * 0.4, 1.0, half * 0.45), v.p(half * 0.4, 1.0, half * 0.4), 0.8, STONE, 0.1);
+        }
+        return;
+    }
     if has("rock")
         || has("boulder")
-        || has("skull")
         || has("stone")
         || has("tarpit")
         || has("hotspring")
@@ -2096,8 +2165,6 @@ fn landmark(ix: &mut Ix, c: &Ctx) {
             WATER
         } else if has("gold") {
             GOLD
-        } else if has("skull") {
-            WHITE
         } else {
             STONE
         };
