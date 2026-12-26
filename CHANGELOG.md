@@ -8,6 +8,12 @@ Almost everything OpenSGolf adds to the original game is **off until you switch 
 unless you choose otherwise. Most of it is in Preferences: *Extras* holds the extras and presets (also on the title menu), *Graphics* holds
 Enhanced graphics and HD.
 
+## Unreleased
+
+- **A damaged settings file no longer loses your preferences** (#342): settings are now saved in one step, so the game being
+  closed half-way or the storage filling up leaves the old ones whole. The game also keeps a copy, goes back to it if the
+  settings file ever does not read, and tells you. The damaged file is kept too.
+
 ## 0.9.28 (23 December 2026)
 
 - **Sunlit trees and buildings** (Enhanced graphics): the bright side of trees and buildings now turns with the sun. At

@@ -818,17 +818,10 @@ pub fn save_files() -> bool {
     settings().save_files
 }
 
-fn settings_json() -> serde_json::Value {
-    sg_core::fsutil::read_file(crate::app::save_dir().join(crate::hd::SETTINGS_FILE))
-        .and_then(|d| serde_json::from_slice::<serde_json::Value>(&d).ok())
-        .filter(|v| v.is_object())
-        .unwrap_or_else(|| serde_json::json!({}))
-}
-
 /// The ticks saved in settings.json. A first start (no settings.json yet, or one only other screens have written to) reads as
 /// a new player's: every extra off, the original game, but for the three that are on by default (`from_json`).
 pub fn saved() -> Settings {
-    from_json(&settings_json()[SETTINGS_KEY])
+    from_json(&crate::settings_file::read()[SETTINGS_KEY])
 }
 
 /// The ticks a new player has (the update check, the interface at the screen's edges and edge
@@ -934,18 +927,16 @@ fn upgrade_off(v: &serde_json::Value, s: &mut Settings) {
 
 /// Saves the ticks into settings.json, keeping its other keys.
 pub fn save(s: &Settings) {
-    let mut v = settings_json();
+    let mut v = crate::settings_file::read();
     if let Ok(e) = serde_json::to_value(s) {
         v[SETTINGS_KEY] = e;
     }
-    if let Ok(t) = serde_json::to_string_pretty(&v) {
-        sg_core::fsutil::write_file(crate::app::save_dir().join(crate::hd::SETTINGS_FILE), t.as_bytes());
-    }
+    crate::settings_file::write(&v);
 }
 
 /// At start up: the saved ticks, or all off for this run with `--no-extras`.
 pub fn init(off: bool) {
-    let first = sg_core::fsutil::read_file(crate::app::save_dir().join(crate::hd::SETTINGS_FILE)).is_none();
+    let first = crate::settings_file::read().as_object().is_none_or(|o| o.is_empty());
     let s = if off { Settings::ALL_OFF } else { saved() };
     // a first start writes its choice down at once
     if first && !off {

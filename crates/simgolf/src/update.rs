@@ -145,25 +145,16 @@ pub fn offer_at_start(latest: &str, skipped: Option<&str>) -> bool {
     }
 }
 
-fn settings_json() -> serde_json::Value {
-    sg_core::fsutil::read_file(crate::app::save_dir().join(crate::hd::SETTINGS_FILE))
-        .and_then(|d| serde_json::from_slice::<serde_json::Value>(&d).ok())
-        .filter(|v| v.is_object())
-        .unwrap_or_else(|| serde_json::json!({}))
-}
-
 /// The version the player skipped (settings.json's [`SKIP_KEY`]).
 pub fn skipped_version() -> Option<String> {
-    settings_json().get(SKIP_KEY).and_then(|v| v.as_str()).map(str::to_string)
+    crate::settings_file::read().get(SKIP_KEY).and_then(|v| v.as_str()).map(str::to_string)
 }
 
 /// "Skip this version": remembered in settings.json, keeping its other keys.
 pub fn skip_version(v: &str) {
-    let mut s = settings_json();
+    let mut s = crate::settings_file::read();
     s[SKIP_KEY] = serde_json::Value::String(v.to_string());
-    if let Ok(t) = serde_json::to_string_pretty(&s) {
-        sg_core::fsutil::write_file(crate::app::save_dir().join(crate::hd::SETTINGS_FILE), t.as_bytes());
-    }
+    crate::settings_file::write(&s);
 }
 
 /// What the check found.

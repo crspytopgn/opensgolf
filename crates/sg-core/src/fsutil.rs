@@ -28,6 +28,37 @@ mod imp {
         }
         std::fs::write(p, data).is_ok()
     }
+    pub fn replace(p: &Path, data: &[u8], sync: bool) -> bool {
+        use std::io::Write;
+        // a link (a settings file kept elsewhere) stays one: what it points at is replaced
+        let p = &std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+        if let Some(d) = p.parent().filter(|d| !d.as_os_str().is_empty()) {
+            let _ = std::fs::create_dir_all(d);
+        }
+        let mut name = p.file_name().unwrap_or_default().to_os_string();
+        name.push(".new");
+        let new = p.with_file_name(name);
+        let written = std::fs::File::create(&new).and_then(|mut f| {
+            f.write_all(data)?;
+            if sync {
+                f.sync_all()?;
+            }
+            Ok(())
+        });
+        // Windows refuses while another program (a virus scanner, a sync client) has the old file open: a moment later
+        // it is let go
+        let done = written.is_ok()
+            && (0..5).any(|i| {
+                if i > 0 {
+                    std::thread::sleep(std::time::Duration::from_millis(20));
+                }
+                std::fs::rename(&new, p).is_ok()
+            });
+        if !done {
+            let _ = std::fs::remove_file(&new);
+        }
+        done
+    }
     pub fn remove(p: &Path) -> bool {
         std::fs::remove_file(p).is_ok()
     }
@@ -200,6 +231,19 @@ pub fn write_file(path: impl AsRef<Path>, data: &[u8]) -> bool {
     imp::write(path.as_ref(), data)
 }
 
+/// Writes a file that is never seen half-written: the data goes to a new file beside it (its name and ".new"), which then
+/// takes its place. Stopped or out of space on the way, the old file is still whole. `sync` also waits until the data is
+/// on the disk, so a power cut cannot lose both. A browser's stores keep a file whole or not at all already.
+pub fn replace_file(path: impl AsRef<Path>, data: &[u8], sync: bool) -> bool {
+    #[cfg(not(target_arch = "wasm32"))]
+    return imp::replace(path.as_ref(), data, sync);
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = sync;
+        imp::write(path.as_ref(), data)
+    }
+}
+
 /// Deletes a file (a saved game the player chose to delete). Returns false when nothing was removed.
 pub fn remove_file(path: impl AsRef<Path>) -> bool {
     imp::remove(path.as_ref())
@@ -301,6 +345,25 @@ pub fn walk(dir: &Path) -> Vec<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_file_is_replaced_whole_or_left_alone() {
+        let d = std::env::temp_dir().join(format!("sg-replace-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let (f, new) = (d.join("sub/a.json"), d.join("sub/a.json.new"));
+        assert!(replace_file(&f, b"one", true));
+        // a new file left by a write that was stopped does not matter
+        std::fs::write(&new, b"tw").unwrap();
+        assert_eq!(std::fs::read(&f).unwrap(), b"one");
+        assert!(replace_file(&f, b"two", false));
+        assert_eq!(std::fs::read(&f).unwrap(), b"two");
+        assert!(!new.exists());
+        // the new file cannot be written: the old one stays as it was
+        std::fs::create_dir(&new).unwrap();
+        assert!(!replace_file(&f, b"three", true));
+        assert_eq!(std::fs::read(&f).unwrap(), b"two");
+        let _ = std::fs::remove_dir_all(&d);
+    }
 
     #[test]
     fn a_space_in_a_folder_name_reads_as_an_underscore() {

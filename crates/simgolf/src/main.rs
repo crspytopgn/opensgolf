@@ -140,6 +140,7 @@ mod scenario_ui;
 mod scorecard_ui;
 mod screens_ui;
 mod selfcheck;
+mod settings_file;
 mod share;
 mod shortcut;
 mod showcase;
@@ -2039,6 +2040,13 @@ impl Stage {
         // Enhanced graphics turned themselves off: the last run stopped while they were starting (enhanced.rs)
         if enhanced_recovered && o.png_out.is_none() {
             app.show_notice(sg_core::lang::tr("STR_ENHANCED_RECOVERED"));
+        }
+        // settings.json did not read: whether its copy or the defaults took its place (settings_file.rs)
+        if let Some(t) = settings_file::take_trouble() {
+            app.show_notice(sg_core::lang::tr(match t {
+                settings_file::Trouble::Restored => "STR_SETTINGS_RESTORED",
+                settings_file::Trouble::Lost => "STR_SETTINGS_LOST",
+            }));
         }
         // the last run crashed: the report, to copy and send (android.rs)
         #[cfg(target_os = "android")]

@@ -190,34 +190,21 @@ pub fn forced_by_env() -> bool {
     std::env::var_os(FORCE_ENV).is_some_and(|v| !v.is_empty() && v != "0")
 }
 
-fn settings_path() -> std::path::PathBuf {
-    crate::app::save_dir().join(crate::hd::SETTINGS_FILE)
-}
-
-fn settings_json() -> serde_json::Value {
-    sg_core::fsutil::read_file(settings_path())
-        .and_then(|d| serde_json::from_slice::<serde_json::Value>(&d).ok())
-        .filter(|v| v.is_object())
-        .unwrap_or_else(|| serde_json::json!({}))
-}
-
 fn save(key: &str, val: serde_json::Value) {
-    let mut v = settings_json();
+    let mut v = crate::settings_file::read();
     v[key] = val;
-    if let Ok(t) = serde_json::to_string_pretty(&v) {
-        sg_core::fsutil::write_file(settings_path(), t.as_bytes());
-    }
+    crate::settings_file::write(&v);
 }
 
 /// The tick as saved (on unless unticked).
 pub fn show_at_start() -> bool {
-    settings_json()[SHOW_KEY].as_bool() != Some(false)
+    crate::settings_file::read()[SHOW_KEY].as_bool() != Some(false)
 }
 
 /// The desktop window as saved: its size in points (none: the default) and whether it is full screen.
 #[cfg_attr(any(target_arch = "wasm32", target_os = "android"), allow(dead_code))]
 pub fn saved_window() -> (Option<(u32, u32)>, bool) {
-    window_of(&settings_json()[WINDOW_KEY])
+    window_of(&crate::settings_file::read()[WINDOW_KEY])
 }
 
 /// The window setting `v` (settings.json's `window`) read: a size between 640 x 400 and 8K, and full screen.
@@ -231,7 +218,7 @@ pub fn window_of(v: &serde_json::Value) -> (Option<(u32, u32)>, bool) {
 /// Saves the desktop window's full screen (F11, Alt+Enter and the launcher) and, when given, its size in points.
 #[cfg_attr(any(target_arch = "wasm32", target_os = "android"), allow(dead_code))]
 pub fn save_window(fullscreen: bool, size: Option<(u32, u32)>) {
-    let mut w = settings_json()[WINDOW_KEY].clone();
+    let mut w = crate::settings_file::read()[WINDOW_KEY].clone();
     if !w.is_object() {
         w = serde_json::json!({});
     }

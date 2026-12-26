@@ -96,24 +96,13 @@ fn differ_text(saved: &[PackStamp], now: &[PackStamp]) -> String {
 
 // ---- profiles ------------------------------------------------------------------------------------------------------------------
 
-fn settings_path() -> PathBuf {
-    save_dir().join(crate::hd::SETTINGS_FILE)
-}
-
-fn read_settings_json() -> serde_json::Value {
-    sg_core::fsutil::read_file(settings_path())
-        .and_then(|d| serde_json::from_slice::<serde_json::Value>(&d).ok())
-        .filter(|v| v.is_object())
-        .unwrap_or_else(|| serde_json::json!({}))
-}
-
 /// The saved profiles by name.
 pub fn profiles() -> BTreeMap<String, Settings> {
-    serde_json::from_value(read_settings_json()[PROFILES_KEY].clone()).unwrap_or_default()
+    serde_json::from_value(crate::settings_file::read()[PROFILES_KEY].clone()).unwrap_or_default()
 }
 
 fn save_profiles(p: &BTreeMap<String, Settings>) {
-    let mut v = read_settings_json();
+    let mut v = crate::settings_file::read();
     if p.is_empty() {
         if let Some(o) = v.as_object_mut() {
             o.remove(PROFILES_KEY);
@@ -121,9 +110,7 @@ fn save_profiles(p: &BTreeMap<String, Settings>) {
     } else if let Ok(j) = serde_json::to_value(p) {
         v[PROFILES_KEY] = j;
     }
-    if let Ok(t) = serde_json::to_string_pretty(&v) {
-        sg_core::fsutil::write_file(settings_path(), t.as_bytes());
-    }
+    crate::settings_file::write(&v);
 }
 
 /// A profile's summary line: base set, mods switched on, translation.
