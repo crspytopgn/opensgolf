@@ -748,6 +748,7 @@ whatever the hour. With the time of day, their light is moved to where the cast 
   and the side turned away darker and cooler. Only the difference from the art's own light is applied, so midday is the
   art, pixel for pixel, and so is full night. Rain fades it with the shadows. Light from the front or the back counts
   less than from the sides, so a sun behind a tree does not make it a dark cut-out.
+  The brightening levels off at about a third over the art, so the outline does not glow.
 - **Cost**: nothing extra is drawn. A picture is made again on the CPU when the light has moved by about 3%, at most some
   12,000 pixels a frame, the ones furthest behind first and before the frame's drawing begins (a texture made within a
   render pass breaks it in two), then goes through the scaler as usual. The smooth outlines are remembered by shape
