@@ -2702,7 +2702,7 @@ impl App {
         self.beds.forget();
         self.hd.sprites.clear();
         self.pack_art.clear();
-        self.fx.umbrellas = Default::default();
+        self.fx_forget_sprites(g);
         for (_, t) in self.red_tex.drain() {
             g.ctx.delete_texture(t);
         }

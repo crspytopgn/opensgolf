@@ -14,6 +14,7 @@ Enhanced graphics and HD.
   to play their shot. There are eight colours, and each golfer keeps their own. It is only for show: moods and play stay the
   same. It is a new tick on the Weather page and needs rain, from *Rain* or *Weather that matters*. It starts on, or off if
   you have used Enhanced graphics before.
+- **Fix**: Enhanced graphics could give golfers and scenery shadows of the wrong shape after another game was loaded.
 
 ## 0.9.28 (23 December 2026)
 

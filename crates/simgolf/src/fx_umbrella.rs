@@ -13,11 +13,14 @@
 use crate::app::{App, GlSprite};
 use sg_core::bodies::Outfit;
 use sg_core::sprites::{Frame, Kind, Sprite};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::Arc;
 
 /// The clips an umbrella is held in (bases of `app::GOLFER_CLIPS`): walking, walking tired, and standing.
 const HELD_IN: [i32; 3] = [0x00, 0xd2, 0x0a];
+/// The clip a golfer who stands about plays every ten seconds or so, both arms moving. With an umbrella up they stand on
+/// instead: put down for it, the umbrella was gone for a second and came back, again and again.
+const FIDGET: i32 = 0x14;
 /// How far open the umbrella is in each picture made of a clip: going up, half way and open.
 const OPEN: [f32; 3] = [0.3, 0.7, 1.0];
 
@@ -63,8 +66,8 @@ pub struct Umbrellas {
     held: Option<HashMap<usize, Held>>,
     /// The copies made of a clip (its sprite) for each picture of `OPEN`: their sprites, None where none can be made.
     made: HashMap<(usize, usize), Option<usize>>,
-    /// Those sprites, whose palettes take an umbrella's colours.
-    sprites: HashSet<usize>,
+    /// Those sprites, whose palettes take an umbrella's colours, and the clip each is a copy of.
+    copies: HashMap<usize, usize>,
 }
 
 /// The umbrella's colours put into a golfer's palette. Each outfit goes with one umbrella, so a golfer keeps theirs.
@@ -352,7 +355,7 @@ fn with_umbrella(s: &Sprite, female: bool, carry: Carry, open: f32) -> Option<Sp
         let far = |a: Place, b: Place| a[1] + b[1] > 0.0;
         let (shoulder, elbow) = (place(v, SHOULDER), place(v, ELBOW));
         // the side of the arm turned to the light is the lighter
-        let shade = |range: std::ops::Range<u8>, lit: bool| range.start + range.len() as u8 * if lit { 7 } else { 13 } / 20;
+        let shade = |range: std::ops::Range<u8>, lit: bool| range.start + (range.len() * if lit { 7 } else { 13 } / 20) as u8;
         let lit = shoulder[0] < 0.0;
         let thick = if tall > 26.0 { 2 } else { 1 };
         let tip = along(*rim, canopy.axis, dome + 1.0);
@@ -394,6 +397,13 @@ fn with_umbrella(s: &Sprite, female: bool, carry: Carry, open: f32) -> Option<Sp
     Some(out)
 }
 
+/// For golfer clip `id`: the clip an umbrella is held in, the golfer's body and how it is carried; None for the clips it is
+/// put down for.
+fn held_in(id: i32) -> Option<(i32, i32, Carry)> {
+    let id = if (0..9).contains(&(id - FIDGET)) { id - FIDGET + HELD_IN[2] } else { id };
+    HELD_IN.into_iter().zip(CARRY).map(|(b, c)| (id, id - b, c)).find(|(_, look, _)| (0..9).contains(look))
+}
+
 /// The next picture of an umbrella going up or being put away, a step for each tick gone by.
 fn step(from: Option<usize>, up: bool, ticks: u32) -> Option<usize> {
     let now = from.map_or(0, |k| k + 1) as i64;
@@ -401,11 +411,18 @@ fn step(from: Option<usize>, up: bool, ticks: u32) -> Option<usize> {
     (next > 0).then(|| next as usize - 1)
 }
 
+impl Umbrellas {
+    /// The copies made, each with the clip it was made from (their sprites).
+    pub(crate) fn copies(&self) -> impl Iterator<Item = (usize, usize)> + '_ {
+        self.copies.iter().map(|(&copy, &body)| (copy, body))
+    }
+}
+
 impl App {
     /// The colours of an umbrella for sprite `si`, when it holds one.
     pub(crate) fn fx_umbrella_colours(&self, si: usize, pal: [u8; 768], o: &Outfit) -> [u8; 768] {
         let mut pal = pal;
-        if self.fx.umbrellas.sprites.contains(&si) {
+        if self.fx.umbrellas.copies.contains_key(&si) {
             paint(&mut pal, o);
         }
         pal
@@ -423,7 +440,7 @@ impl App {
             self.sprites.push(GlSprite { s, tex: vec![None; n] });
             self.sprites.len() - 1
         });
-        self.fx.umbrellas.sprites.extend(si);
+        self.fx.umbrellas.copies.extend(si.map(|si| (si, body)));
         self.fx.umbrellas.made.insert((body, k), si);
         si
     }
@@ -446,8 +463,12 @@ impl App {
         for pi in 0..self.props.len() {
             let Some(gi) = self.props[pi].golfer else { continue };
             let (id, _) = self.club.drawn[gi];
-            let look = HELD_IN.into_iter().zip(CARRY).map(|(b, c)| (id - b, c)).find(|(l, _)| (0..9).contains(l));
-            let (Some(body), Some((look, carry)), false) = (self.props[pi].body, look, self.props[pi].hidden) else {
+            let hold = held_in(id).filter(|_| !self.props[pi].hidden);
+            let (body, shadow) = match hold {
+                Some((clip, ..)) if clip != id => self.golfer_clip(clip),
+                _ => (self.props[pi].body, self.props[pi].shadow),
+            };
+            let (Some(body), Some((_, look, carry))) = (body, hold) else {
                 // both hands on the club, or off the course: it is put down
                 held.remove(&gi);
                 continue;
@@ -462,7 +483,9 @@ impl App {
                 held.remove(&gi);
             }
             if let Some(si) = shown.and_then(|k| self.umbrella_clip(body, look >= WOMEN_FROM, carry, k)) {
-                self.props[pi].body = Some(si);
+                let frames = self.sprites[si].s.frames_per_view.max(1);
+                let p = &mut self.props[pi];
+                (p.body, p.shadow, p.frame) = (Some(si), shadow, p.frame % frames);
             }
         }
         self.fx.umbrellas.held = Some(held);
@@ -588,6 +611,27 @@ mod tests {
     }
 
     #[test]
+    fn the_arm_is_drawn_in_its_own_shades() {
+        let u = with_umbrella(&walker(), false, CARRY[0], 1.0).unwrap();
+        let mut seen = std::collections::BTreeSet::new();
+        for i in 0..16 {
+            seen.extend(u.indexed(i).unwrap().iter().copied().filter(|c| !(PANEL[0]..=HANDLE).contains(c)));
+        }
+        // the figure's own (shirt 5, trousers 25, head 65), and the arm's: sleeve, skin and glove, lit and not
+        assert!(seen.iter().all(|c| [5, 25, 65, CLEAR, 7, 13, 47, 53, 83].contains(c)), "{seen:?}");
+        assert!(seen.contains(&47) && seen.contains(&53), "{seen:?}");
+    }
+
+    #[test]
+    fn it_stays_up_for_a_fidget_and_goes_down_for_a_shot() {
+        // a fidget (0x14) is stood through (0x0a), by the same golfer
+        assert!(held_in(0x14 + 6).is_some_and(|(clip, look, _)| clip == 0x0a + 6 && look == 6));
+        assert!([0x00, 0xd2, 0x0a].into_iter().all(|b| held_in(b + 3).is_some_and(|(clip, look, _)| clip == b + 3 && look == 3)));
+        // a swing, a putt, sitting, the address and the buggy
+        assert!([0x28, 0x5a, 0x3c, 0x78, 0xe6].into_iter().all(|b| held_in(b + 3).is_none()));
+    }
+
+    #[test]
     fn other_pictures_are_left_alone() {
         // a sheet without palette entries, a clip of four views, and one with nobody in it
         let plain = Frame::Rgba(sg_core::assets::Rgba::new(24, 28));
@@ -622,7 +666,7 @@ mod tests {
         assert_eq!(pal(3), pal(3));
         // (only the umbrella's own entries are touched)
         assert!(pal(3)[..PANEL[0] as usize * 3].iter().all(|&v| v == 7) && pal(3)[(HANDLE as usize + 1) * 3..].iter().all(|&v| v == 7));
-        let kinds: HashSet<[u8; 768]> = (0..10).map(pal).collect();
+        let kinds: std::collections::HashSet<[u8; 768]> = (0..10).map(pal).collect();
         assert!(kinds.len() > 3);
     }
 }

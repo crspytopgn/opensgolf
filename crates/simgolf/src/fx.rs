@@ -1015,9 +1015,9 @@ pub struct FxWorld {
     /// Near-water tiles (fx_reflect.rs): per tile, the water's height when water is within a few tiles.
     pub(crate) water_near: Vec<Option<f32>>,
     pub(crate) water_near_key: u64,
-    /// How each building's picture is mirrored (fx_reflect.rs), by sprite and frame.
     /// The golfers' umbrellas (fx_umbrella.rs).
     pub(crate) umbrellas: crate::fx_umbrella::Umbrellas,
+    /// How each building's picture is mirrored (fx_reflect.rs), by sprite and frame.
     pub(crate) mirror_feet: HashMap<(usize, usize), crate::fx_reflect::Flipped>,
     /// Tiles with water of more than one level within reach (a stream stepping down a slope): nothing is mirrored there
     /// (fx_reflect.rs), as a reflection made for one level would show on the water below it.

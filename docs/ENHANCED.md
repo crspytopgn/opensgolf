@@ -579,7 +579,7 @@ plays. Test hook: `SG_FX_HEAT=K` makes every day that hot (0 to 1), for the draw
 
 `umbrellas`, Weather, on by default (settings saved before it came keep it off); `fx_umbrella.rs` (the port's own). While
 rain is drawn (the *Rain* tick, or the weather *Weather that matters* plays), golfers walking or standing about hold an
-umbrella; it is put down to play a shot, to sit, and in a buggy. Each has their own idea of when it rains enough, so they
+umbrella; it is put down to play a shot, to sit, and in a buggy. (The fidget of a golfer who waits is left out meanwhile.) Each has their own idea of when it rains enough, so they
 do not all go up at once, and each opens or folds over three game ticks. The snow of the cold snap needs none. Drawing
 only: moods and play are the same with or without, the *Weather that matters* mood drop included.
 

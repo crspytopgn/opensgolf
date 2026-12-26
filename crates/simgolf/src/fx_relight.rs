@@ -310,6 +310,14 @@ pub struct RelightState {
     spent: usize,
 }
 
+impl RelightState {
+    /// Forgets how the sprites' pictures face: other sprites take their numbers (App::load_theme). The lit pictures go with
+    /// the textures they were made from.
+    pub(crate) fn forget(&mut self) {
+        self.facing.clear();
+    }
+}
+
 /// How a kind of thing is lit: round (true) or with flat faces, and how hard its light and shade are; None: not at all.
 fn way(kind: Kind) -> Option<(bool, f32)> {
     match kind {
