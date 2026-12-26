@@ -45,6 +45,12 @@ impl BunkerState {
         self.shapes.clear();
         self.key = 0;
     }
+
+    /// Whether the map kept is the one for `key` (0: no bunkers, so no map). One left over from another course, whose key
+    /// `forget` cleared, is not: its bowls would lie as shadows on a new course's bare land until its first bunker.
+    fn current(&self, key: u64) -> bool {
+        key == self.key && (key == 0) == self.map.is_none()
+    }
 }
 
 fn is_bunker(ty: i32) -> bool {
@@ -220,7 +226,7 @@ impl App {
     pub(crate) fn fx_bunker_map(&mut self, g: &mut Gfx) {
         let s = crate::fx::settings();
         let key = if s.bunkers && s.lighting { self.fx_bunker_key() } else { 0 };
-        if key == self.fx.bunkers.key && (key == 0 || self.fx.bunkers.map.is_some()) {
+        if self.fx.bunkers.current(key) {
             return;
         }
         self.fx.bunkers.key = key;
@@ -355,6 +361,18 @@ mod tests {
         assert!(px(n + 1, mid)[0] > 150 && px(2 * n - 2, mid)[0] < 106, "the sides lean inwards");
         assert!((px(n + 1, mid)[1] as i32 - 128).abs() <= 2);
         assert_eq!(px(3, mid), &[128, 128, 0, 0], "the ground away from it is as it was");
+    }
+
+    #[test]
+    fn a_map_from_another_course_is_not_kept_on_land_without_bunkers() {
+        let mut b = BunkerState::default();
+        assert!(b.current(0) && !b.current(5));
+        b.map = Some(TextureId::from_raw_id(miniquad::RawId::OpenGl(1)));
+        b.key = 5;
+        assert!(b.current(5) && !b.current(0));
+        // a new game loads its pictures anew, and its land has no bunkers yet
+        b.forget();
+        assert!(!b.current(0) && !b.current(5));
     }
 
     #[test]
