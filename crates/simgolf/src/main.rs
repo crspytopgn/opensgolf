@@ -78,6 +78,7 @@ mod fx_smooth;
 mod fx_stars;
 mod fx_storm;
 mod fx_tracks;
+mod fx_umbrella;
 mod fx_water;
 mod fx_wet;
 mod fx_winter;

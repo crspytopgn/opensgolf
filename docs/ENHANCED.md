@@ -117,6 +117,7 @@ decoded terrain light (`sg_core::terrain::Lighting`, `light_direction`) and the 
 | Sun shafts (`sun-shafts`) | on | With the time of day: soft beams of warm light slanting through the trees at dawn and golden hour, along the cast shadows, stronger in the morning mist (see *Puddle reflections, sun shafts and wet shine*). |
 | Wet shine (`wet-shine`) | off | In and after rain, buildings, rocks and trees a little darker with a pale sheen of the sky along their tops, drying as the ground dries (see *Puddle reflections, sun shafts and wet shine*). |
 | The weather the game plays (`played-weather`) | on | While the *Weather that matters* extra is on, the rain, snow and heat waves it plays are drawn, with *Rain* and *Heat waves* off too. Without the extra it does nothing. |
+| Umbrellas in the rain (`umbrellas`) | on | While it rains, golfers put up an umbrella to walk and wait, and put it down to play a shot (see *Umbrellas in the rain*). |
 | Fireworks (`fireworks`) | on | Fireworks over the green after a hole-in-one (with confetti), over the last green at a tournament's end and over the clubhouse at the year's end (see *Night sky and fireworks*). |
 | Life on the course (`life`) | on | Flocks of birds crossing the sky with their shadows, butterflies over flower beds in summer, leaves falling from the trees in autumn (see *Life on the course*). |
 | Truer water colour (`water-colour`) | on | The theme's own water colour kept as the base and tinted by the distance from the shore: lighter (and, where the art is a deep blue, more turquoise) in the shallows, a deeper blue out in the middle, a little brighter and richer. The sky is mirrored as a brighter wash of the water's own colour, weaker, so the water no longer goes grey, and part of the distance haze is made up for so a lake keeps its blue at the top of the screen (see *Water*). |
@@ -573,6 +574,32 @@ only), green again once the heat breaks. It costs nothing measurable: the light'
 shader grade, no pass of its own, so the frame-rate guard has nothing to step down for it. (A heat shimmer would need a
 distortion pass of its own, so there is none.) Which days are hot is the same hash the *Weather that matters* extra
 plays. Test hook: `SG_FX_HEAT=K` makes every day that hot (0 to 1), for the drawing and, with the extra on, the game.
+
+### Umbrellas in the rain
+
+`umbrellas`, Weather, on by default (settings saved before it came keep it off); `fx_umbrella.rs` (the port's own). While
+rain is drawn (the *Rain* tick, or the weather *Weather that matters* plays), golfers walking or standing about hold an
+umbrella; it is put down to play a shot, to sit, and in a buggy. (The fidget of a golfer who waits is left out meanwhile.) Each has their own idea of when it rains enough, so they
+do not all go up at once, and each opens or folds over three game ticks. The snow of the cold snap needs none. Drawing
+only: moods and play are the same with or without, the *Weather that matters* mood drop included.
+
+- **The picture.** No art is edited or added. The umbrella is a shape, a shallow dome of eight panels on a shaft, seen from
+  the art's camera angle and painted at the art's own pixels into a copy of the clip's frames in memory (`NormalWalk`,
+  `TiredWalk` and `sq`), in palette entries the clips do not use. The copy is a sprite like any other, so its cast
+  shadow, its reflections, the lamplight, the mist and the pixel-art scaler need nothing of their own.
+- **The arm.** The right hand has the club. The left arm hangs and swings in the art, so in the copy it is painted out (the
+  glove has palette entries of its own, and the bare arm is the skin above it), the body's own colours closing over the
+  place, and drawn bent with the hand in front of the left shoulder.
+- **The movement.** Hand, shaft and canopy are one stiff piece in space, turned to each of the eight views, so the umbrella is
+  seen from its own angle in each and is behind the golfer who walks away. It follows the chest (evened out over the
+  steps) and stands to the left, over that shoulder, with its near half over the head. It rests back a little and rocks by a
+  few degrees with each step: more for a tired golfer, hardly at all for one standing still (`CARRY`).
+- **The colours** go with the outfit: eight pairs, so a golfer keeps the same umbrella.
+- **Cost**: a copy of a clip takes about 5 ms and 300 KB per opening, made when first needed; drawing costs nothing more
+  than the golfer did.
+
+Not covered: staff, celebrity residents, the tournament gallery, the walk camera's own golfers, and golfers a content pack
+draws from its own sheet. Stills: `SG_FX_RAIN=1` with `--fx-set rain=on` (`umbrellas=off` for the other half).
 
 ### The weather's days
 

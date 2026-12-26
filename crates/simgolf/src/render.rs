@@ -212,7 +212,8 @@ impl App {
             let pal = self.swaps.compose(&o)?;
             self.outfit_pals.insert(o, pal);
         }
-        let pal = self.outfit_pals[&o];
+        // (an umbrella in the hand has colours of its own, fx_umbrella.rs)
+        let pal = self.fx_umbrella_colours(si, self.outfit_pals[&o], &o);
         let img = sg_core::sprites::recolour(&self.sprites[si].s, i, &pal)?;
         if !crate::packart::active() {
             if let Some((t, slot)) = g.atlas_texture(&img) {

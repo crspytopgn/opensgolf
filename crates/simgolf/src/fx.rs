@@ -128,6 +128,8 @@ pub struct FxSettings {
     pub sun_shafts: bool,
     /// A wet sheen on buildings, rocks and carts in and after rain (fx_wet.rs; the port's own).
     pub wet_shine: bool,
+    /// Umbrellas over the golfers in the rain (fx_umbrella.rs; the port's own).
+    pub umbrellas: bool,
     /// The rain and heat of the Weather that matters extra drawn while it is on (fx_light.rs `fx_draws_rain`).
     pub played_weather: bool,
 }
@@ -194,6 +196,7 @@ impl Default for FxSettings {
             sunlit: false,
             sun_shafts: false,
             wet_shine: false,
+            umbrellas: false,
             played_weather: false,
         }
     }
@@ -258,7 +261,7 @@ macro_rules! flag {
     };
 }
 
-static OPTIONS: [FxOption; 57] = [
+static OPTIONS: [FxOption; 58] = [
     FxOption { key: "effects", label: "STR_FX_EFFECTS", choices: ON_OFF, get: |s| s.enabled as usize, set: |s, v| s.enabled = v != 0 },
     FxOption {
         key: "scaler",
@@ -333,6 +336,7 @@ static OPTIONS: [FxOption; 57] = [
     flag!("sunlit", "STR_FX_SUNLIT", sunlit),
     flag!("sun-shafts", "STR_FX_SUN_SHAFTS", sun_shafts),
     flag!("wet-shine", "STR_FX_WET_SHINE", wet_shine),
+    flag!("umbrellas", "STR_FX_UMBRELLAS", umbrellas),
     flag!("played-weather", "STR_FX_PLAYED_WEATHER", played_weather),
 ];
 
@@ -465,6 +469,7 @@ pub fn from_enhanced(e: &crate::enhanced::Settings) -> FxSettings {
     s.sunlit = e.fx_sunlit;
     s.sun_shafts = e.fx_sun_shafts;
     s.wet_shine = e.fx_wet_shine;
+    s.umbrellas = e.fx_umbrellas;
     s.played_weather = e.fx_played_weather;
     s
 }
@@ -1010,6 +1015,8 @@ pub struct FxWorld {
     /// Near-water tiles (fx_reflect.rs): per tile, the water's height when water is within a few tiles.
     pub(crate) water_near: Vec<Option<f32>>,
     pub(crate) water_near_key: u64,
+    /// The golfers' umbrellas (fx_umbrella.rs).
+    pub(crate) umbrellas: crate::fx_umbrella::Umbrellas,
     /// How each building's picture is mirrored (fx_reflect.rs), by sprite and frame.
     pub(crate) mirror_feet: HashMap<(usize, usize), crate::fx_reflect::Flipped>,
     /// Tiles with water of more than one level within reach (a stream stepping down a slope): nothing is mirrored there

@@ -519,6 +519,14 @@ fn name_hash(s: &str) -> u32 {
     s.bytes().fold(0x811c_9dc5u32, |h, b| (h ^ b as u32).wrapping_mul(0x0100_0193))
 }
 
+impl NatureState {
+    /// Forgets what was worked out by the sprites' numbers alone: other sprites take them (App::load_theme).
+    pub(crate) fn forget(&mut self) {
+        self.made_for = (0, 0);
+        self.flag_right.clear();
+    }
+}
+
 impl App {
     /// The kind of sprite `si` (its file's name, cached).
     pub(crate) fn fx_kind(&mut self, si: usize) -> Kind {
@@ -536,6 +544,10 @@ impl App {
                         n.walled[i] = has_walls(file);
                     }
                 }
+            }
+            // (a golfer with an umbrella is one still, fx_umbrella.rs)
+            for (copy, body) in self.fx.umbrellas.copies() {
+                n.kinds[copy] = n.kinds[body];
             }
             n.made_for = (self.sprites.len(), self.sprite_index.len());
         }

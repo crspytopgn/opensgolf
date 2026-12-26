@@ -2702,6 +2702,7 @@ impl App {
         self.beds.forget();
         self.hd.sprites.clear();
         self.pack_art.clear();
+        self.fx_forget_sprites(g);
         for (_, t) in self.red_tex.drain() {
             g.ctx.delete_texture(t);
         }
@@ -3501,6 +3502,8 @@ impl App {
             p.outfit = Some(outfit);
             p.mirror = mirror;
         }
+        // Enhanced graphics only: umbrellas for those out in the rain (fx_umbrella.rs)
+        self.fx_umbrellas_up();
         self.update_staff_props();
         self.update_resident_props();
         self.update_ambient_props();

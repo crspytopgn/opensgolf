@@ -524,6 +524,19 @@ impl App {
         Some(land)
     }
 
+    /// Forgets what the effects worked out by the sprites' numbers: another course's sprites take them (App::load_theme), and
+    /// a golfer cast the shadow of whatever had their number before.
+    pub(crate) fn fx_forget_sprites(&mut self, g: &mut Gfx) {
+        for (_, o) in self.fx.cast.outlines.drain() {
+            g.ctx.delete_texture(o.tex);
+        }
+        self.fx.nature.forget();
+        self.fx.relight.forget();
+        self.fx.mirror_feet.clear();
+        self.enh.base_edges.clear();
+        self.fx.umbrellas = Default::default();
+    }
+
     /// The softened outline of a sprite's frame.
     pub(crate) fn fx_outline(&mut self, g: &mut Gfx, si: usize, frame_index: usize) -> Outline {
         if let Some(&t) = self.fx.cast.outlines.get(&(si, frame_index)) {
