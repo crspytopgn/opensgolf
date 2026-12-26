@@ -18,6 +18,7 @@ Enhanced graphics and HD.
 - **Waterfalls that fit the land** (Enhanced graphics): each waterfall now pours over the real step between two waters, from the
   upper one to the lower, whatever its height. Low steps have falling water too, foam and rings no longer run up the banks,
   and the rock at the corner stands beside the water instead of in front of it.
+- **Putting greens keep their grass:** the pattern on a putting green no longer changes when a game is saved and loaded.
 
 ## 0.9.28 (23 December 2026)
 
