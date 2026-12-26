@@ -548,7 +548,13 @@ impl App {
                 let cy = reshape(cx, cy);
                 let cx = cx * flip;
                 let (tu, tv) = uv.at(tu, tv);
-                let v = Vert::new(p.x + rx * cx + ux * cy, y + ry * cx + uy * cy, p.z + rz * cx + uz * cy, tu, tv);
+                let v = match p.fall {
+                    Some(f) => {
+                        let at = f.at(cx / s, -up / s);
+                        Vert::new(at[0], at[1], at[2], tu, tv)
+                    }
+                    None => Vert::new(p.x + rx * cx + ux * cy, y + ry * cx + uy * cy, p.z + rz * cx + uz * cy, tu, tv),
+                };
                 match tint {
                     // the mist lies low: full at the ground, a little less than half as thick at the top of a tall sprite
                     Some(t) if layer == 1 => v.col([t[0], t[1], t[2], t[3] * (1.0 - 0.55 * (up / (64.0 * s)).clamp(0.0, 1.0))]),

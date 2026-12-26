@@ -1025,6 +1025,13 @@ pub fn waterfalls(c: &crate::course::Course, a: i32, b: i32, rot: i32, zoom: i32
     out
 }
 
+/// The tile across the step a fall at (a, b) in `view` pours over, at the exe's view `rot` (see [`waterfalls`]): the higher
+/// one of a fall towards the camera (views 0 and 1), the lower one of a fall away from it (2 and 3).
+pub fn fall_across(a: i32, b: i32, rot: i32, view: i32) -> (i32, i32) {
+    let d = ((rot + if view & 1 == 0 { 2 } else { 0 }) & 7) as usize;
+    (a + DX[d], b + DY[d])
+}
+
 /// The file (under Flics) the theme loads for a waterfall sprite id.
 pub fn fall_file(sprite: u16, theme: u8) -> Option<&'static str> {
     let pick = |v: [&'static str; 4]| Some(v[theme.min(3) as usize]);

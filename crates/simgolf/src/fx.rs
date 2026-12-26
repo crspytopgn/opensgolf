@@ -1386,6 +1386,8 @@ impl App {
         // the water's own options (fx_water.rs): in slots the water shader does not otherwise use (fx_glsl.rs water_fs)
         let mut uw = u;
         uw.fx4 = [0.0; 4];
+        // world units to one of the target's pixels: what the water shader fades its finest detail by
+        uw.fx4[3] = self.draw_w * upp / px.0.max(1.0);
         // the lamps' and windows' light on it, and the target's pixels to a world unit
         if let Some((_, area)) = lights {
             uw.fx2 = area;

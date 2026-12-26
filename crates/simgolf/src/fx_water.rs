@@ -167,6 +167,17 @@ pub(crate) struct WaterUniforms {
     pub haze: f32,
 }
 
+/// The waves' size in world units (a tile is 100): 28 of the art's pixels at the original's closest zoom. It belongs to the
+/// water, not to the screen: sized by the zoom, the whole pattern slid and stretched over the lake while the camera zoomed.
+const WAVE_SIZE: f32 = 62.0;
+
+/// How much of the life on the water shows with the art drawn at `scale` (App::art_scale): all of it from the original's
+/// middle zoom (a half) in, none at its farthest (a quarter).
+fn life_seen(scale: f32) -> f32 {
+    let k = ((scale - 0.27) / (0.45 - 0.27)).clamp(0.0, 1.0);
+    k * k * (3.0 - 2.0 * k)
+}
+
 impl App {
     /// The course's bodies of water, after its ground changed (fx.rs `fx_terrain_built`).
     pub(crate) fn fx_ponds(&mut self) {
@@ -200,9 +211,6 @@ impl App {
     pub(crate) fn fx_water_uniforms(&self, a: &crate::fx_light::Atmos, upp: f32) -> WaterUniforms {
         let s = crate::fx::settings();
         let phase = s.time_of_day.then(|| self.fx_day().1);
-        // the waves' size: about 28 of the art's pixels at any zoom, never under half a tile
-        let art_px = 2.0 / self.view_zoom().max(1e-3);
-        let size = (28.0 * art_px).max(45.0);
         let sunny = (a.shadow * (1.0 - 1.6 * a.rain).max(0.0) * (1.0 - a.night)).clamp(0.0, 1.0);
         WaterUniforms {
             fx1: [
@@ -212,7 +220,7 @@ impl App {
                 if s.caustics { sunny } else { 0.0 },
             ],
             heading: if a.wind.k > 0.0 { a.wind.dir[1].atan2(a.wind.dir[0]) } else { 0.6 },
-            size: if s.water_colour { size } else { -size },
+            size: if s.water_colour { WAVE_SIZE } else { -WAVE_SIZE },
             haze: if s.water_colour { crate::fx_light::haze_strength(self, a, upp) } else { 0.0 },
         }
     }
@@ -220,7 +228,7 @@ impl App {
     /// The life on and round the water, and the spray of the fountains and waterfalls: on the ground, under the sprites.
     pub(crate) fn fx_water_life(&mut self, g: &mut Gfx, u: &Uniforms) {
         let s = crate::fx::settings();
-        if !(s.water_life || s.spray) || self.land.is_none() || self.exe_zoom() < 2.0 || self.fx.ponds.bodies.is_empty() {
+        if !(s.water_life || s.spray) || self.land.is_none() || self.fx.ponds.bodies.is_empty() {
             return;
         }
         let a = self.fx.atmos;
@@ -229,8 +237,13 @@ impl App {
         let vscale = crate::ui::view_scale(self.draw_w, self.draw_h);
         // sizes in the art's pixels as the view draws them (the exe's zoom 4 draws them one to one)
         let z = self.art_scale();
+        // too small to make out at the original's farthest zoom: they fade away towards it, so none of them pops in or out
+        let seen = life_seen(z);
+        if seen <= 0.0 {
+            return;
+        }
         let tint = self.fx_sprite_tint(0.0, 0.0, false).map(|t| [t[0], t[1], t[2]]).unwrap_or([1.0; 3]);
-        let tc = |c: [f32; 3], al: f32| [c[0] * tint[0], c[1] * tint[1], c[2] * tint[2], al];
+        let tc = |c: [f32; 3], al: f32| [c[0] * tint[0], c[1] * tint[1], c[2] * tint[2], al * seen];
         let mut d = Dots { v: Vec::new(), axes: [mv[0], mv[4], mv[8], mv[1], mv[5], mv[9]], px: self.upp * vscale };
         let mut rings: Vec<([f32; 3], f32, f32)> = Vec::new();
         let seed = self.fx_seed();
@@ -477,8 +490,32 @@ impl App {
                     [c[0] + r * a.cos(), c[1] + 0.5, c[2] + r * a.sin()]
                 })
                 .collect();
-            self.draw_lines(g, u, &pts, true, 0.55 * vscale.max(1.0), tc([0.92, 0.96, 1.0], al));
+            let (wide, col) = (0.55 * vscale.max(1.0), tc([0.92, 0.96, 1.0], al));
+            // only what of it lies on the water: a ring on a narrow river ran up its banks and over the grass
+            let wet: Vec<bool> = pts.iter().map(|p| self.on_open_water(p[0], p[2], c[1])).collect();
+            if wet.iter().all(|&w| w) {
+                self.draw_lines(g, u, &pts, true, wide, col);
+                continue;
+            }
+            for i in 0..pts.len() {
+                let j = (i + 1) % pts.len();
+                if wet[i] && wet[j] {
+                    self.draw_lines(g, u, &[pts[i], pts[j]], false, wide, col);
+                }
+            }
         }
+    }
+
+    /// Whether (x, z) lies on water at the height `y`, clear of the stones its tile's picture has along the bank.
+    fn on_open_water(&self, x: f32, z: f32, y: f32) -> bool {
+        const BANK: f32 = 0.18 * TILE_SIZE;
+        [(-BANK, 0.0), (BANK, 0.0), (0.0, -BANK), (0.0, BANK)].iter().all(|(dx, dz)| {
+            let (a, b) = self.terrain.tile_of(x + dx, z + dz);
+            let (cx, cz) = self.terrain.tile_centre(a, b);
+            self.terrain.inside(a, b)
+                && self.terrain.type_at(a, b) == sg_core::course::t::WATER as i32
+                && (self.terrain.height_at(cx, cz) - y).abs() < 0.5 * HEIGHT_STEP
+        })
     }
 
     /// Spray where the original's fountains stand in the water (foam churning round the jet's foot, drops falling back,
@@ -503,7 +540,8 @@ impl App {
         let step = (t * 8.0).floor() as u32;
         let rot = 2 * ((self.rot / 90.0).round() as i32).rem_euclid(4);
         let ez = self.exe_zoom();
-        let zl = if ez >= 3.0 {
+        // (as wild_ui.rs lays the falls out)
+        let zl = if ez >= 3.0 || self.air_scale().is_some() {
             4
         } else if ez >= 1.5 {
             2
@@ -554,13 +592,25 @@ impl App {
                 }
                 // the waterfalls' sprays (0x23b, 0x23c): foam churning and mist rising where the falling water meets the pool
                 for fall in sg_core::decor::waterfalls(&self.course, a, b, rot, zl) {
+                    // (a frozen fall is still)
+                    if ice >= 0.5 {
+                        break;
+                    }
                     if fall.sprite != 0x23b && fall.sprite != 0x23c {
                         continue;
                     }
                     let tall = fall.sprite == 0x23c;
-                    // the anchor as wild_ui.rs shifts the sprite (screen pixels at the exe's zoom), in units of `z`
-                    let k = ez / zl as f32 / z;
+                    // the anchor as wild_ui.rs shifts the sprite (screen pixels at the exe's zoom `zl`), in the art's pixels
+                    let k = 4.0 / zl as f32;
                     let (sx, sy) = (fall.dx as f32 * k, -(fall.dy as f32) * k);
+                    // a point of the picture on the water's surface: moved along the screen, then back along the view to the water
+                    let ([rx_, ry_, rz_, ux, uy, uz], px, e) = (d.axes, d.px, self.mv);
+                    let on_surface = |x: f32, y: f32| {
+                        let (ox, oy) = (x * z * px, y * z * px);
+                        let p = [c[0] + rx_ * ox + ux * oy, c[1] + ry_ * ox + uy * oy, c[2] + rz_ * ox + uz * oy];
+                        let back = if e[6].abs() > 1e-3 { (p[1] - c[1]) / e[6] } else { 0.0 };
+                        [p[0] - e[2] * back, c[1], p[2] - e[10] * back]
+                    };
                     // foam churning round the spray's foot where it meets the pool (the sprite covers its middle), and rings
                     // spreading from it over the water
                     let (rx, n) = if tall { (32.0, 48u32) } else { (25.0, 36) };
@@ -572,16 +622,12 @@ impl App {
                         let ang = k as f32 / n as f32 * std::f32::consts::TAU + hash(hs, 200 + k) * 0.3;
                         let r = rx * (0.85 + 0.3 * hash(hs ^ step, 220 + k));
                         let (x, y) = (sx + ang.cos() * r, sy - 2.0 + ang.sin() * r * 0.42);
-                        d.pixel(c, x.round(), y.round(), 1.0 + (hk < 0.25) as u32 as f32, 1.0, z, foam);
+                        let at = on_surface(x, y);
+                        if self.on_open_water(at[0], at[2], c[1]) {
+                            d.pixel(c, x.round(), y.round(), 1.0 + (hk < 0.25) as u32 as f32, 1.0, z, foam);
+                        }
                     }
-                    // the anchor on the water's surface: moved along the screen, then back along the view to the water
-                    let [rx_, ry_, rz_, ux, uy, uz] = d.axes;
-                    let (ox, oy) = (sx * z * d.px, (sy - 2.0) * z * d.px);
-                    let p = [c[0] + rx_ * ox + ux * oy, c[1] + ry_ * ox + uy * oy, c[2] + rz_ * ox + uz * oy];
-                    let e = self.mv;
-                    let (ex, ey, ez_) = (e[2], e[6], e[10]);
-                    let back = if ey.abs() > 1e-3 { (p[1] - c[1]) / ey } else { 0.0 };
-                    let foot = [p[0] - ex * back, c[1], p[2] - ez_ * back];
+                    let foot = on_surface(sx, sy - 2.0);
                     for k in 0..3 {
                         let e = (t / 1.8 + k as f32 / 3.0 + hash(hs, 300)).fract();
                         rings.push((foot, (0.30 + 0.35 * e) * TILE_SIZE * if tall { 1.2 } else { 1.0 }, 0.55 * (1.0 - e)));
@@ -644,6 +690,14 @@ fn draw_swan(d: &mut Dots, c: [f32; 3], z: f32, right: bool, bob: f32, tc: &dyn 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn life_on_the_water_fades_with_the_zoom() {
+        // the original's three zooms, and no step between them
+        assert_eq!((life_seen(0.25), life_seen(0.5), life_seen(1.0)), (0.0, 1.0, 1.0));
+        let steps: Vec<f32> = (0..=100).map(|i| life_seen(0.2 + i as f32 * 0.004)).collect();
+        assert!(steps.windows(2).all(|w| w[1] >= w[0] && w[1] - w[0] < 0.05));
+    }
 
     #[test]
     fn waves_follow_the_wind_and_the_hour() {

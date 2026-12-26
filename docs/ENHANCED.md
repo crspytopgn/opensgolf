@@ -120,7 +120,7 @@ decoded terrain light (`sg_core::terrain::Lighting`, `light_direction`) and the 
 | Fireworks (`fireworks`) | on | Fireworks over the green after a hole-in-one (with confetti), over the last green at a tournament's end and over the clubhouse at the year's end (see *Night sky and fireworks*). |
 | Life on the course (`life`) | on | Flocks of birds crossing the sky with their shadows, butterflies over flower beds in summer, leaves falling from the trees in autumn (see *Life on the course*). |
 | Truer water colour (`water-colour`) | on | The theme's own water colour kept as the base and tinted by the distance from the shore: lighter (and, where the art is a deep blue, more turquoise) in the shallows, a deeper blue out in the middle, a little brighter and richer. The sky is mirrored as a brighter wash of the water's own colour, weaker, so the water no longer goes grey, and part of the distance haze is made up for so a lake keeps its blue at the top of the screen (see *Water*). |
-| Painterly waves (`waves`) | on | Soft crescents of light lying across the wind, a little darker behind, swelling, drifting downwind and fading, about 28 art pixels across at any zoom: their strength follows the day's wind and the weather (glassy at dawn and dusk with the time of day, choppy in a storm). |
+| Painterly waves (`waves`) | on | Soft crescents of light lying across the wind, a little darker behind, swelling, drifting downwind and fading, about two thirds of a tile across: their strength follows the day's wind and the weather (glassy at dawn and dusk with the time of day, choppy in a storm). |
 | Shoreline (`shoreline`) | on | Two lines of water lapping in and out along the shore (the near one bright), a wet sheen behind them, and the bank's own sand and grass a little darker in a narrow uneven band where the water wets it. |
 | Caustics (`caustics`) | on | Sunlight rippling in a web over the bottom of shallow water, fading with cloud shadows, rain, dusk and night. |
 | Rain rings (`rain-rings`) | on | With *Rain*: rings opening across the surface where drops fall, more of them the harder it rains. |
@@ -369,8 +369,9 @@ effects stay off it (only the shoreline's wet band darkens it, faintly, next to 
   little of the sky's, and the water shader makes up for 60% of the haze that `fx_overlay` will draw over it (by screen
   height, as the haze grows), so lakes keep their blue up the screen while the land still recedes.
 - **Waves.** Each wave cell (aligned with the wind) now and then shows a short bent crescent of light across the wind
-  with a slightly darker trough behind it: a painter's dab, not fine noise. Their size is set in the art's pixels, so they
-  read the same at every zoom. The strength is `wave_strength`: the day's wind (a middling breeze without *Wind*), times a
+  with a slightly darker trough behind it: a painter's dab, not fine noise. Their size is the water's
+  own (`WAVE_SIZE`, 62 world units), so the pattern keeps its place on the lake while the camera zooms. What is too fine
+  for the screen's pixels (`fx4.w`, world units to a pixel) fades out as the camera draws back. The strength is `wave_strength`: the day's wind (a middling breeze without *Wind*), times a
   calm at dawn and dusk with *Time of day*, plus a little for rain; fewer crests on calm water. The older travelling waves
   still bend the reflections and the glints, more in a stronger wind.
 - **Shoreline.** Two lapping lines from the shore distance (the second fainter and further out), a sheen behind them, the
@@ -381,8 +382,8 @@ effects stay off it (only the shoreline's wet band darkens it, faintly, next to 
 - **Rain rings**: three staggered layers of cells, each now and then dropping a ring that opens and fades; the share of
   cells that do is the rain's strength.
 - **Life on the water** is drawn on the ground under the sprites (as the grass tufts are), at the art's pixel size as the
-  view draws it (one to one at the exe's closest zoom), from the closest
-  zoom but one in. The course's bodies of water are found when the ground changes (`build_ponds`: 4-connected water,
+  view draws it (one to one at the exe's closest zoom), fading
+  out between the middle zoom and the farthest (`life_seen`). The course's bodies of water are found when the ground changes (`build_ponds`: 4-connected water,
   each tile's distance from the land); a body of 450 tiles or more, or of 150 running off the map, is the sea: none of
   this on it (a river running off the map is not the sea). Reeds stand in about a third of the shore tiles of ponds and
   lakes, on the bank side at the water's edge, each a tuft of stems fanning out from one root (the middle ones tallest,
@@ -403,7 +404,8 @@ effects stay off it (only the shoreline's wet band darkens it, faintly, next to 
   on open water.
 - **Spray**: round each fountain (where wild_ui.rs puts the theme's spray sprite) foam pixels flicker in steps as the
   art's frames do, drops fall back round the jet and two rings spread; at each waterfall's spray (sprites 0x23b, 0x23c,
-  placed as wild_ui.rs places them) foam churns round its foot, outside the sprite, and rings spread over the pool below.
+  placed as wild_ui.rs places them) foam churns round its foot, outside the sprite, and rings spread over the pool below. Foam and rings are drawn only on water, never over a bank, and a
+  frozen fall has none.
 
 The water shader takes the new settings in uniform slots it did not use, so it stays within WebGL 1's sixteen fragment
 uniform vectors: `fx1` (rain rings, waves, ice, caustics), `params.w` (the wind's heading), `fx3.w` (the waves' size,
