@@ -96,6 +96,9 @@ Where two water tiles meet across a wall the frame draws waterfalls (0x410ea4, `
 into the lower tile over the side facing the camera, short or tall by the height between them, with a spray at its foot, and
 a short fall seen from behind goes down the far sides; all in the theme's water palette, in fixed views, frames running from
 7 * x plus the tick.
+With Enhanced graphics the falls are stretched over the real step instead (`fitted_falls`, `FallFit`): lip at the upper water, foot at the lower, whatever the height. Views 0 and 1 are the whole curtain
+towards the camera; views 2 and 3 are only the crest of a fall going away. The bank rock at the tile's back corner then stands
+along the bank beside the fall, and is left out where there is water on that side too.
 
 ## Club money (mostly placeholder)
 

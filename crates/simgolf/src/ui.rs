@@ -43,6 +43,48 @@ pub fn load_pcx(g: &mut Gfx, path: &Path, magenta_key: bool, key_rgb: Option<u32
     Some(Image { tex: Some(tex), w: img.w as f32, h: img.h as f32 })
 }
 
+/// The water banks' rocks (cliffs01.pcx), without the sheet's green frames and labels round them: drawn small, with the
+/// smaller copies Enhanced graphics filters them from, the frames ran into the rocks and showed as thin green boxes.
+pub fn load_cliffs(g: &mut Gfx, path: &Path) -> Option<Image> {
+    if crate::packart::active() {
+        if let Some(im) = crate::packart::load_pcx(g, path, true, None) {
+            return Some(im);
+        }
+    }
+    if crate::hd::active() {
+        if let Some(im) = crate::hd::load_pcx_classic_key(g, path).or_else(|| crate::hd::load_pcx(g, path, true, None)) {
+            return Some(im);
+        }
+    }
+    let mut img = decode_pcx(&sg_core::fsutil::read_file(path)?).ok()?;
+    clear_rock_frames(&mut img);
+    for p in img.px.as_chunks_mut::<4>().0 {
+        if p[..3] == [255, 0, 255] {
+            p[3] = 0;
+        }
+    }
+    let tex = g.texture(&img, false);
+    crate::hd::track(tex);
+    Some(Image { tex: Some(tex), w: img.w as f32, h: img.h as f32 })
+}
+
+/// Paints everything on cliffs01.pcx outside the rocks' own cuts with the magenta key.
+pub(crate) fn clear_rock_frames(img: &mut sg_core::assets::Rgba) {
+    let mut keep = vec![false; (img.w * img.h) as usize];
+    for (x, y, w, h) in (0..4 * 56).filter_map(sg_core::decor::rock_cut).map(|c| c.0) {
+        for v in y.max(0)..(y + h).min(img.h as i32) {
+            for u in x.max(0)..(x + w).min(img.w as i32) {
+                keep[v as usize * img.w as usize + u as usize] = true;
+            }
+        }
+    }
+    for (p, keep) in img.px.as_chunks_mut::<4>().0.iter_mut().zip(keep) {
+        if !keep {
+            *p = [255, 0, 255, 255];
+        }
+    }
+}
+
 /// Splits a colour-keyed overlay into the pieces touching each rectangle: every 8-connected run of opaque pixels with at
 /// least one pixel inside the rectangle is kept whole. The title menu's highlight art is one picture for every button; this
 /// gives each button exactly its own lit shapes instead of a rectangle cut out of the picture.
@@ -1406,6 +1448,17 @@ pub fn group(n: u64) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_rocks_lose_their_green_frames_only() {
+        let (w, h) = (800u32, 600u32);
+        let mut img = sg_core::assets::Rgba { w, h, px: [0, 200, 0, 255].repeat((w * h) as usize) };
+        super::clear_rock_frames(&mut img);
+        let at = |x: i32, y: i32| img.px[((y * w as i32 + x) * 4) as usize];
+        let (x, y, cw, ch) = sg_core::decor::rock_cut(0).unwrap().0;
+        assert_eq!((at(x, y), at(x + cw - 1, y + ch - 1)), (0, 0), "the cut is kept");
+        assert_eq!((at(x - 1, y), at(x + cw, y), at(x, y - 1), at(x, y + ch)), (255, 255, 255, 255), "the frame is not");
+    }
+
     #[test]
     fn central_european_letters_and_typographic_quotes_have_glyphs() {
         // issue #153: a Hungarian translation needs ő ű Ő Ű and the low and high quotes „ ”

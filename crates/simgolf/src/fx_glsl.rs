@@ -441,7 +441,8 @@ pub fn water_fs() -> String {
         "{FRAG_HEAD}{GROUND_FS_HEAD}{}",
         r#"// the slope of the surface (world units; a tile is 100): a few travelling waves, their crests bent by noise so they do not
 // line up, and finer noise ripples
-vec2 waves(vec2 p, float t) {
+// (`far` 0..1 each: how much of the two finest is too small for the screen's pixels, and left out)
+vec2 waves(vec2 p, float t, vec2 far) {
     vec2 q = p + (vec2(noise(p * 0.011 + t * 0.05), noise(p * 0.011 + 31.0 - t * 0.04)) - 0.5) * 90.0;
     vec2 g = vec2(0.0);
     vec2 d1 = vec2(0.80, 0.60); g += d1 * cos(dot(d1, q) * 0.047 + t * 1.1) * 0.055;
@@ -449,8 +450,8 @@ vec2 waves(vec2 p, float t) {
     vec2 d3 = vec2(0.97, -0.24); g += d3 * cos(dot(d3, q) * 0.113 - t * 2.1) * 0.035;
     vec2 d4 = vec2(-0.70, -0.71); g += d4 * cos(dot(d4, q) * 0.191 + t * 2.7) * 0.025;
     vec2 r = p * 0.09;
-    g += (vec2(noise(r + vec2(t * 0.35, 0.0)), noise(r + vec2(13.0, -t * 0.3))) - 0.5) * 0.10;
-    g += (vec2(noise(r * 2.7 - t * 0.5), noise(r * 2.7 + 5.0 + t * 0.45)) - 0.5) * 0.06;
+    g += (vec2(noise(r + vec2(t * 0.35, 0.0)), noise(r + vec2(13.0, -t * 0.3))) - 0.5) * 0.10 * (1.0 - far.x);
+    g += (vec2(noise(r * 2.7 - t * 0.5), noise(r * 2.7 + 5.0 + t * 0.45)) - 0.5) * 0.06 * (1.0 - far.y);
     return g;
 }
 // The port's own water options (OpenSGolf 0.4, docs/ENHANCED.md "Water"), each skipped while its uniform is 0:
@@ -475,9 +476,11 @@ float crest(vec2 q, float t, float salt, out float tr) {
     tr = (1.0 - smoothstep(0.18, 0.34, e2)) * life;
     return (1.0 - smoothstep(0.26, 0.40, e1)) * smoothstep(0.22, 0.34, e2) * life;
 }
-// rings opening where raindrops fall, in three staggered layers of cells (`s` cells per world unit)
+// rings opening where raindrops fall, in three staggered layers of cells (`s` cells per world unit); a ring is never drawn
+// thinner than a pixel, but fainter instead
 float rings(vec2 p, float t, float s, float k) {
     float r = 0.0;
+    float thin = max(0.06, 1.2 * fx4.w * s);
     for (int i = 0; i < 3; i++) {
         float fi = float(i);
         vec2 q = p * s + vec2(fi * 0.5, fi * 0.37);
@@ -488,9 +491,9 @@ float rings(vec2 p, float t, float s, float k) {
         float on = step(hash(cell + vec2(floor(t * 0.9 + hc), fi * 5.0)), k);
         vec2 ctr = vec2(hash(cell + 7.1 + fi), hash(cell + 3.3 + fi)) * 0.6 + 0.2;
         float d = length(f - ctr);
-        r += (1.0 - smoothstep(0.0, 0.06, abs(d - ph * 0.42))) * (1.0 - ph) * on;
+        r += (1.0 - smoothstep(0.0, thin, abs(d - ph * 0.42))) * (1.0 - ph) * on;
     }
-    return min(r, 1.0);
+    return min(r * 0.06 / thin, 1.0);
 }
 // the lamps and lit windows mirrored in the water (fx_lamplight.rs draws them into `prefl`; fx4.y how much of it shows, fx4.z
 // the target's pixels to a world unit, fx2 the part of the screen they reach, from its lower left to its upper right). A wave leaning towards or from the viewer (`g` the slope) mirrors what is higher or
@@ -539,7 +542,10 @@ void main() {
     bool truer = fx3.w > 0.0;
     float wsize = abs(fx3.w);
     vec2 wd = vec2(cos(params.w), sin(params.w));
-    vec2 g = waves(w_pos.xz, t);
+    // everything on the water keeps its place and size on the course at every zoom; what gets too fine for the pixels
+    // (fx4.w world units each) fades out, where it would otherwise turn into flickering dots
+    float upx = fx4.w;
+    vec2 g = waves(w_pos.xz, t, vec2(smoothstep(5.0, 11.0, upx), smoothstep(2.0, 5.0, upx)));
     float wk = fx1.y;
     float ice = 0.0;
     float reach = 0.0;
@@ -568,7 +574,7 @@ void main() {
         float c2 = crest(q * 1.6 + vec2(0.5, 0.31), t * (0.14 + 0.18 * wk), 7.0, tr2);
         // fewer and fainter crests on calm water
         float many = smoothstep(0.15, 0.75, wk + 0.3 * (noise(w_pos.xz / (wsize * 6.0)) - 0.5));
-        float amp = (0.12 + 0.88 * wk) * (1.0 - ice);
+        float amp = (0.12 + 0.88 * wk) * (1.0 - ice) * (1.0 - smoothstep(8.0, 22.0, upx));
         hi = (c1 * (0.4 + 0.6 * many) + 0.7 * c2 * many) * amp;
         lo = (tr1 * (0.4 + 0.6 * many) + 0.7 * tr2 * many) * amp;
         g += wd * (hi - lo) * 0.10;
@@ -619,7 +625,7 @@ void main() {
     c.rgb = mix(c.rgb, sky, refl * wet);
     // what stands round the water mirrored in it (fx_reflect.rs: drawn flipped into `reflt`), rippled by the waves
     if (fx3.x > 0.0) {
-        vec4 rf = texture2D(reflt, gl_FragCoord.xy * cover.zw + g * vec2(0.012, 0.008));
+        vec4 rf = texture2D(reflt, gl_FragCoord.xy * cover.zw + g * vec2(21.0, 10.6) * cover.zw / max(upx, 0.01));
         float k = fx3.x * wet * (1.0 - ice);
         c.rgb = c.rgb * (1.0 - rf.a * k) + rf.rgb * k;
     }
@@ -630,6 +636,7 @@ void main() {
         float a2 = noise(cp * 1.41 + vec2(-t * 0.19, t * 0.21) + 5.0);
         float web = smoothstep(0.55, 1.0, 1.0 - abs(a1 - a2) * 2.6);
         float shallow = (1.0 - smoothstep(0.2, 1.4, sd)) * smoothstep(0.02, 0.15, sd);
+        web *= 1.0 - smoothstep(6.0, 16.0, upx);
         c.rgb += vec3(0.95, 1.0, 0.86) * web * web * shallow * fx1.w * 0.11 * sun * wet * (1.0 - ice);
     }
     if (wk > 0.0) {
@@ -650,6 +657,7 @@ void main() {
     float sheen = smoothstep(0.0, 0.10, lift);
     float glint = smoothstep(0.70, 0.95, noise(w_pos.xz * 0.45 + vec2(t * 1.3, -t * 0.9)))
                 * smoothstep(0.60, 0.90, noise(w_pos.xz * 0.21 - vec2(t * 0.4, t * 0.6)));
+    glint = mix(glint, 0.012, smoothstep(1.8, 5.0, upx));
     c.rgb += (light_spec * 0.5 + 0.5) * (0.10 * sheen * min(water.z, 1.0) + 0.9 * glint * sheen * water.z) * sun * wet * (1.0 - ice);
     // foam along the shore: bands drifting in, broken by noise
     float band = 1.0 - smoothstep(0.03, 0.28, sd);

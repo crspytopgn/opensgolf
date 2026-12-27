@@ -18,6 +18,15 @@ Enhanced graphics and HD.
   of a bug. With *Fix the original game's bugs* on, one golfer of every pair now arrives in a better mood.
 - **Softer sunlight on trees and buildings** (Enhanced graphics): the side facing a low sun no longer glows along its edge.
   It is still warmer and a little brighter than the shaded side.
+- **Steady water while zooming** (Enhanced graphics): the waves, the light on the bottom and the rain's rings now keep
+  their place and size on the lake. Before, the whole pattern slid and stretched as you zoomed, and the sparkle turned into
+  big flickering dots far out. Ducks, reeds and lily pads fade away in the distance instead of popping in and out.
+- **Rivers and waterfalls while zooming**: the rocks on a river's banks no longer get thin green boxes round them as you zoom
+  out in Enhanced graphics, and no waterfall goes missing or jumps.
+- **Waterfalls that fit the land** (Enhanced graphics): each waterfall now pours over the real step between two waters, from the
+  upper one to the lower, whatever its height. Low steps have falling water too, foam and rings no longer run up the banks,
+  and the rock at the corner stands beside the water instead of in front of it.
+- **Putting greens keep their grass:** the pattern on a putting green no longer changes when a game is saved and loaded.
 
 ## 0.9.28 (23 December 2026)
 

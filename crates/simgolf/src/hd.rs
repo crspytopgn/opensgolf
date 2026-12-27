@@ -421,10 +421,11 @@ pub fn load_pcx(g: &mut Gfx, path: &Path, magenta_key: bool, key_rgb: Option<u32
 pub fn load_pcx_classic_key(g: &mut Gfx, path: &Path) -> Option<Image> {
     let p = pack()?;
     let (mut img, w, h) = p.image(&key_of(path)?)?;
-    let low = decode_pcx(&sg_core::fsutil::read_file(path)?).ok()?;
+    let mut low = decode_pcx(&sg_core::fsutil::read_file(path)?).ok()?;
     if low.w != w || low.h != h || img.w != w * p.scale || img.h != h * p.scale {
         return None;
     }
+    crate::ui::clear_rock_frames(&mut low);
     let (s, pw, wu, hu) = (p.scale as usize, img.w as usize, w as usize, h as usize);
     let key = |k: usize| low.px[k * 4..k * 4 + 3] == [255, 0, 255];
     // the colour a clear pixel carries: a neighbouring opaque pixel's, so the filtering of the HD texture blends the rock's

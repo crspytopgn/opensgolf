@@ -1795,6 +1795,9 @@ impl Land {
                 t.ty[o] = self.ty[idx(a, b)];
                 if t.ty[o] == T_WATER {
                     t.variation[o] = 0;
+                } else if t.ty[o] == T_GREEN {
+                    // (as `green_looks_to` has it, so a putting green looks the same once saved and loaded)
+                    t.variation[o] = self.var[idx(a, b)];
                 }
             }
         }
@@ -2618,6 +2621,24 @@ mod tile_item_tests {
         let before = l.ty.clone();
         l.turn_lot(c, 1);
         assert_eq!(l.ty, before);
+    }
+
+    /// A putting green placed in a game (`write_area`) has the same grass as after a save is loaded (`green_looks_to`).
+    #[test]
+    fn a_putting_green_keeps_its_grass_when_loaded() {
+        let mut rng = ExeRng::from_clock(1);
+        let mut l = rough_land();
+        l.place(&mut rng, 10, 10, K_PUTTING_GREEN, 0, 0);
+        let mut placed = l.to_terrain();
+        placed.variation.iter_mut().for_each(|v| *v = 77);
+        l.write_area(&mut placed, 0, 0, 49, 49);
+        let mut loaded = l.to_terrain();
+        l.green_looks_to(&mut loaded);
+        let greens: Vec<usize> = (0..placed.ty.len()).filter(|&o| placed.ty[o] == T_GREEN).collect();
+        assert!(!greens.is_empty());
+        for o in greens {
+            assert_eq!(placed.variation[o], loaded.variation[o], "tile {o}");
+        }
     }
 
     /// #128: a green painted beside a putting green blends into it as in the exe; with "Fix original bugs" the putting
