@@ -16,6 +16,8 @@ Enhanced graphics and HD.
   who admire a pot of gold, a vineyard, a statue or a dolphin now call it by its name.
 - **Las Vegas's bonus works:** the "Fun, Fun, Fun" the property is sold with never reached a golfer in the original, because
   of a bug. With *Fix the original game's bugs* on, one golfer of every pair now arrives in a better mood.
+- **Softer sunlight on trees and buildings** (Enhanced graphics): the side facing a low sun no longer glows along its edge.
+  It is still warmer and a little brighter than the shaded side.
 
 ## 0.9.28 (23 December 2026)
 

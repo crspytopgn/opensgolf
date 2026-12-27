@@ -19,6 +19,8 @@ pub const ART_SUN: [f32; 2] = [-0.643, 0.766];
 /// How much of the light from the front or behind counts: less than from the sides, so a sun behind a tree does not turn
 /// it into a dark cut-out.
 const FRONT: f32 = 0.2;
+/// How much brighter than the art the sunny side gets at most, as a share.
+const MOST_LIGHT: f32 = 0.35;
 
 fn blur(v: &[f32], w: usize, h: usize, r: usize) -> Vec<f32> {
     // three box blurs, near enough a Gaussian
@@ -117,7 +119,7 @@ pub fn round(img: &Rgba) -> Vec<Facing> {
             let edge = (at(x as isize - 1) - at(x as isize + 1)) * r as f32 * 1.6;
             let big = ((x as f32 - mx) / half).clamp(-1.0, 1.0);
             // (what the art lights faces left)
-            let q = (0.85 * big + 0.35 * edge - 0.3 * relief[i]).clamp(-1.0, 1.0);
+            let q = (0.85 * big + 0.15 * edge - 0.3 * relief[i]).clamp(-1.0, 1.0);
             [q, (1.0 - q * q).sqrt()]
         })
         .collect()
@@ -266,11 +268,12 @@ pub fn relight(img: &Rgba, facing: &[Facing], l: Light, hard: f32) -> Rgba {
         let lit = n[0] * l.now[0] + FRONT * n[1] * l.now[1];
         let was = (n[0] * ART_SUN[0] + FRONT * n[1] * ART_SUN[1]) * l.sun;
         let d = (lit - was) * hard;
-        let k = if d > 0.0 { 1.0 + 1.15 * d } else { 1.0 / (1.0 - 0.5 * d) };
+        // (the brightening levels off: the outline, turned to the sun the most, must not end up as a glowing rim)
+        let k = if d > 0.0 { 1.0 + MOST_LIGHT * (1.0 - (-1.15 * d / MOST_LIGHT).exp()) } else { 1.0 / (1.0 - 0.5 * d) };
         // the sunny side's gold and the other's blue, from the sky
         let g = l.gold * lit.clamp(-1.0, 1.0) * (0.4 + 0.6 * hard);
         let (t, add) = if g > 0.0 {
-            ([1.0 + 0.45 * g, 1.0 + 0.10 * g, 1.0 - 0.50 * g], [0.09 * g, 0.05 * g, 0.0])
+            ([1.0 + 0.22 * g, 1.0 + 0.05 * g, 1.0 - 0.28 * g], [0.03 * g, 0.015 * g, 0.0])
         } else {
             ([1.0 + 0.16 * g, 1.0 + 0.07 * g, 1.0 - 0.16 * g], [0.0; 3])
         };
@@ -497,7 +500,10 @@ mod tests {
     fn a_trees_sunny_side_is_the_suns() {
         let img = ball();
         let out = relight(&img, &round(&img), at([1.0, 0.0]), 0.75);
-        assert!(mean(&out, 26..40) > mean(&img, 26..40) * 1.3);
+        assert!(mean(&out, 26..40) > mean(&img, 26..40) * 1.15);
+        // but its edge does not glow, not even at sunset
+        let sunset = relight(&img, &round(&img), Light { now: [1.0, 0.0], sun: 1.0, gold: 1.0 }, 0.75);
+        assert!(mean(&sunset, 34..40) < mean(&img, 34..40) * 1.5);
         assert!(mean(&out, 0..14) < mean(&img, 0..14) * 0.8);
         // the outline is untouched
         assert!(out.px.chunks_exact(4).zip(img.px.chunks_exact(4)).all(|(a, b)| a[3] == b[3]));
