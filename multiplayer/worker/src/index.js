@@ -20,7 +20,7 @@
 
 import { breaks, challenge, isWeekId, previousWeekId, score, weekId } from "./challenge.js";
 import { clean, cleanNick, generatedNick } from "./names.js";
-import { isCompat } from "./club.js";
+import { isCompat, listed } from "./club.js";
 import { noteActivity } from "./activity.js";
 import { cloudRequest } from "./cloud.js";
 import { postsNow, sendMondayPost } from "./discord.js";
@@ -230,7 +230,7 @@ export async function clubs(db, now) {
     `SELECT id, name, version, compat, players, tick, at FROM clubs WHERE listed = 1 AND hidden = 0 AND at >= ?1
      ORDER BY players > 0 DESC, at DESC LIMIT ?2`,
   ).bind(since, CLUB_LIST).all();
-  return results.map((r) => ({ ...r, compat: JSON.parse(r.compat) }));
+  return results.map((r) => ({ ...r, compat: listed(JSON.parse(r.compat), r.players) }));
 }
 
 /** A private club's code: its id's first 8 hex digits. */
@@ -243,7 +243,7 @@ export async function clubByCode(db, code) {
     `SELECT id, name, version, compat, players, tick, at FROM clubs WHERE substr(id, 1, ${CLUB_CODE}) = ?1 AND hidden = 0
      ORDER BY at DESC LIMIT 1`,
   ).bind(code).first();
-  return r ? { ...r, compat: JSON.parse(r.compat) } : null;
+  return r ? { ...r, compat: listed(JSON.parse(r.compat), r.players) } : null;
 }
 
 const isClubId = (s) => typeof s === "string" && /^[0-9a-f]{64}$/.test(s);

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { RoomCore, pausedAt } from "../src/room.js";
-import { Club, mismatches, SAVE_EVERY, MAX_PLAYERS } from "../src/club.js";
+import { Club, isUpdate, listed, mismatches, SAVE_EVERY, MAX_PLAYERS } from "../src/club.js";
 import { AIM_GAP_MS, AIM_REPEAT_MS, AIMS_FREE } from "../src/club.js";
 import worker, { readNewClub, cleanClubName, hide } from "../src/index.js";
 import { fakeCtx, fakeNamespace, FakeSocket, memorySql } from "./doshim.mjs";
@@ -111,6 +111,74 @@ test("a game that can't stay in step is refused, saying why", async () => {
   assert.deepEqual(mismatches(compat({ packs: ["a@1.0.0"] }), compat()), ["packs"]);
   const old = await join(k, P2, { protocol: 2 });
   assert.equal(old.take()[0].Refused.reason, "update the game");
+});
+
+test("a later release brings a club up to itself, once nobody is on", async () => {
+  clock = 2_000_000;
+  const DB = memoryDb();
+  const k = await made({ DB });
+  const later = { compat: compat({ version: "0.10.0" }), updates: true };
+  // a club with no save yet has only its owner's game to start from
+  assert.deepEqual((await join(k, P2, later)).take()[0].Refused.parts, ["version"]);
+  const o = await join(k, OWNER);
+  await k.c.webSocketMessage(o, JSON.stringify({ Save: { tick: 40, data: "OLD", extra: "E" } }));
+  await k.c.webSocketMessage(o, JSON.stringify({ Act: { paint: [1, 2] } }));
+  // someone is playing it: it stays theirs
+  assert.deepEqual((await join(k, P2, later)).take()[0].Refused.parts, ["playing", "version"]);
+  assert.ok((await join(k, P2)).take()[0].Welcome, "their own version still joins");
+  for (const ws of k.ctx.getWebSockets()) {
+    ws.close();
+    await k.c.webSocketClose(ws);
+  }
+  assert.deepEqual((await join(k, P2, { compat: compat({ version: "0.9.29" }) })).take()[0].Refused.parts, ["version"], "a game that can't");
+  // nobody on: the course and what was done since its save go on in the new release
+  const j = await join(k, P2, later);
+  const got = j.take();
+  assert.equal(got[0].Welcome.me, 2, "the same seat");
+  assert.equal(got[0].Welcome.from, "0.9.0", "the game can say what happened");
+  assert.ok(got.some((m) => m.SaveAsk >= 40), "and gives the club a save of its own");
+  assert.deepEqual(got[1], { Save: { tick: 40, data: "OLD", extra: "E" } });
+  assert.ok(got.some((m) => m.Act?.action?.paint));
+  const row = DB.raw.prepare(`SELECT version, compat FROM clubs`).get();
+  assert.deepEqual([row.version, JSON.parse(row.compat).version], ["0.10.0", "0.10.0"], "the list says so");
+  // and stays there: the older game is told which version it needs, also after the object is made again
+  assert.deepEqual((await join({ ctx: k.ctx, c: new Club(k.ctx, {}) }, OWNER)).take()[0].Refused.parts, ["version"]);
+  assert.equal((await join(k, OWNER, later)).take()[0].Welcome.from, undefined);
+});
+
+test("0.9.29 goes on with a club of 0.9.28", async () => {
+  clock = 2_000_000;
+  const DB = memoryDb();
+  const k = await made({ DB });
+  const [old, now] = ["0.9.28", "0.9.29"].map((version) => ({ compat: compat({ version }) }));
+  const o = await join(k, OWNER);
+  await k.c.webSocketMessage(o, JSON.stringify({ Save: { tick: 40, data: "OLD", extra: "E" } }));
+  k.c.info = { ...k.c.info, compat: old.compat };
+  assert.equal(listed(old.compat, 1).version, "0.9.28", "being played: it stays theirs");
+  assert.deepEqual((await join(k, P2, now)).take()[0].Refused.parts, ["playing", "version"]);
+  for (const ws of k.ctx.getWebSockets()) {
+    ws.close();
+    await k.c.webSocketClose(ws);
+  }
+  assert.equal(listed(old.compat, 0).version, "0.9.29");
+  assert.equal(listed(compat({ version: "0.9.27" }), 0).version, "0.9.27");
+  assert.deepEqual((await join(k, P2, { compat: compat({ version: "0.9.31" }) })).take()[0].Refused.parts, ["version"]);
+  assert.equal((await join(k, P2, now)).take()[0].Welcome.from, "0.9.28");
+  assert.deepEqual((await join(k, OWNER, old)).take()[0].Refused.parts, ["version"]);
+});
+
+test("only the same game in a later release is an update", () => {
+  const update = (ours, club = {}) => isUpdate(compat(ours), compat(club), mismatches(compat(ours), compat(club)));
+  assert.ok(update({ version: "0.9.10" }, { version: "0.9.9" }), "by number, not by letter");
+  assert.ok(update({ version: "0.10.0", log: 4 }));
+  assert.ok(update({ packs: ["a@1.0.1", "b@2.0"] }, { packs: ["a@1.0.0", "b@2.0"] }), "a newer pack");
+  assert.ok(!update({}), "the same game");
+  assert.ok(!update({ version: "0.8.9" }));
+  assert.ok(!update({ version: "0.10.0", log: 2 }));
+  assert.ok(!update({ version: "0.10.0", random_trees: true }), "other rules");
+  assert.ok(!update({ version: "0.10.0", packs: ["a@1.0.0"] }), "another pack");
+  assert.ok(!update({ version: "0.10.0", packs: ["a@1.0.0"] }, { packs: ["a@1.0.1"] }), "an older pack");
+  assert.ok(!update({ version: "0.10.0", packs: ["b@1.0.0"] }, { packs: ["a@1.0.0"] }));
 });
 
 test("nobody on: the club stops, and goes on when someone joins", async () => {
