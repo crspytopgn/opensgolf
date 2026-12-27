@@ -31,6 +31,7 @@ their code was read). Each entry says whether the port had the bug, why, and wha
 | 17 | The chosen theme pack is forgotten when the game starts again | yes | original | setting |
 | 18 | The County commissioner keeps offering land after every tract is bought | yes | original | setting |
 | 19 | The golfer's face beside a message does not match what it says | yes | original | setting |
+| 20 | Las Vegas's bonus, "Fun, Fun, Fun", does nothing | yes | original | setting |
 | 10 | Other checks: sprite queue cap, more than 32 golfers drawn, full accomplishment history, Shift+T, Esc in Preferences and the world map, the ball's shadow | no | | |
 
 ## 1. Water above sea level (black triangles at waterfalls and on slopes)
@@ -226,3 +227,12 @@ wildlife enjoyed; upset for a golfer quitting, a visitor's no, a hole or match l
 ties; and by the remark where one is quoted. Any other message keeps the golfer's own face, as it was when the message came
 up (`App::message_look`, crates/simgolf/src/message_ui.rs). Only the picture changes: play and saves are the same. The
 golfer card, the labels and the thought bubbles still show the newest reaction, as they should.
+
+## 20. Las Vegas's bonus goes to nobody
+
+Las Vegas is sold with the bonus "Fun, Fun, Fun". When a pair is sent to the first tee, the exe sets both golfers' mood
+from how well they get on and then, at this property only, adds one (golf.exe 0x45edab to 0x45edbc). The golfer it adds it
+to is a loop counter left over from earlier in the routine: 152, one past the last golfer, so the point lands outside the
+golfers altogether (or it is 5, whichever golfer holds that place, for a pair made by hand). With the setting the point goes
+to the first golfer of the pair just made, one golfer as in the original's own line (`Club::pair_setup`,
+crates/sg-core/src/golfer.rs). Off, the bonus does nothing, as in 2002.

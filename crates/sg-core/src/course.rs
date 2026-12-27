@@ -175,6 +175,9 @@ pub struct Course {
     pub door: (i32, i32),
     /// Offer slot of the property (removal turns tiles to deep rough above 11).
     pub slot_index: usize,
+    /// The property's site id (0x571ff4; `land::RECORDS`). Not saved: `sync` takes it from the land.
+    #[serde(skip)]
+    pub property: usize,
     /// Highest upgrade level + 1 per object kind (0x5a8c38), and the same over operational objects (0x543ca0).
     pub level: [i32; 20],
     pub oper: [i32; 20],
@@ -208,6 +211,7 @@ impl Default for Course {
             theme: 0,
             door: (0, 0),
             slot_index: 0,
+            property: 0,
             level: [0; 20],
             oper: [0; 20],
             landing: vec![0; nn()],
@@ -295,6 +299,7 @@ impl Course {
             self.door = land.clubhouse;
         }
         self.slot_index = land.slot_index;
+        self.property = land.slot.property;
         let joined = land.joined_objects();
         self.level = [0; 20];
         self.oper = [0; 20];

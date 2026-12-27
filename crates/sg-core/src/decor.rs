@@ -260,6 +260,63 @@ pub fn ornamental(var: u8, a: i32, b: i32, grown: bool, field: &dyn Fn(i32, i32)
     ]
 }
 
+/// The scenery of a scenic tile (flag 0x100) on land (0x4129a4..0x41311c), picked by the tile's type, the theme and, at two
+/// properties, by the place itself: the pots of gold of Ireland (rough) and the vineyards of Spain (rough of the other
+/// kinds). Desert has bones, rock forms, cacti and a natural bridge where the others have grasses, trees and rocks; short
+/// grass, tees, greens and waste bunkers get wildflowers whatever the theme. The view is (a - 2b) & 3, which the renderer
+/// adds the camera's turns to. A scenic elm is `ornamental`, scenic water is drawn with the water's life, and a tile of
+/// flower bed shows its bed only. (On land past the property the exe has dead swamp trees outside the Desert; the port
+/// draws nothing there.)
+pub fn scenic_spot(t: u8, theme: u8, property: usize, a: i32, b: i32) -> Vec<Draw> {
+    let desert = theme == 1;
+    let view = (a - 2 * b) & 3;
+    let d = |sprite: u16, pal: u8| Draw { sprite, frame: None, view, pal, da: 0.0, db: 0.0 };
+    let flowers = d(0xfc, 0x59);
+    if t >= 20 {
+        return Vec::new();
+    }
+    match (crate::land::class_in(t, theme), t) {
+        (4, 4) if property == crate::land::P_IRELAND => vec![d(0x100, 0x81)],
+        (4, 4) if desert => vec![if (a + b) & 3 != 0 { d(0x127, 0xa0) } else { d(0x128, 0xa1) }],
+        (4, 4) => vec![flowers, d(0xfe, 0x55)],
+        (4, 10) if desert => vec![d(0x102, 0x5c)],
+        // (this tree the exe shows in its first frame)
+        (4, 10) => vec![flowers, Draw { frame: Some(0), ..d(0xfd, 0x5f) }],
+        (4, 12) if desert => vec![d(0x12b, 0xa4)],
+        (4, 12) if theme == 3 => vec![d(0x12e, 0xa8)],
+        (4, 12) => vec![d(0x16d, 0x69)],
+        (4, _) if property == crate::land::P_SPAIN => vec![d(0xff, 0x56)],
+        (4, _) => vec![d(0x101, 0x5b)],
+        (7, _) => vec![d(0xfb, 0x58)],
+        (12, _) => vec![d(0x16d, 0x69)],
+        (13, 16) | (17, _) | (18.., _) => Vec::new(),
+        (13, _) if desert => vec![flowers, d(0xfa, 0x57)],
+        (13, 14) => vec![flowers, d(0x12f, 0xb4)],
+        // (the exe asks for the lighthouse's palette, 0x6b, not the statue's own, 0x6f)
+        (13, 15) => vec![flowers, d(0x173, 0x6b)],
+        (13, _) => vec![flowers, d(0xfd, 0x5f)],
+        _ => vec![flowers, d(0x12d, 0xa7)],
+    }
+}
+
+/// The gorse on a brush tile of a Links course that has no scenic spot (0x4114e9), and its size: full on one tile in three
+/// by position, three quarters on the others.
+pub fn gorse(a: i32, b: i32) -> (Draw, f32) {
+    let size = if (a + b) % 3 == 0 { 1.0 } else { 0.75 };
+    (Draw { sprite: 0x12a, frame: Some(0), view: (a - 2 * b) & 3, pal: 0xa3, da: 0.0, db: 0.0 }, size)
+}
+
+/// Whether the exe draws a tile's scenery straight onto the frame (0x4628d0), under every queued sprite: the scenic
+/// flowers, a pot of gold and the desert's bones.
+pub fn lies_flat(sprite: u16) -> bool {
+    matches!(sprite, 0xfc | 0x100 | 0x127 | 0x128)
+}
+
+/// Whether a tile's scenery is a plant, which the clear view hides with the trees (not rocks, bones, gold or the statue).
+pub fn is_plant(sprite: u16) -> bool {
+    matches!(sprite, 0xf9..=0xff | 0x101 | 0x12a | 0x12d | 0x12f..=0x135)
+}
+
 /// The palette id of a weedy flower bed (0x41266b). Its palette object is never loaded (see `palette_file`), so the bed is
 /// drawn in whatever palette its piece sprite was last drawn in.
 pub const WEEDY_BED: u8 = 0xbb;
@@ -433,6 +490,24 @@ pub fn sprite_file(id: u16, theme: u8) -> Option<&'static str> {
         0x135 => Some("Scenic/PeachTree"),
         0xf9 => Some("Trees/WillowTree"),
         0xfc => Some("Scenic/Scenic_Flowers"),
+        // the scenic spots' own scenery and the gorse (`scenic_spot`, `gorse`)
+        0xfa => Some("Scenic/CactusGroupA"),
+        0xfb => Some("Scenic/Rhody"),
+        0xfd => Some("Scenic/Scenic_Tree"),
+        0xfe => Some("Scenic/Scenic_OGrass"),
+        0xff => Some("Scenic/VineYard"),
+        0x100 => Some("Landmarks/Gold"),
+        0x101 => Some("Flowers/rosebush"),
+        0x102 => Some("Scenic/Rock Form"),
+        0x127 => Some("Scenic/CowSkull"),
+        0x128 => Some("Scenic/deadgolfer"),
+        0x129 => Some("Scenic/Desert Water Rock"),
+        0x12a => Some("Scenic/grouse"),
+        0x12b => Some("Scenic/Natural Bridge"),
+        0x12d => Some("Scenic/Tropical Wildflowers"),
+        0x12e => Some("Scenic/ScenicLinksRocks"),
+        0x16d => Some("Landmarks/parklandrock"),
+        0x173 => Some("Landmarks/Easter"),
         0x185 => pick(["Tees/FlagPARK_pop", "Tees/FlagDESERT_pop", "Tees/FlagTROP_pop", "Tees/FlagLINKS_pop"]),
         0x189 => pick(["Tees/FlagPARK_open", "Tees/FlagDESERT_open", "Tees/FlagTROP_open", "Tees/FlagLINKS_open"]),
         0x186..=0x188 => sprite_file(0x185, (id - 0x185) as u8),
@@ -664,6 +739,21 @@ pub fn palette_file(pal: u8, theme: u8) -> Option<&'static str> {
         0x38 => Some("Trees/WillowPink.pcx"),
         0x39 => Some("Trees/WillowGreen.pcx"),
         0x59 => Some("Scenic/ScenicFlowersPal.pcx"),
+        0x55 => Some("Scenic/Scenic_OGrassPal.pcx"),
+        0x56 => Some("Scenic/vineyardPal.pcx"),
+        0x57 => Some("Scenic/CactusGroupAPal.pcx"),
+        0x58 => Some("Scenic/RhodyPal.pcx"),
+        0x5b => Some("Flowers/rosebushPal.pcx"),
+        0x5c => Some("Scenic/Rock FormPal.pcx"),
+        0x5f => Some("Scenic/Scenic_TreePal.pcx"),
+        0x81 => Some("Landmarks/Goldpal.pcx"),
+        0xa0 => Some("Scenic/cowskullpal.pcx"),
+        0xa1 => Some("Scenic/deadgolferpal.pcx"),
+        0xa2 => Some("Scenic/Desert Water RockPal.pcx"),
+        0xa3 => Some("Scenic/grousePal.pcx"),
+        0xa4 => Some("Scenic/naturalbridgepal.pcx"),
+        0xa7 => Some("Scenic/Tropical WildflowersPal.pcx"),
+        0xa8 => Some("Scenic/ScenicLinksRocksPal.pcx"),
         0x5e => Some("Tees/TeeMarkerPal.pcx"),
         // the theme loader (0x43dbe0) keeps its regular house palette in 0x60 (flics\homes\regular\parkland\A\
         // ParkHouseA_palette and so on); 0x61 and 0x62 are never loaded
@@ -694,6 +784,34 @@ pub fn palette_file(pal: u8, theme: u8) -> Option<&'static str> {
 mod tests {
     use super::*;
     use crate::course::{n, nn};
+
+    /// Every scenic spot on land shows something, from a file and a palette the theme loads; the two places with scenery of
+    /// their own show it, and the Desert has its bones, cacti and rocks.
+    #[test]
+    fn scenic_spots_have_their_scenery() {
+        use crate::land::{P_IRELAND, P_SPAIN};
+        let files = |t: u8, theme: u8, property: usize| -> Vec<&str> {
+            scenic_spot(t, theme, property, 7, 9).iter().map(|d| sprite_file(d.sprite, theme).unwrap()).collect()
+        };
+        for theme in 0..4 {
+            for t in (0..20u8).filter(|t| ![16, 17].contains(t)) {
+                let d = scenic_spot(t, theme, 0, 7, 9);
+                assert!(!d.is_empty(), "type {t} in theme {theme}");
+                assert!(d.iter().all(|d| palette_file(d.pal, theme).is_some()), "type {t} in theme {theme}");
+            }
+        }
+        assert_eq!(files(4, 3, P_IRELAND), ["Landmarks/Gold"]);
+        assert_eq!(files(4, 3, 11), ["Scenic/Scenic_Flowers", "Scenic/Scenic_OGrass"]);
+        assert_eq!(files(11, 3, P_SPAIN), ["Scenic/VineYard"]);
+        assert_eq!(files(11, 0, 0), ["Flowers/rosebush"]);
+        assert_eq!((files(4, 1, 3), scenic_spot(4, 1, 3, 7, 9)[0].pal), (vec!["Scenic/deadgolfer"], 0xa1));
+        assert_eq!(files(13, 1, 3), ["Scenic/Scenic_Flowers", "Scenic/CactusGroupA"]);
+        assert_eq!(files(12, 1, 3), ["Scenic/Natural Bridge"]);
+        // the desert's deep rough is no class-4 ground
+        assert_eq!(files(5, 1, 3), ["Scenic/Scenic_Flowers", "Scenic/Tropical Wildflowers"]);
+        assert!([17, 20, 21, 22].iter().all(|&t| scenic_spot(t, 0, 0, 7, 9).is_empty()));
+        assert_eq!((gorse(7, 8).1, gorse(7, 9).1), (1.0, 0.75));
+    }
 
     #[test]
     fn a_planted_tree_grows_one_frame_per_drawn_frame() {

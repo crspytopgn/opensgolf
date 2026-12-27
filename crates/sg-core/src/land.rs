@@ -184,6 +184,11 @@ impl PropertyRecord {
     }
 }
 
+/// The properties the exe names outside the land generator, by their site id (0x571ff4).
+pub const P_LAS_VEGAS: usize = 3;
+pub const P_IRELAND: usize = 10;
+pub const P_SPAIN: usize = 13;
+
 pub const RECORDS: [PropertyRecord; 16] = [
     rec("STR_PROPERTY_MONTEREY", "STR_COURSE_MONTEREY", "STR_BONUS_MONTEREY", 53, 226, 0, 1, 1),
     rec("STR_PROPERTY_SAN_DIEGO", "STR_COURSE_SAN_DIEGO", "STR_BONUS_SAN_DIEGO", 53, 244, 0, 1, 0),

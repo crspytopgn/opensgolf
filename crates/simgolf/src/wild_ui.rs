@@ -266,7 +266,7 @@ impl App {
                             }
                         } else if ty == sg_core::course::t::WATER {
                             if theme == 1 {
-                                items.push((a, b, "Scenic/Desert Water Rock".to_string(), 0, 0, false));
+                                items.push((a, b, "Scenic/Desert Water Rock".to_string(), 0, (a - 2 * b) & 3, false));
                             } else {
                                 items.push((a, b, format!("Scenic/{}", SPRAYS[theme]), tick, 0, false));
                             }

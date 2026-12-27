@@ -463,6 +463,10 @@ STR_THOUGHT_FEATURE_SCENIC_CACTUS       :scenic cactus
 STR_THOUGHT_FEATURE_SCENIC_BRIDGE       :scenic bridge
 STR_THOUGHT_FEATURE_FOUNTAIN            :fountain
 STR_THOUGHT_FEATURE_WILDFLOWER          :wildflower
+STR_THOUGHT_FEATURE_POT_OF_GOLD         :Pot o'Gold
+STR_THOUGHT_FEATURE_VINEYARD            :vineyard
+STR_THOUGHT_FEATURE_STATUE              :statue
+STR_THOUGHT_FEATURE_DOLPHIN             :dolphin
 # Golfer thoughts by mood event (text routine 0x469b00). {PLACE} is one of the two place phrases, {TERRAIN} a terrain noun
 STR_THOUGHT_PLACE_UNDER                 :under the {TERRAIN}
 STR_THOUGHT_PLACE_IN                    :in the {TERRAIN}
