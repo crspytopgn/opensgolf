@@ -59,6 +59,36 @@ export function mismatches(ours, club) {
   return parts;
 }
 
+/** Whether dotted version `a` is `b` or newer ("1.0.0", "0.9.28"). */
+function notOlder(a, b) {
+  const n = (v) => (/^\d+(\.\d+){0,3}$/.test(v) ? v.split(".").map(Number) : null);
+  const x = n(a), y = n(b);
+  if (!x || !y) return a === b;
+  for (let i = 0; i < 4; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
+  return true;
+}
+
+/** Releases that can't bring an older club up themselves (Hello's `updates`, which a later release will send) but go on with
+ * the clubs of the one before just the same, by the club's release: 0.9.29 changed nothing a club's save or hash holds. */
+const PLAYS_ON = { "0.9.28": "0.9.29" };
+
+/** The record the clubs list shows: a club nobody is on, as the release that can go on with it unaided reads it. */
+export function listed(compat, players) {
+  const version = PLAYS_ON[compat.version];
+  return players || !version ? compat : { ...compat, version };
+}
+
+/** Whether a game that differs from the club's (`parts`, from mismatches) is only a later release of it: the same rules
+ * and packs, with nothing older. Such a game reads the club's save and actions, so it can bring the club up to itself. */
+export function isUpdate(ours, club, parts) {
+  if (!parts.length || !isCompat(ours) || parts.some((p) => !["version", "log", "packs"].includes(p))) return false;
+  if (!notOlder(ours.version, club.version) || ours.log < club.log || ours.packs.length !== club.packs.length) return false;
+  return ours.packs.every((p, i) => {
+    const [a, b] = [p.split("@"), club.packs[i].split("@")];
+    return a[0] === b[0] && notOlder(a[1] || "", b[1] || "");
+  });
+}
+
 /** Whether a Compat record is well formed (what a new club is made with). */
 export function isCompat(c) {
   return !!c && typeof c === "object" && c.protocol === PROTOCOL && typeof c.version === "string" && c.version.length <= 20
@@ -223,7 +253,7 @@ export class Club {
     const tick = tickAt(this.room.clock, Date.now());
     await this.env.DB.prepare(
       `INSERT INTO clubs (id, name, version, compat, listed, players, tick, made, at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
-       ON CONFLICT (id) DO UPDATE SET players = ?6, tick = ?7, at = ?9`,
+       ON CONFLICT (id) DO UPDATE SET version = ?3, compat = ?4, players = ?6, tick = ?7, at = ?9`,
     ).bind(this.info.id, this.info.name, this.info.compat.version, JSON.stringify(this.info.compat), this.info.listed ? 1 : 0,
       on, tick, this.info.made, new Date().toISOString()).run();
   }
@@ -298,7 +328,16 @@ export class Club {
     if (h.protocol !== PROTOCOL) return this.refuse(ws, "update the game", ["protocol"]);
     if (!isPlayerId(h.player)) return this.refuse(ws, "bad player id");
     const parts = mismatches(h.compat, this.info.compat);
-    if (parts.length) return this.refuse(ws, "this club plays a different game", parts);
+    // a club is played by one release at a time, and goes on in the next one: a later game that finds nobody on brings
+    // the club up to its own version, if it says it can or PLAYS_ON does (others turn down another release's save). Until
+    // its players leave, a club being played stays as it is.
+    const update = (h.updates === true || PLAYS_ON[this.info.compat.version] === h.compat?.version)
+      && isUpdate(h.compat, this.info.compat, parts) && this.savedTick() !== null;
+    if (update && this.players(ws).some((o) => o.deserializeAttachment().player !== h.player)) {
+      return this.refuse(ws, "the club is being played in an older version of the game: try again when its players have left",
+        ["playing", ...parts]);
+    }
+    if (parts.length && !update) return this.refuse(ws, "this club plays a different game", parts);
     for (const o of this.players(ws)) {
       if (o.deserializeAttachment().player === h.player) {
         o.serializeAttachment(null);
@@ -307,6 +346,8 @@ export class Club {
     }
     const others = this.players(ws);
     if (others.length >= MAX_PLAYERS) return this.refuse(ws, "the club is full");
+    const from = this.info.compat.version;
+    if (update) this.updateTo(h.compat);
     const save = this.saved();
     if (!save && h.player !== this.info.owner) return this.refuse(ws, "the club is starting: try again in a minute");
     const me = this.seat(h.player);
@@ -320,14 +361,24 @@ export class Club {
       this.asked = { tick: this.room.clock.base_tick, me };
       this.send(ws, { SaveAsk: this.room.clock.base_tick });
     } else {
-      this.send(ws, { Welcome: { me, ms: now, clock: this.room.clock } });
+      this.send(ws, { Welcome: { me, ms: now, clock: this.room.clock, ...(update && { from }) } });
       this.send(ws, { Save: { tick: save.tick, data: save.data, extra: save.extra } });
       for (const m of this.since(save.tick)) this.send(ws, m);
       if (others.length === 0 && this.room.clock.rate === 0 && this.want > 0) this.publish(this.room.setRate(now, me, this.want));
+      if (update) this.askSave(ws, me, now); // the new release's own save, in place of the older one's
     }
     this.broadcast([{ Players: this.seats() }]);
     await this.list();
     await noteActivity(this.env.DB, "club", this.info.id, h.player, new Date(now));
+  }
+
+  /** The club goes on in a later release: what a joiner must match from now on. The save and the actions since it are the
+   * older game's; every game of the new release plays on from them the same, and the next save is its own. */
+  updateTo(compat) {
+    const { version, log, packs } = compat;
+    this.info = { ...this.info, compat: { ...this.info.compat, version, log, packs } };
+    this.put("info", this.info);
+    this.checks.clear(); // the older game's hashes
   }
 
   async takeSave(ws, a, s, now) {
@@ -357,9 +408,12 @@ export class Club {
     if (have === null && this.asked) this.asked = null;
     const tick = tickAt(this.room.clock, now);
     if (have !== null && tick - have < SAVE_EVERY) return;
-    const ws = list[0];
-    const at = Math.max(tickAt(this.room.clock, now + LEAD_MS), tick);
-    this.asked = { tick: at, me: ws.deserializeAttachment().me };
+    this.askSave(list[0], list[0].deserializeAttachment().me, now);
+  }
+
+  askSave(ws, me, now) {
+    const at = Math.max(tickAt(this.room.clock, now + LEAD_MS), tickAt(this.room.clock, now));
+    this.asked = { tick: at, me };
     this.send(ws, { SaveAsk: at });
   }
 
