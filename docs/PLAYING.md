@@ -204,6 +204,11 @@ Every game you save is one file, `<name>.sgs`, in `Saved Games` in the save fold
 Designers). A save file is complete on its own: copy it to another computer, or between the desktop and the browser
 versions, and it loads there.
 
+The game writes `settings.json` in one step, so closing it half-way cannot damage the file, and keeps a copy beside it,
+`settings.json.bak`. If `settings.json` does not read at a start, the copy takes its place, the damaged file stays as
+`settings.json.damaged`, and a message says so; with no copy either, the settings go back to the defaults. (The browser
+version has no copy.) To start afresh yourself, delete `settings.json`: the copy is not brought back then.
+
 - **Windows**: `%APPDATA%\OpenSGolf\Saved Games` (type `%APPDATA%\OpenSGolf` in Explorer's address bar).
 - **macOS**: `~/Library/Application Support/OpenSGolf/Saved Games` (Finder: Go, Go to Folder...).
 - **Linux and the Steam Deck**: `~/.local/share/opensgolf/Saved Games`.

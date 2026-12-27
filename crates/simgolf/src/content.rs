@@ -123,31 +123,18 @@ pub fn pack_dirs() -> Vec<PathBuf> {
     std::iter::once(saved).chain(program).collect()
 }
 
-fn settings_path() -> PathBuf {
-    save_dir().join(crate::hd::SETTINGS_FILE)
-}
-
-fn read_settings_json() -> serde_json::Value {
-    sg_core::fsutil::read_file(settings_path())
-        .and_then(|d| serde_json::from_slice::<serde_json::Value>(&d).ok())
-        .filter(|v| v.is_object())
-        .unwrap_or_else(|| serde_json::json!({}))
-}
-
 /// The player's content choices from settings.json (none saved: the original alone).
 pub fn saved_settings() -> Settings {
-    serde_json::from_value(read_settings_json()[SETTINGS_KEY].clone()).unwrap_or_default()
+    serde_json::from_value(crate::settings_file::read()[SETTINGS_KEY].clone()).unwrap_or_default()
 }
 
 /// Saves the content choices into settings.json, keeping its other keys.
 fn save_settings(s: &Settings) {
-    let mut v = read_settings_json();
+    let mut v = crate::settings_file::read();
     if let Ok(c) = serde_json::to_value(s) {
         v[SETTINGS_KEY] = c;
     }
-    if let Ok(t) = serde_json::to_string_pretty(&v) {
-        sg_core::fsutil::write_file(settings_path(), t.as_bytes());
-    }
+    crate::settings_file::write(&v);
 }
 
 /// Saves the content choices (content_profiles.rs loads a profile or a save's packs into them).
@@ -778,7 +765,7 @@ pub fn fit(t: &str, w: f32) -> String {
 /// The address of the content index from settings.json (`content_index_url`): the community index when the key is
 /// missing, none when it is set to "".
 pub fn index_url() -> String {
-    read_settings_json()[INDEX_URL_KEY].as_str().unwrap_or(DEFAULT_INDEX_URL).trim().to_string()
+    crate::settings_file::read()[INDEX_URL_KEY].as_str().unwrap_or(DEFAULT_INDEX_URL).trim().to_string()
 }
 
 impl App {

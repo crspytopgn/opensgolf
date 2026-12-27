@@ -649,20 +649,13 @@ pub const OPTIONS: &[OptionEntry] = &[
 
 // ---- the settings file ------------------------------------------------------------------------------------------------------
 
-fn settings_json() -> serde_json::Value {
-    sg_core::fsutil::read_file(crate::app::save_dir().join(crate::hd::SETTINGS_FILE))
-        .and_then(|d| serde_json::from_slice::<serde_json::Value>(&d).ok())
-        .filter(|v| v.is_object())
-        .unwrap_or_else(|| serde_json::json!({}))
-}
-
 /// The options that were off by default until 0.9.28 (or came on in it): settings saved before then keep them off.
 const ON_FROM_0_9_28: [&str; 8] =
     ["fx_time_of_day", "fx_night_sky", "fx_fireworks", "fx_tracks", "fx_life_beyond", "fx_sun_shafts", "fx_played_weather", "fx_sunlit"];
 
 /// The settings saved in settings.json (Enhanced off when there are none).
 pub fn saved() -> Settings {
-    from_json(&settings_json()[SETTINGS_KEY])
+    from_json(&crate::settings_file::read()[SETTINGS_KEY])
 }
 
 /// The settings of settings.json's `enhanced` value. An option missing there reads as its default, but for those of
@@ -923,13 +916,11 @@ pub fn save(s: &Settings) {
     if s.enabled && !saved().enabled {
         arm_trial();
     }
-    let mut v = settings_json();
+    let mut v = crate::settings_file::read();
     if let Ok(e) = serde_json::to_value(s) {
         v[SETTINGS_KEY] = e;
     }
-    if let Ok(t) = serde_json::to_string_pretty(&v) {
-        sg_core::fsutil::write_file(crate::app::save_dir().join(crate::hd::SETTINGS_FILE), t.as_bytes());
-    }
+    crate::settings_file::write(&v);
 }
 
 /// The settings a start after a failed one comes up with (the marker left behind): Classic, and the display settings that

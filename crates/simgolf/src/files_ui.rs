@@ -199,9 +199,7 @@ pub fn remembered_theme_pack(save_dir: &Path, game_dir: &Path) -> String {
     if !crate::enhanced::fix_bugs() {
         return String::new();
     }
-    let v = sg_core::fsutil::read_file(save_dir.join(crate::hd::SETTINGS_FILE))
-        .and_then(|d| serde_json::from_slice::<serde_json::Value>(&d).ok())
-        .unwrap_or_default();
+    let v = crate::settings_file::read_in(save_dir);
     v[THEME_PACK_KEY]
         .as_str()
         .filter(|p| !p.is_empty() && !p.contains(['/', '\\', '.']))
@@ -212,11 +210,7 @@ pub fn remembered_theme_pack(save_dir: &Path, game_dir: &Path) -> String {
 
 /// Keeps the chosen theme pack in settings.json for the next start (its other keys kept; Standard removes the key).
 fn remember_theme_pack(save_dir: &Path, pack: &str) {
-    let path = save_dir.join(crate::hd::SETTINGS_FILE);
-    let mut v = sg_core::fsutil::read_file(&path)
-        .and_then(|d| serde_json::from_slice::<serde_json::Value>(&d).ok())
-        .filter(|v| v.is_object())
-        .unwrap_or_else(|| serde_json::json!({}));
+    let mut v = crate::settings_file::read_in(save_dir);
     if pack.is_empty() {
         if let Some(o) = v.as_object_mut() {
             o.remove(THEME_PACK_KEY);
@@ -224,9 +218,7 @@ fn remember_theme_pack(save_dir: &Path, pack: &str) {
     } else {
         v[THEME_PACK_KEY] = serde_json::Value::from(pack);
     }
-    if let Ok(t) = serde_json::to_string_pretty(&v) {
-        sg_core::fsutil::write_file(&path, t.as_bytes());
-    }
+    crate::settings_file::write_in(save_dir, &v);
 }
 
 pub fn saved_games_dir() -> PathBuf {

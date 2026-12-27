@@ -524,33 +524,20 @@ pub fn running() -> Option<f64> {
     JOB.with(|j| j.borrow().as_ref().map(|j| j.shared.fraction()))
 }
 
-fn settings_path() -> PathBuf {
-    crate::app::save_dir().join(crate::hd::SETTINGS_FILE)
-}
-
-fn read_settings() -> serde_json::Value {
-    sg_core::fsutil::read_file(settings_path())
-        .and_then(|d| serde_json::from_slice::<serde_json::Value>(&d).ok())
-        .filter(|v| v.is_object())
-        .unwrap_or_else(|| serde_json::json!({}))
-}
-
 /// The run not finished, from settings.json: (scale, method name).
 fn unfinished() -> Option<(u32, String)> {
-    let v = read_settings();
+    let v = crate::settings_file::read();
     let m = &v[SETTINGS_KEY];
     Some((m["scale"].as_u64()? as u32, m["method"].as_str()?.to_string()))
 }
 
 fn set_unfinished(spec: Option<&Spec>) {
-    let mut v = read_settings();
+    let mut v = crate::settings_file::read();
     match spec {
         Some(s) => v[SETTINGS_KEY] = serde_json::json!({"scale": s.scale, "method": s.method.name()}),
         None => _ = v.as_object_mut().map(|m| m.remove(SETTINGS_KEY)),
     }
-    if let Ok(t) = serde_json::to_string_pretty(&v) {
-        sg_core::fsutil::write_file(settings_path(), t.as_bytes());
-    }
+    crate::settings_file::write(&v);
 }
 
 /// What Preferences > Graphics offers.

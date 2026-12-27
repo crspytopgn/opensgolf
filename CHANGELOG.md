@@ -27,6 +27,9 @@ Enhanced graphics and HD.
   upper one to the lower, whatever its height. Low steps have falling water too, foam and rings no longer run up the banks,
   and the rock at the corner stands beside the water instead of in front of it.
 - **Putting greens keep their grass:** the pattern on a putting green no longer changes when a game is saved and loaded.
+- **A damaged settings file no longer loses your preferences** (#342): settings are now saved in one step, so the game being
+  closed half-way or the storage filling up leaves the old ones whole. The game also keeps a copy, goes back to it if the
+  settings file ever does not read, and tells you. The damaged file is kept too.
 
 ## 0.9.28 (23 December 2026)
 

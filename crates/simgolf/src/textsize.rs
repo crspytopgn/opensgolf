@@ -52,17 +52,10 @@ pub fn next(p: u32) -> u32 {
     SIZES[(i + 1) % SIZES.len()]
 }
 
-fn settings_json() -> serde_json::Value {
-    sg_core::fsutil::read_file(crate::app::save_dir().join(crate::hd::SETTINGS_FILE))
-        .and_then(|d| serde_json::from_slice::<serde_json::Value>(&d).ok())
-        .filter(|v| v.is_object())
-        .unwrap_or_else(|| serde_json::json!({}))
-}
-
 /// At start up: the saved size (normal when there is none). SG_TEXT_SIZE=125 or 150 overrides it for one run (a test
 /// hook, not saved).
 pub fn init() {
-    let saved = settings_json()[KEY].as_u64().unwrap_or(100) as u32;
+    let saved = crate::settings_file::read()[KEY].as_u64().unwrap_or(100) as u32;
     let p = std::env::var("SG_TEXT_SIZE").ok().and_then(|v| v.trim().trim_end_matches('%').parse().ok()).unwrap_or(saved);
     set(p);
 }
@@ -75,7 +68,7 @@ pub fn cycle() {
 /// A size in use at once and saved (Preferences' line and its search box).
 pub fn save(p: u32) {
     set(p);
-    let mut v = settings_json();
+    let mut v = crate::settings_file::read();
     if let Some(o) = v.as_object_mut() {
         if pct() == 100 {
             o.remove(KEY);
@@ -83,9 +76,7 @@ pub fn save(p: u32) {
             o.insert(KEY.into(), serde_json::Value::from(pct()));
         }
     }
-    if let Ok(t) = serde_json::to_string_pretty(&v) {
-        sg_core::fsutil::write_file(crate::app::save_dir().join(crate::hd::SETTINGS_FILE), t.as_bytes());
-    }
+    crate::settings_file::write(&v);
 }
 
 /// The factor a screen uses, at most `cap` (never below 1).

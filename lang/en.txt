@@ -962,6 +962,8 @@ STR_TOUCH_SPEED                         :Speed
 STR_TOUCH_MESSAGE                       :Message
 # Enhanced graphics turned off at start because the last run stopped while they were starting (issue #55)
 STR_ENHANCED_RECOVERED                  :The graphics settings were put back to safe ones (Classic, no frame rate cap): the game stopped while starting last time. You can change them again in Preferences.
+STR_SETTINGS_RESTORED                   :Your settings file was damaged, so the game went back to its last good copy. Please check your settings: the newest change may be missing. The damaged file is kept in the save folder as settings.json.damaged.
+STR_SETTINGS_LOST                       :Your settings file was damaged and there was no good copy, so your settings are back to the defaults. Your saved games are not affected. The damaged file is kept in the save folder as settings.json.damaged.
 STR_ENHANCED_SLOW_SCALER_SHARP          :The game was running slowly: Enhanced graphics' pixel-art scaler now uses its quicker Sharp filter.
 STR_ENHANCED_SLOW_SCALER                :The game was running slowly: Enhanced graphics' pixel-art scaler is now off.
 STR_ENHANCED_SLOW_RES_75                :The game was running slowly: the course is now drawn at a lower resolution (Enhanced graphics' Render resolution: 75%).

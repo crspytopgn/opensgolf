@@ -13,16 +13,9 @@ use sg_core::objects::{ANIMAL_BASE, CUT_BASE, CUT_LANDMARKS};
 /// The settings.json key of the extras new games start with.
 const SETTINGS_KEY: &str = "extras";
 
-fn settings_json() -> serde_json::Value {
-    sg_core::fsutil::read_file(crate::app::save_dir().join(crate::hd::SETTINGS_FILE))
-        .and_then(|d| serde_json::from_slice::<serde_json::Value>(&d).ok())
-        .filter(|v| v.is_object())
-        .unwrap_or_else(|| serde_json::json!({}))
-}
-
 /// The extras new games start with (all off when none were saved).
 pub fn saved() -> Extras {
-    let v = settings_json();
+    let v = crate::settings_file::read();
     from_saved(&v[SETTINGS_KEY], &v[crate::extras::SETTINGS_KEY])
 }
 
@@ -73,15 +66,13 @@ pub fn save_next(e: &Extras) {
 }
 
 fn save(e: &Extras) {
-    let mut v = settings_json();
+    let mut v = crate::settings_file::read();
     if let Ok(mut x) = serde_json::to_value(e) {
         x[COMEBACKS_KEY] = e.comebacks.into();
         x[PRESET_KEY] = PRESET_VERSION.into();
         v[SETTINGS_KEY] = x;
     }
-    if let Ok(t) = serde_json::to_string_pretty(&v) {
-        sg_core::fsutil::write_file(crate::app::save_dir().join(crate::hd::SETTINGS_FILE), t.as_bytes());
-    }
+    crate::settings_file::write(&v);
 }
 
 // ---- the title menu's Extras button ------------------------------------------------------------------------------------------
@@ -773,7 +764,7 @@ const CUSTOM_KEY: &str = "extras_custom";
 
 /// The player's own mix last kept (none before one was).
 pub fn custom_mix() -> Option<(Extras, crate::extras::Settings)> {
-    let v = &settings_json()[CUSTOM_KEY];
+    let v = &crate::settings_file::read()[CUSTOM_KEY];
     Some((serde_json::from_value(v["extras"].clone()).ok()?, serde_json::from_value(v["ui"].clone()).ok()?))
 }
 
@@ -782,11 +773,9 @@ pub fn remember_custom(e: &Extras, ui: &crate::extras::Settings) {
     if Preset::of(e, ui) != Preset::Custom || custom_mix() == Some((*e, *ui)) {
         return;
     }
-    let mut v = settings_json();
+    let mut v = crate::settings_file::read();
     v[CUSTOM_KEY] = serde_json::json!({ "extras": e, "ui": ui });
-    if let Ok(t) = serde_json::to_string_pretty(&v) {
-        sg_core::fsutil::write_file(crate::app::save_dir().join(crate::hd::SETTINGS_FILE), t.as_bytes());
-    }
+    crate::settings_file::write(&v);
 }
 
 /// The preset line's click: the next preset (a mix of the player's own is kept first, for Custom to bring back).

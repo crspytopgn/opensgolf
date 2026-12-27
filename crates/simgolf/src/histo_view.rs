@@ -96,17 +96,6 @@ pub struct Saved {
     pub events: u8,
 }
 
-fn settings_path() -> std::path::PathBuf {
-    crate::app::save_dir().join(crate::hd::SETTINGS_FILE)
-}
-
-fn settings_json() -> serde_json::Value {
-    sg_core::fsutil::read_file(settings_path())
-        .and_then(|d| serde_json::from_slice::<serde_json::Value>(&d).ok())
-        .filter(|v| v.is_object())
-        .unwrap_or_else(|| serde_json::json!({}))
-}
-
 /// The kept choices (none saved: all years, every line, all events). A range that is not a button's reads as All.
 pub fn saved(v: &serde_json::Value) -> Saved {
     let mut s: Saved = serde_json::from_value(v[SETTINGS_KEY].clone()).unwrap_or_default();
@@ -118,13 +107,11 @@ pub fn saved(v: &serde_json::Value) -> Saved {
 }
 
 fn save(st: &State) {
-    let mut v = settings_json();
+    let mut v = crate::settings_file::read();
     if let Ok(c) = serde_json::to_value(Saved { range: st.range, hidden: st.hidden, events: st.events }) {
         v[SETTINGS_KEY] = c;
     }
-    if let Ok(t) = serde_json::to_string_pretty(&v) {
-        sg_core::fsutil::write_file(settings_path(), t.as_bytes());
-    }
+    crate::settings_file::write(&v);
 }
 
 /// A place as English writes it: 2nd, 3rd, 11th, 21st (the endings are text keys).
@@ -470,7 +457,7 @@ impl App {
     /// Reads the kept choices once (the SG_HISTO_VIEW test hook sets them instead).
     fn histo_load(&mut self) {
         if !self.xs.histo.loaded {
-            let s = saved(&settings_json());
+            let s = saved(&crate::settings_file::read());
             let st = &mut self.xs.histo;
             (st.range, st.hidden, st.events, st.loaded) = (s.range, s.hidden, s.events, true);
         }
