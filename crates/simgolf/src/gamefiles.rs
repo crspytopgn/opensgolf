@@ -112,28 +112,15 @@ pub fn no_access(dir: &Path) -> bool {
 
 // ---- settings.json ------------------------------------------------------------------------------------------------------------
 
-fn settings_path() -> PathBuf {
-    save_dir().join(crate::hd::SETTINGS_FILE)
-}
-
-fn read_settings() -> serde_json::Value {
-    sg_core::fsutil::read_file(settings_path())
-        .and_then(|d| serde_json::from_slice::<serde_json::Value>(&d).ok())
-        .filter(|v| v.is_object())
-        .unwrap_or_else(|| serde_json::json!({}))
-}
-
 fn write_setting(key: &str, value: serde_json::Value) {
-    let mut v = read_settings();
+    let mut v = crate::settings_file::read();
     v[key] = value;
-    if let Ok(t) = serde_json::to_string_pretty(&v) {
-        sg_core::fsutil::write_file(settings_path(), t.as_bytes());
-    }
+    crate::settings_file::write(&v);
 }
 
 /// The folder the player chose, as saved.
 pub fn saved_dir() -> Option<PathBuf> {
-    read_settings()[SETTINGS_KEY].as_str().filter(|s| !s.trim().is_empty()).map(PathBuf::from)
+    crate::settings_file::read()[SETTINGS_KEY].as_str().filter(|s| !s.trim().is_empty()).map(PathBuf::from)
 }
 
 /// Saves the folder the player chose.
@@ -143,7 +130,7 @@ pub fn save_game_dir(dir: &Path) {
 
 /// True the first time it is asked (and records that it was): the free graphics hint is shown once.
 pub fn take_hint() -> bool {
-    if read_settings()[HINT_KEY].as_bool() == Some(true) {
+    if crate::settings_file::read()[HINT_KEY].as_bool() == Some(true) {
         return false;
     }
     write_setting(HINT_KEY, serde_json::Value::Bool(true));
@@ -153,7 +140,7 @@ pub fn take_hint() -> bool {
 /// True when `text` differs from what settings.json records under `key` (and records it): a message shown once until it
 /// changes.
 pub fn take_once(key: &str, text: &str) -> bool {
-    if read_settings()[key].as_str() == Some(text) {
+    if crate::settings_file::read()[key].as_str() == Some(text) {
         return false;
     }
     write_setting(key, serde_json::Value::from(text));

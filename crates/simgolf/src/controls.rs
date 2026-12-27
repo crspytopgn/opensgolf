@@ -360,23 +360,16 @@ pub fn set(s: Settings) {
     SETTINGS.with(|c| *c.borrow_mut() = s);
 }
 
-fn settings_json() -> serde_json::Value {
-    sg_core::fsutil::read_file(crate::app::save_dir().join(crate::hd::SETTINGS_FILE))
-        .and_then(|d| serde_json::from_slice::<serde_json::Value>(&d).ok())
-        .filter(|v| v.is_object())
-        .unwrap_or_else(|| serde_json::json!({}))
-}
-
 /// At start up: the saved bindings.
 pub fn init() {
-    let s: Settings = serde_json::from_value(settings_json()[SETTINGS_KEY].clone()).unwrap_or_default();
+    let s: Settings = serde_json::from_value(crate::settings_file::read()[SETTINGS_KEY].clone()).unwrap_or_default();
     set(s);
 }
 
 /// Puts the bindings in use and saves them into settings.json, keeping its other keys (the key is removed when everything
 /// is back to the defaults).
 pub fn save(s: Settings) {
-    let mut v = settings_json();
+    let mut v = crate::settings_file::read();
     if s == Settings::default() {
         if let Some(o) = v.as_object_mut() {
             o.remove(SETTINGS_KEY);
@@ -384,9 +377,7 @@ pub fn save(s: Settings) {
     } else if let Ok(c) = serde_json::to_value(&s) {
         v[SETTINGS_KEY] = c;
     }
-    if let Ok(t) = serde_json::to_string_pretty(&v) {
-        sg_core::fsutil::write_file(crate::app::save_dir().join(crate::hd::SETTINGS_FILE), t.as_bytes());
-    }
+    crate::settings_file::write(&v);
     set(s);
 }
 

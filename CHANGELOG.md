@@ -8,6 +8,31 @@ Almost everything OpenSGolf adds to the original game is **off until you switch 
 unless you choose otherwise. Most of it is in Preferences: *Extras* holds the extras and presets (also on the title menu), *Graphics* holds
 Enhanced graphics and HD.
 
+## 0.9.29 (27 December 2026)
+
+- **The original's scenic spots are back:** courses now show the special scenery the original drew here and there, which was
+  missing until now. Look for pots of gold in Ireland, a vineyard round Spain's barn, bones, cacti and rock arches in the
+  desert, and flowering trees, roses, grasses and wildflowers elsewhere. Links courses get their yellow gorse too. Golfers
+  who admire a pot of gold, a vineyard, a statue or a dolphin now call it by its name.
+- **Las Vegas's bonus works:** the "Fun, Fun, Fun" the property is sold with never reached a golfer in the original, because
+  of a bug. With *Fix the original game's bugs* on, one golfer of every pair now arrives in a better mood.
+- **Softer sunlight on trees and buildings** (Enhanced graphics): the side facing a low sun no longer glows along its edge.
+  It is still warmer and a little brighter than the shaded side.
+- **Steady water while zooming** (Enhanced graphics): the waves, the light on the bottom and the rain's rings now keep
+  their place and size on the lake. Before, the whole pattern slid and stretched as you zoomed, and the sparkle turned into
+  big flickering dots far out. Ducks, reeds and lily pads fade away in the distance instead of popping in and out.
+- **Rivers and waterfalls while zooming**: the rocks on a river's banks no longer get thin green boxes round them as you zoom
+  out in Enhanced graphics, and no waterfall goes missing or jumps.
+- **Waterfalls that fit the land** (Enhanced graphics): each waterfall now pours over the real step between two waters, from the
+  upper one to the lower, whatever its height. Low steps have falling water too, foam and rings no longer run up the banks,
+  and the rock at the corner stands beside the water instead of in front of it.
+- **Putting greens keep their grass:** the pattern on a putting green no longer changes when a game is saved and loaded.
+- **The right shadows after loading a game** (Enhanced graphics): with the time of day on, golfers and other things could
+  cast the shadow of something else after another game was loaded.
+- **A damaged settings file no longer loses your preferences** (#342): settings are now saved in one step, so the game being
+  closed half-way or the storage filling up leaves the old ones whole. The game also keeps a copy, goes back to it if the
+  settings file ever does not read, and tells you. The damaged file is kept too.
+
 ## 0.9.28 (23 December 2026)
 
 - **Sunlit trees and buildings** (Enhanced graphics): the bright side of trees and buildings now turns with the sun. At

@@ -107,6 +107,11 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="0.9.29" date="2026-12-27">
+      <description>
+        <p>The original's scenic spots are drawn at last: pots of gold in Ireland, vineyards in Spain, bones and rock arches in the desert, and gorse on Links courses. Enhanced graphics: the water's pattern stays steady as you zoom, waterfalls fit the land, and sunlight on trees and buildings is softer. A putting green keeps its grass when a game is loaded. A damaged settings file no longer loses your preferences.</p>
+      </description>
+    </release>
     <release version="0.9.28" date="2026-12-23">
       <description>
         <p>Enhanced graphics: trees and buildings are lit from the sun's side, lamps and lit windows shine on the water, buildings are mirrored properly in it, and shadows end where your land does and ripple on water. It is faster when zoomed part of the way out, and shows the whole day the first time you switch it on. Golfers' faces match the news beside a message and are bigger when you point at one. A preset now stays a preset when you update.</p>

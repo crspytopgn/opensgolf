@@ -266,7 +266,7 @@ impl App {
                             }
                         } else if ty == sg_core::course::t::WATER {
                             if theme == 1 {
-                                items.push((a, b, "Scenic/Desert Water Rock".to_string(), 0, 0, false));
+                                items.push((a, b, "Scenic/Desert Water Rock".to_string(), 0, (a - 2 * b) & 3, false));
                             } else {
                                 items.push((a, b, format!("Scenic/{}", SPRAYS[theme]), tick, 0, false));
                             }
@@ -285,7 +285,9 @@ impl App {
             // they go with the ground overlays, under every sorted sprite
             let rot = 2 * ((self.rot / 90.0).round() as i32).rem_euclid(4);
             let ez = self.exe_zoom();
-            let z = if ez >= 3.0 {
+            // (a camera that eases or stands between the levels takes the closest one's, so that no fall jumps or goes missing
+            // as it zooms)
+            let z = if ez >= 3.0 || self.air_scale().is_some() {
                 4
             } else if ez >= 1.5 {
                 2
@@ -295,9 +297,21 @@ impl App {
             // (by the camera's own zoom: the nearest level's put them off the water at the smooth camera's in-between zooms
             // and past the original's closest)
             let k = self.view_zoom() / ZOOM_UNIT / z as f32;
+            // Enhanced graphics draw the falls on the very steps they pour over; the original's stand as pictures of two
+            // heights, whatever the step
+            let fit = crate::fx::active();
+            self.falls_fitted = fit;
             for a in 0..sg_core::course::n() {
                 for b in 0..sg_core::course::n() {
-                    for f in sg_core::decor::waterfalls(&self.course, a, b, rot, z) {
+                    let falls = sg_core::decor::waterfalls(&self.course, a, b, rot, z);
+                    if fit {
+                        self.fitted_falls(&falls, (a, b), rot, theme as u8, &wpal, tick, &mut add);
+                        // (their spray stays where the original puts it, on the pool)
+                    }
+                    for f in falls {
+                        if fit && matches!(f.sprite, 0x237 | 0x238) {
+                            continue;
+                        }
                         let Some(file) = sg_core::decor::fall_file(f.sprite, theme as u8) else { continue };
                         let body = self.sprite_for(&format!("{file}.flc"), false, Some(&wpal));
                         let n = self.frames_of(body);
@@ -326,6 +340,69 @@ impl App {
 }
 
 impl App {
+    /// The falls of water tile (a, b), each stretched over its step from the upper water to the lower.
+    fn fitted_falls(
+        &mut self,
+        falls: &[sg_core::decor::Fall],
+        (a, b): (i32, i32),
+        rot: i32,
+        theme: u8,
+        pal: &str,
+        tick: i32,
+        add: &mut Vec<Prop>,
+    ) {
+        for f in falls {
+            // one towards the camera goes with its spray, so that the lowest steps, which the original gives a spray only,
+            // have their water too
+            let (sprite, tall) = match (f.sprite, f.view) {
+                (0x23b, _) => (0x237, false),
+                (0x23c, _) => (0x238, true),
+                (0x237, 2 | 3) => (0x237, false),
+                _ => continue,
+            };
+            let across = sg_core::decor::fall_across(a, b, rot, f.view);
+            let level = |app: &App, (a, b): (i32, i32)| {
+                let (x, z) = app.terrain.tile_centre(a, b);
+                [x, app.terrain.height_at(x, z), z]
+            };
+            let (own, other) = (level(self, (a, b)), level(self, across));
+            let (upper, lower) = (own[1].max(other[1]), own[1].min(other[1]));
+            if upper - lower < 0.5 {
+                continue;
+            }
+            // half the edge between the two tiles, towards the screen's right
+            let (dx, dz) = ((other[0] - own[0]) * 0.5, (other[2] - own[2]) * 0.5);
+            let side = if dz * self.mv[0] - dx * self.mv[8] >= 0.0 { 1.0 } else { -1.0 };
+            let (lip, foot, drop) = match (f.view, tall) {
+                // away from the camera only the crest shows, at its own size (an art pixel of height is a fifth of a step)
+                (2 | 3, _) => (-13.0, -8.0, sg_core::terrain::HEIGHT_STEP),
+                (_, false) => (-14.0, 1.0, upper - lower),
+                (_, true) => (-33.0, 4.0, upper - lower),
+            };
+            let fit = crate::app::FallFit {
+                mid: [own[0] + dx, upper, own[2] + dz],
+                along: [dz * side, -dx * side],
+                drop,
+                lip,
+                foot,
+                down: f.view & 1 == 0,
+            };
+            let Some(file) = sg_core::decor::fall_file(sprite, theme) else { continue };
+            let body = self.sprite_for(&format!("{file}.flc"), false, Some(pal));
+            let n = self.frames_of(body);
+            add.push(Prop {
+                x: own[0],
+                z: own[2],
+                body,
+                frame: (7 * a + tick).rem_euclid(n.max(1)),
+                view: Some(f.view),
+                flat: true,
+                fall: Some(fit),
+                ..Default::default()
+            });
+        }
+    }
+
     /// The glints on the water (0x411574), drawn straight onto the frame in the tile loop: at the closest zoom, on each water
     /// tile on the screen that wins a 2 in 3 toss every frame, k = (tick / 2 - 9 y - 11 x) & 31 picks a 5 frame twinkle out of
     /// every 64 frames, one pixel on the line through the tile's centre, (tick + 17 y) % (8 * zoom) pixels from the tile's
@@ -338,6 +415,12 @@ impl App {
         }
         let s = crate::ui::Screen::new(self.draw_w, self.draw_h);
         let ez = self.exe_zoom().round() as i32;
+        // with a camera that stands between the original's levels or past them they are the size the art is, and come up
+        // gradually as it nears (the original's own views: a whole pixel, at the closest zoom only)
+        let (size, seen) = match self.air_scale() {
+            Some(_) => (self.art_scale(), ((self.art_scale() - 0.6) / 0.4).clamp(0.0, 1.0)),
+            None => (1.0, if ez < 4 { 0.0 } else { 1.0 }),
+        };
         let tick = self.game_tick as i32;
         for x in 0..self.terrain.w {
             for y in 0..self.terrain.h {
@@ -348,14 +431,16 @@ impl App {
                 if self.behind_land(x, y) > sg_core::terrain::HEIGHT_STEP {
                     continue;
                 }
-                if self.look_rng.below(3) == 0 || ez < 4 {
+                if self.look_rng.below(3) == 0 || seen <= 0.0 {
                     continue;
                 }
                 let k = (tick / 2 - 9 * y - 11 * x) & 31;
                 if k < 5 {
-                    let w = 8 * ez;
-                    let px = (sx - w as f32).floor() + ((tick + 17 * y) % w) as f32;
-                    s.fill(g, px, sy.floor(), 1.0, 1.0, crate::info_ui::c15(COLOURS[k as usize]));
+                    const W: i32 = 32; // 8 * zoom, at the closest
+                    let px = (sx - W as f32 * size).floor() + ((tick + 17 * y) % W) as f32 * size;
+                    let mut c = crate::info_ui::c15(COLOURS[k as usize]);
+                    c[3] *= seen;
+                    s.fill(g, px, sy.floor(), size, size, c);
                 }
             }
         }
@@ -416,7 +501,24 @@ impl App {
                 // Enhanced graphics only: the time of day, rain and clouds tint them like the other pre-lit pictures
                 // (fx_light.rs); untinted they shone white in a storm or at dusk
                 let tint = if fx { self.fx_sprite_tint(cx, cz, false) } else { None };
-                for r in sg_core::decor::bank_rocks(&self.course, a, b, rot, theme) {
+                // the rock at the tile's back corner stands half before a waterfall that comes in on one side of it: with the
+                // falls on their steps it stands beside the water, along the bank on the other side
+                let aside = if self.falls_fitted {
+                    let falls = sg_core::decor::waterfalls(&self.course, a, b, rot, 4);
+                    let pours = |view: i32| falls.iter().any(|f| matches!(f.sprite, 0x23b | 0x23c) && f.view == view);
+                    pours(1) as i32 - pours(0) as i32
+                } else {
+                    0
+                };
+                for mut r in sg_core::decor::bank_rocks(&self.course, a, b, rot, theme) {
+                    if aside != 0 && (r.dx, r.dy) == (0, -20) {
+                        // (no bank there, only more water: no rock)
+                        let (na, nb) = sg_core::decor::fall_across(a, b, rot, if aside > 0 { 0 } else { 1 });
+                        if self.course.ty_at(na, nb) == sg_core::course::t::WATER {
+                            continue;
+                        }
+                        (r.dx, r.dy) = (16 * aside, -10);
+                    }
                     let (x, y, w, h) = r.sheet;
                     // behind a cliff's top, more than half of it hidden
                     let hidden = if hidden > 0.0 && down.abs() > 1e-6 {
@@ -452,5 +554,21 @@ impl App {
             }
         }
         out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_fall_reaches_from_the_upper_water_to_the_lower() {
+        for (down, drop) in [(true, 15.0), (false, 90.0)] {
+            let f = crate::app::FallFit { mid: [500.0, 60.0, 300.0], along: [50.0, 0.0], drop, lip: -14.0, foot: 1.0, down };
+            let tilt = if down { 10.0 } else { -10.0 };
+            for side in [-1.0f32, 0.0, 1.0] {
+                // the lip lies along the step's edge at the upper water, the foot right under it at the lower
+                assert_eq!(f.at(16.0 * side, -14.0 + tilt * side), [500.0 + 50.0 * side, 60.0, 300.0]);
+                assert_eq!(f.at(16.0 * side, 1.0 + tilt * side), [500.0 + 50.0 * side, 60.0 - drop, 300.0]);
+            }
+        }
     }
 }

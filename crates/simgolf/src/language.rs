@@ -11,25 +11,16 @@ use std::path::PathBuf;
 /// The settings file's key for the language code.
 const KEY: &str = "language";
 
-fn settings() -> serde_json::Value {
-    sg_core::fsutil::read_file(save_dir().join(crate::hd::SETTINGS_FILE))
-        .and_then(|d| serde_json::from_slice::<serde_json::Value>(&d).ok())
-        .filter(|v| v.is_object())
-        .unwrap_or_else(|| serde_json::json!({}))
-}
-
 /// The language code saved in the settings file ("en" when there is none).
 pub fn saved() -> String {
-    settings()[KEY].as_str().filter(|c| valid_code(c)).unwrap_or("en").to_string()
+    crate::settings_file::read()[KEY].as_str().filter(|c| valid_code(c)).unwrap_or("en").to_string()
 }
 
 /// Saves the language code in the settings file, keeping the other settings.
 pub fn save(code: &str) {
-    let mut v = settings();
+    let mut v = crate::settings_file::read();
     v[KEY] = serde_json::Value::from(code);
-    if let Ok(s) = serde_json::to_string_pretty(&v) {
-        sg_core::fsutil::write_file(save_dir().join(crate::hd::SETTINGS_FILE), s.as_bytes());
-    }
+    crate::settings_file::write(&v);
 }
 
 /// A language code is letters, digits, '-' and '_' ("de", "pt_BR"), so it can name a file safely.

@@ -157,22 +157,13 @@ fn key_of(path: &Path) -> Option<String> {
 
 /// The graphics mode saved in the settings file (false = Classic, also when there is no file).
 pub fn saved_choice() -> bool {
-    sg_core::fsutil::read_file(crate::app::save_dir().join(SETTINGS_FILE))
-        .and_then(|d| serde_json::from_slice::<serde_json::Value>(&d).ok())
-        .map(|v| v["graphics"] == "hd")
-        .unwrap_or(false)
+    crate::settings_file::read()["graphics"] == "hd"
 }
 
 fn save_choice(hd: bool) {
-    let path = crate::app::save_dir().join(SETTINGS_FILE);
-    let mut v = sg_core::fsutil::read_file(&path)
-        .and_then(|d| serde_json::from_slice::<serde_json::Value>(&d).ok())
-        .filter(|v| v.is_object())
-        .unwrap_or_else(|| serde_json::json!({}));
+    let mut v = crate::settings_file::read();
     v["graphics"] = serde_json::Value::from(if hd { "hd" } else { "classic" });
-    if let Ok(s) = serde_json::to_string_pretty(&v) {
-        sg_core::fsutil::write_file(&path, s.as_bytes());
-    }
+    crate::settings_file::write(&v);
 }
 
 impl App {
@@ -421,10 +412,11 @@ pub fn load_pcx(g: &mut Gfx, path: &Path, magenta_key: bool, key_rgb: Option<u32
 pub fn load_pcx_classic_key(g: &mut Gfx, path: &Path) -> Option<Image> {
     let p = pack()?;
     let (mut img, w, h) = p.image(&key_of(path)?)?;
-    let low = decode_pcx(&sg_core::fsutil::read_file(path)?).ok()?;
+    let mut low = decode_pcx(&sg_core::fsutil::read_file(path)?).ok()?;
     if low.w != w || low.h != h || img.w != w * p.scale || img.h != h * p.scale {
         return None;
     }
+    crate::ui::clear_rock_frames(&mut low);
     let (s, pw, wu, hu) = (p.scale as usize, img.w as usize, w as usize, h as usize);
     let key = |k: usize| low.px[k * 4..k * 4 + 3] == [255, 0, 255];
     // the colour a clear pixel carries: a neighbouring opaque pixel's, so the filtering of the HD texture blends the rock's

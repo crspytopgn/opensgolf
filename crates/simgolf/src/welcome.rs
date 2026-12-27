@@ -288,16 +288,9 @@ thread_local! {
     static AT_START: RefCell<Option<serde_json::Value>> = const { RefCell::new(None) };
 }
 
-fn settings_json() -> serde_json::Value {
-    sg_core::fsutil::read_file(crate::app::save_dir().join(crate::hd::SETTINGS_FILE))
-        .and_then(|d| serde_json::from_slice::<serde_json::Value>(&d).ok())
-        .filter(|v| v.is_object())
-        .unwrap_or_else(|| serde_json::json!({}))
-}
-
 /// At the very start, before anything writes settings.json: what it holds (a new player has none).
 pub fn note_first_start() {
-    let v = settings_json();
+    let v = crate::settings_file::read();
     AT_START.with(|c| *c.borrow_mut() = Some(v));
 }
 
@@ -334,7 +327,7 @@ pub fn init(scripted: bool) -> State {
     if scripted {
         return State::default();
     }
-    let v = AT_START.with(|c| c.borrow().clone()).unwrap_or_else(settings_json);
+    let v = AT_START.with(|c| c.borrow().clone()).unwrap_or_else(crate::settings_file::read);
     let (welcome_due, news) = decide(&v, now);
     if welcome_due {
         // still a new player if the game is closed before the box shows
@@ -349,7 +342,7 @@ pub fn init(scripted: bool) -> State {
 
 /// settings.json as it was when the game started (a new player has none): what the launcher decides on (launcher.rs).
 pub fn settings_at_start() -> serde_json::Value {
-    AT_START.with(|c| c.borrow().clone()).unwrap_or_else(settings_json)
+    AT_START.with(|c| c.borrow().clone()).unwrap_or_else(crate::settings_file::read)
 }
 
 impl State {
@@ -378,7 +371,7 @@ impl State {
             Ok(d) if use_remote(&d) => {
                 sg_core::fsutil::write_file(crate::app::save_dir().join(REMOTE_FILE), &d);
                 if !self.shown && !self.welcome_due && !self.forced {
-                    let v = AT_START.with(|c| c.borrow().clone()).unwrap_or_else(settings_json);
+                    let v = AT_START.with(|c| c.borrow().clone()).unwrap_or_else(crate::settings_file::read);
                     self.news = decide(&v, env!("CARGO_PKG_VERSION")).1;
                     self.news_due = self.news.is_some();
                 }
@@ -391,11 +384,9 @@ impl State {
 
 /// Writes `key` into settings.json, keeping its other keys.
 fn save(key: &str, val: serde_json::Value) {
-    let mut v = settings_json();
+    let mut v = crate::settings_file::read();
     v[key] = val;
-    if let Ok(t) = serde_json::to_string_pretty(&v) {
-        sg_core::fsutil::write_file(crate::app::save_dir().join(crate::hd::SETTINGS_FILE), t.as_bytes());
-    }
+    crate::settings_file::write(&v);
 }
 
 /// The first box's choices, in order: the presets (`Preset::ALL`), each with its line and the note under it.

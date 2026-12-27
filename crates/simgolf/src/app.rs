@@ -145,6 +145,34 @@ pub struct Prop {
     /// The building picture whose shape an overlay (a waving flag, a lit sign) or the lot under it is reshaped by, so that
     /// it stays where it is on the building instead of being read as standing on (or being) the ground by itself.
     pub shape_of: Option<usize>,
+    /// A waterfall drawn on the step it pours over, from the upper water to the lower, instead of as a standing picture.
+    pub fall: Option<FallFit>,
+}
+
+/// Where a waterfall's picture goes on the land (wild_ui.rs `fit_fall`): `mid` the middle of the step's edge at the upper
+/// water's level, `along` from there to the edge's right end on the screen, `drop` how far down the picture's water from its
+/// lip to its foot reaches, all in world units; `lip` and `foot` the rows of those two at the picture's middle, down from
+/// its anchor.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FallFit {
+    pub mid: [f32; 3],
+    pub along: [f32; 2],
+    pub drop: f32,
+    pub lip: f32,
+    pub foot: f32,
+    /// The lip runs down to the right (views 0 and 2) or up.
+    pub down: bool,
+}
+
+impl FallFit {
+    /// The place on the land of the picture's point `x` pixels right of its anchor and `y` down.
+    pub fn at(&self, x: f32, y: f32) -> [f32; 3] {
+        // half a tile's edge is 16 of the art's pixels across, and its lip falls or rises by 10 on them
+        let along = x / 16.0;
+        let row = y - along * if self.down { 10.0 } else { -10.0 };
+        let down = (row - self.lip) / (self.foot - self.lip) * self.drop;
+        [self.mid[0] + self.along[0] * along, self.mid[1] - down, self.mid[2] + self.along[1] * along]
+    }
 }
 
 impl Default for Prop {
@@ -186,6 +214,7 @@ impl Default for Prop {
             mirror: false,
             foot: 0.0,
             shape_of: None,
+            fall: None,
         }
     }
 }
@@ -868,6 +897,8 @@ pub struct App {
     pub tool_tiles: [Image; 4],
     /// The rocks the frame stands along water banks (cliffs01.pcx, cut by 0x445970; see wild_ui's bank rocks).
     pub cliffs: Image,
+    /// The waterfalls are drawn on their steps (wild_ui.rs `fitted_falls`), and the bank rocks stand clear of them.
+    pub falls_fitted: bool,
     pub world_base: Image,
     /// The main screen's course badge and rating pills (Interface/courseinfo.pcx with its alpha sheet).
     pub hud_art: Image,
@@ -1236,6 +1267,7 @@ impl App {
             red_tex: HashMap::new(),
             tool_tiles: [Image::default(); 4],
             cliffs: Image::default(),
+            falls_fitted: false,
             world_base: Image::default(),
             hud_art: Image::default(),
             hud: Default::default(),
@@ -2702,6 +2734,7 @@ impl App {
         self.beds.forget();
         self.hd.sprites.clear();
         self.pack_art.clear();
+        self.fx_forget_sprites(g);
         for (_, t) in self.red_tex.drain() {
             g.ctx.delete_texture(t);
         }
@@ -3052,6 +3085,7 @@ impl App {
             // the exe holds a sandbox's cash at 10000 units every frame
             self.econ.cash = 10000.0 * Economy::UNIT;
         }
+        self.club.las_vegas = self.land.as_ref().is_some_and(|l| l.slot.property == land::P_LAS_VEGAS);
         self.club.island = self.land.as_ref().map(|l| l.slot.record().coast == 2).unwrap_or(false);
         // every tract bought (docs/FIXES.md 18): the commissioner stops coming (vips.rs `vip_check`), and an approval
         // given before the last tract was bought is let go, as there is nothing left to buy
@@ -5693,6 +5727,21 @@ impl App {
                         draws.push((a, b, d));
                     }
                 }
+                // the scenery of a scenic spot, and a Links course's gorse
+                if f & 0x100 != 0 {
+                    if f & 0x1000 == 0 {
+                        for d in sg_core::decor::scenic_spot(land.ty[i], exe_theme, land.slot.property, a, b) {
+                            draws.push((a, b, d));
+                        }
+                    }
+                } else if exe_theme == 3 && land.ty[i] == land::T_BRUSH {
+                    let (d, size) = sg_core::decor::gorse(a, b);
+                    let n = self.props.len();
+                    self.push_decor(a, b, d, true, false);
+                    if let Some(p) = self.props.get_mut(n) {
+                        (p.scale, p.scenic) = (size, true);
+                    }
+                }
             }
         }
         if bent {
@@ -5701,9 +5750,11 @@ impl App {
         for (a, b, d) in draws {
             let n = self.props.len();
             self.push_decor(a, b, d, true, false);
-            // a scenic tree, the willow, and the flowers at their foot (decor::ornamental): hidden by the clear view
-            if self.props.len() > n && (d.sprite == 0xf9 || d.sprite == 0xfc || (0x12f..=0x135).contains(&d.sprite)) {
-                self.props[n].scenic = true;
+            // a scenic tree, the willow, the flowers at their foot (decor::ornamental) and a scenic spot's plants: hidden by
+            // the clear view
+            if let Some(p) = self.props.get_mut(n) {
+                p.scenic = sg_core::decor::is_plant(d.sprite);
+                p.flat = sg_core::decor::lies_flat(d.sprite);
             }
             // the beds go straight onto the frame in the exe's tile loop, under the queued sprites
             if (0x1a2..=0x1b3).contains(&d.sprite) && self.props.len() > n {

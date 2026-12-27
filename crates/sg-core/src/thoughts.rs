@@ -145,16 +145,21 @@ pub fn feature(c: &Course, a: i32, b: i32, theme: u8) -> String {
         .into();
     }
     match crate::land::class(t) {
+        // the two properties whose own scenery has a name (0x4079fe, 0x4078be)
+        4 if t == 4 && c.property == crate::land::P_IRELAND => tr("STR_THOUGHT_FEATURE_POT_OF_GOLD").into(),
         4 if t == 4 => {
             if theme == 1 { tr("STR_THOUGHT_FEATURE_MYSTERIOUS_BONES") } else { tr("STR_THOUGHT_FEATURE_ORNAMENTAL_GRASS") }.into()
         }
         4 if t == 10 => if theme == 1 { tr("STR_THOUGHT_FEATURE_ROCK_FORMATION") } else { tr("STR_THOUGHT_FEATURE_SCENIC_TREE") }.into(),
         4 if t == 12 => if theme == 1 { tr("STR_THOUGHT_FEATURE_NATURAL_BRIDGE") } else { tr("STR_THOUGHT_FEATURE_ROCK_FORMATION") }.into(),
+        4 if c.property == crate::land::P_SPAIN => tr("STR_THOUGHT_FEATURE_VINEYARD").into(),
         4 => tr("STR_THOUGHT_FEATURE_ROSE_BUSH").into(),
         7 => tr("STR_THOUGHT_FEATURE_RHODODENDRON").into(),
         12 => tr("STR_THOUGHT_FEATURE_ROCK_FORMATION").into(),
+        13 if t == 15 && theme != 1 => tr("STR_THOUGHT_FEATURE_STATUE").into(),
         13 => if theme == 1 { tr("STR_THOUGHT_FEATURE_SCENIC_CACTUS") } else { tr("STR_THOUGHT_FEATURE_SCENIC_TREE") }.into(),
         17 if fl & f::PATH != 0 => tr("STR_THOUGHT_FEATURE_SCENIC_BRIDGE").into(),
+        17 if t == 17 && crate::wildlife::off_shore(c, a, b) => tr("STR_THOUGHT_FEATURE_DOLPHIN").into(),
         17 => if theme == 1 { tr("STR_THOUGHT_FEATURE_ROCK_FORMATION") } else { tr("STR_THOUGHT_FEATURE_FOUNTAIN") }.into(),
         18 => tr("STR_THOUGHT_FEATURE_FOUNTAIN").into(),
         _ => tr("STR_THOUGHT_FEATURE_WILDFLOWER").into(),
@@ -769,5 +774,32 @@ mod tests {
         assert_eq!(feature_at(&c, b + crate::course::n() * a, 0), "scenic tree");
         c.objects[0].sub = 2;
         assert_eq!(feature_at(&c, loc, 0), "Civil War cannon");
+    }
+
+    /// Ireland's pots of gold, Spain's vineyards, the statue among palms and San Diego's dolphins have their own names
+    /// (0x407700); elsewhere the same ground has grasses, roses and fountains.
+    #[test]
+    fn a_place_s_own_scenery_has_its_name() {
+        use crate::land::{P_IRELAND, P_SPAIN};
+        let mut c = Course::default();
+        let i = crate::course::idx(20, 20);
+        let mut name = |ty: u8, property: usize, theme: u8| {
+            c.ty[i] = ty;
+            c.flags[i] = crate::course::f::SCENIC;
+            c.property = property;
+            feature(&c, 20, 20, theme)
+        };
+        assert_eq!(name(4, P_IRELAND, 3), "Pot o'Gold");
+        assert_eq!(name(4, P_SPAIN, 3), "ornamental grass");
+        assert_eq!(name(11, P_SPAIN, 3), "vineyard");
+        assert_eq!(name(11, P_IRELAND, 3), "rose bush");
+        assert_eq!(name(15, 5, 2), "statue");
+        assert_eq!(name(15, 4, 1), "scenic cactus");
+        // (a lone water tile is all shore)
+        assert_eq!(name(17, 1, 0), "fountain");
+        for k in 0..8 {
+            c.ty[crate::course::idx(20 + crate::geom::DX[k], 20 + crate::geom::DY[k])] = 17;
+        }
+        assert_eq!(feature(&c, 20, 20, 0), "dolphin");
     }
 }

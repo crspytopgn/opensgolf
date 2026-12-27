@@ -433,29 +433,13 @@ impl State {
     }
 }
 
-/// settings.json in the save folder.
-fn settings_path() -> std::path::PathBuf {
-    let mut p = crate::app::save_dir();
-    p.push(crate::hd::SETTINGS_FILE);
-    p
-}
-
-fn settings_json() -> serde_json::Value {
-    sg_core::fsutil::read_file(settings_path())
-        .and_then(|d| serde_json::from_slice::<serde_json::Value>(&d).ok())
-        .filter(|v| v.is_object())
-        .unwrap_or_else(|| serde_json::json!({}))
-}
-
 /// Saves the record into settings.json, keeping its other keys.
 fn save(r: &Record) {
-    let mut v = settings_json();
+    let mut v = crate::settings_file::read();
     if let Ok(e) = serde_json::to_value(r) {
         v[SETTINGS_KEY] = e;
     }
-    if let Ok(t) = serde_json::to_string_pretty(&v) {
-        sg_core::fsutil::write_file(settings_path(), t.as_bytes());
-    }
+    crate::settings_file::write(&v);
 }
 
 /// Whether a test hook is set (any SG_* variable but the log's own). The browser has no environment (reading it panics
@@ -478,7 +462,7 @@ fn log_hook() -> bool {
 /// At start up, after the support reminder's clock (`played`): the saved record, the run's mode (`scripted`: --png,
 /// --time or --screen), the start count, and after it the kept seconds and earlier runs' last counts.
 pub fn init(played: f64, scripted: bool) -> State {
-    let record = tidy(serde_json::from_value(settings_json()[SETTINGS_KEY].clone()).unwrap_or_default());
+    let record = tidy(serde_json::from_value(crate::settings_file::read()[SETTINGS_KEY].clone()).unwrap_or_default());
     let log = log_hook();
     let scripted = scripted || cfg!(test) || test_hooks();
     let base = mode(AVAILABLE, false, log, scripted);

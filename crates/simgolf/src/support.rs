@@ -148,16 +148,9 @@ pub struct State {
     forced: bool,
 }
 
-fn settings_json() -> serde_json::Value {
-    sg_core::fsutil::read_file(crate::app::save_dir().join(crate::hd::SETTINGS_FILE))
-        .and_then(|d| serde_json::from_slice::<serde_json::Value>(&d).ok())
-        .filter(|v| v.is_object())
-        .unwrap_or_else(|| serde_json::json!({}))
-}
-
 /// At start up: the saved record (SG_PLAYTIME sets its play time) and the SG_SUPPORT hook.
 pub fn init() -> State {
-    let mut record: Record = serde_json::from_value(settings_json()[SETTINGS_KEY].clone()).unwrap_or_default();
+    let mut record: Record = serde_json::from_value(crate::settings_file::read()[SETTINGS_KEY].clone()).unwrap_or_default();
     if let Some(s) = std::env::var("SG_PLAYTIME").ok().and_then(|v| v.trim().parse::<f64>().ok()) {
         record.played = s.max(0.0);
     }
@@ -167,16 +160,14 @@ pub fn init() -> State {
 
 /// Saves the record into settings.json, keeping its other keys.
 fn save(r: &Record) {
-    let mut v = settings_json();
+    let mut v = crate::settings_file::read();
     let mut r = r.clone();
     r.played = r.played.floor();
     r.asked_at = r.asked_at.floor();
     if let Ok(e) = serde_json::to_value(&r) {
         v[SETTINGS_KEY] = e;
     }
-    if let Ok(t) = serde_json::to_string_pretty(&v) {
-        sg_core::fsutil::write_file(crate::app::save_dir().join(crate::hd::SETTINGS_FILE), t.as_bytes());
-    }
+    crate::settings_file::write(&v);
 }
 
 /// Opens the support page (a new tab in the browser, the system's browser elsewhere); false when none could be opened.

@@ -53,33 +53,22 @@ thread_local! {
     static SETTINGS: RefCell<Option<Settings>> = const { RefCell::new(None) };
 }
 
-fn path() -> std::path::PathBuf {
-    crate::app::save_dir().join(crate::hd::SETTINGS_FILE)
-}
-
-fn settings_json() -> serde_json::Value {
-    sg_core::fsutil::read_file(path())
-        .and_then(|d| serde_json::from_slice::<serde_json::Value>(&d).ok())
-        .filter(|v| v.is_object())
-        .unwrap_or_else(|| serde_json::json!({}))
-}
-
 /// The settings in use (read from settings.json the first time).
 pub fn get() -> Settings {
     SETTINGS.with(|c| {
-        c.borrow_mut().get_or_insert_with(|| serde_json::from_value(settings_json()[SETTINGS_KEY].clone()).unwrap_or_default()).clone()
+        c.borrow_mut()
+            .get_or_insert_with(|| serde_json::from_value(crate::settings_file::read()[SETTINGS_KEY].clone()).unwrap_or_default())
+            .clone()
     })
 }
 
 /// Saves the settings into settings.json, keeping its other keys.
 pub fn save(s: Settings) {
-    let mut v = settings_json();
+    let mut v = crate::settings_file::read();
     if let Ok(c) = serde_json::to_value(&s) {
         v[SETTINGS_KEY] = c;
     }
-    if let Ok(t) = serde_json::to_string_pretty(&v) {
-        sg_core::fsutil::write_file(path(), t.as_bytes());
-    }
+    crate::settings_file::write(&v);
     SETTINGS.with(|c| *c.borrow_mut() = Some(s));
 }
 
