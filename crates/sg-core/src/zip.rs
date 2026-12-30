@@ -1,14 +1,52 @@
 //! A small reader for .zip files, enough for content packs (docs/MODDING.md): the central directory, and entries that are
-//! stored, deflated, Deflate64 (crate::inflate64), BZip2, LZMA or PPMd (crate::unpack). The whole archive is kept in
-//! memory (packs are small, and in a browser it is already in memory).
-use std::collections::BTreeMap;
+//! stored, deflated, Deflate64 (crate::inflate64), BZip2, LZMA or PPMd (crate::unpack). The archive is in memory
+//! ([`Zip::open`]), or stays on the disk and its entries are read from there when they are asked for ([`Zip::open_file`]).
+use std::borrow::Cow;
+use std::collections::{BTreeMap, HashMap};
+
+/// Where the archive's bytes are.
+enum Data {
+    Memory(Vec<u8>),
+    /// The open file and its length.
+    #[cfg(not(target_arch = "wasm32"))]
+    File(std::sync::Mutex<std::fs::File>, usize),
+}
+
+impl Data {
+    fn len(&self) -> usize {
+        match self {
+            Data::Memory(d) => d.len(),
+            #[cfg(not(target_arch = "wasm32"))]
+            Data::File(_, n) => *n,
+        }
+    }
+
+    /// The `n` bytes at `at`; None when they are not all there.
+    fn get(&self, at: usize, n: usize) -> Option<Cow<'_, [u8]>> {
+        let end = at.checked_add(n).filter(|&e| e <= self.len())?;
+        match self {
+            Data::Memory(d) => Some(Cow::Borrowed(&d[at..end])),
+            #[cfg(not(target_arch = "wasm32"))]
+            Data::File(f, _) => {
+                use std::io::{Read, Seek, SeekFrom};
+                let mut f = f.lock().ok()?;
+                let mut d = vec![0; n];
+                f.seek(SeekFrom::Start(at as u64)).ok()?;
+                f.read_exact(&mut d).ok()?;
+                Some(Cow::Owned(d))
+            }
+        }
+    }
+}
 
 pub struct Zip {
-    data: Vec<u8>,
+    data: Data,
     /// Entry name (as stored, forward slashes) -> (method, compressed size, uncompressed size, local header offset).
     entries: BTreeMap<String, (u16, usize, usize, usize)>,
     /// Entry name -> its Unix permission bits, for entries made on a Unix system (a Mac's `ditto`, Info-ZIP).
     modes: BTreeMap<String, u32>,
+    /// Entry name in lower case -> the name.
+    lower: HashMap<String, String>,
 }
 
 fn u16le(d: &[u8], o: usize) -> Option<usize> {
@@ -64,17 +102,32 @@ pub fn entry_name(raw: &[u8], flags: u16, extra: &[u8]) -> String {
 impl Zip {
     /// Reads the central directory. Errors name what is wrong with the file.
     pub fn open(data: Vec<u8>) -> Result<Zip, String> {
-        if data.len() < 22 {
+        Zip::of(Data::Memory(data))
+    }
+
+    /// The same for an archive that stays on the disk, open for as long as this is kept.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn open_file(path: &std::path::Path) -> Result<Zip, String> {
+        let f = std::fs::File::open(path).map_err(|e| e.to_string())?;
+        let n = f.metadata().map_err(|e| e.to_string())?.len() as usize;
+        Zip::of(Data::File(std::sync::Mutex::new(f), n))
+    }
+
+    fn of(all: Data) -> Result<Zip, String> {
+        if all.len() < 22 {
             return Err("not a zip file (too short)".into());
         }
         // the end of central directory record: the last "PK\5\6" (a comment of up to 64 KiB may follow it)
-        let lowest = data.len().saturating_sub(22 + 0xffff);
-        let eocd = (lowest..=data.len() - 22)
+        let lowest = all.len().saturating_sub(22 + 0xffff);
+        let tail = all.get(lowest, all.len() - lowest).ok_or("cannot read the file")?;
+        let eocd = (0..=tail.len() - 22)
             .rev()
-            .find(|&e| data[e..e + 4] == [0x50, 0x4b, 0x05, 0x06])
+            .find(|&e| tail[e..e + 4] == [0x50, 0x4b, 0x05, 0x06])
             .ok_or("not a zip file (no central directory)")?;
-        let count = u16le(&data, eocd + 10).ok_or("bad zip")?;
-        let mut p = u32le(&data, eocd + 16).ok_or("bad zip")?;
+        let count = u16le(&tail, eocd + 10).ok_or("bad zip")?;
+        let at = u32le(&tail, eocd + 16).ok_or("bad zip")?;
+        let data = (lowest + eocd).checked_sub(at).and_then(|n| all.get(at, n)).ok_or("bad zip")?;
+        let mut p = 0;
         let mut entries = BTreeMap::new();
         let mut modes = BTreeMap::new();
         for _ in 0..count {
@@ -105,12 +158,32 @@ impl Zip {
                 entries.insert(name, (method, csize, usize_, local));
             }
         }
-        Ok(Zip { data, entries, modes })
+        let mut lower = HashMap::new();
+        for n in entries.keys() {
+            lower.entry(n.to_lowercase()).or_insert_with(|| n.clone());
+        }
+        drop((tail, data));
+        Ok(Zip { data: all, entries, modes, lower })
     }
 
     /// The names of the files in the archive (folders are left out), sorted.
     pub fn names(&self) -> impl Iterator<Item = &str> {
         self.entries.keys().map(String::as_str)
+    }
+
+    /// The entry of this name in any case (the first, sorted, when several differ in case alone).
+    pub fn find(&self, name: &str) -> Option<&str> {
+        self.lower.get(&name.to_lowercase()).map(String::as_str)
+    }
+
+    /// Adds `name` as another name of the entry `of`, unless there is one of that name. False when there is no `of`.
+    pub fn link(&mut self, name: &str, of: &str) -> bool {
+        let Some(&e) = self.entries.get(of) else { return false };
+        if self.find(name).is_none() {
+            self.entries.insert(name.to_string(), e);
+            self.lower.insert(name.to_lowercase(), name.to_string());
+        }
+        true
     }
 
     /// An entry's Unix permission bits (0o755 for a program), when the archive was made on a Unix system.
@@ -122,16 +195,17 @@ impl Zip {
     /// or is damaged.
     pub fn read(&self, name: &str) -> Option<Vec<u8>> {
         let &(method, csize, size, local) = self.entries.get(name)?;
-        if self.data.get(local..local + 4)? != [0x50, 0x4b, 0x03, 0x04] {
+        let head = self.data.get(local, 30)?;
+        if head[..4] != [0x50, 0x4b, 0x03, 0x04] {
             return None;
         }
-        let start = local + 30 + u16le(&self.data, local + 26)? + u16le(&self.data, local + 28)?;
-        let body = self.data.get(start..start + csize)?;
+        let start = local + 30 + u16le(&head, 26)? + u16le(&head, 28)?;
+        let body = self.data.get(start, csize)?;
         match method {
-            0 => Some(body.to_vec()),
-            8 => miniz_oxide::inflate::decompress_to_vec_with_limit(body, size.max(1) * 2 + 1024).ok(),
+            0 => Some(body.into_owned()),
+            8 => miniz_oxide::inflate::decompress_to_vec_with_limit(&body, size.max(1) * 2 + 1024).ok(),
             // Deflate64 (Windows' zipper for big files), BZip2, LZMA, PPMd (7-Zip's stronger settings)
-            m => crate::unpack::unpack(m, body, size).ok(),
+            m => crate::unpack::unpack(m, &body, size).ok(),
         }
     }
 }
@@ -194,6 +268,21 @@ mod tests {
         assert_eq!(zip.read("a/gfx/x.png").unwrap(), vec![7u8; 300]);
         assert!(zip.read("missing").is_none());
         assert!(super::Zip::open(b"not a zip at all, sorry, no".to_vec()).is_err());
+    }
+
+    #[test]
+    fn a_zip_on_the_disk_reads_as_one_in_memory() {
+        let dir = std::env::temp_dir().join(format!("opensgolf-zip-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("a.zip");
+        std::fs::write(&p, super::write(&[("a/pack.toml", b"hello"), ("a/gfx/x.png", &[7u8; 300])])).unwrap();
+        let zip = super::Zip::open_file(&p).unwrap();
+        assert_eq!(zip.names().collect::<Vec<_>>(), ["a/gfx/x.png", "a/pack.toml"]);
+        assert_eq!(zip.read("a/gfx/x.png").unwrap(), vec![7u8; 300]);
+        assert!(zip.read("missing").is_none());
+        std::fs::write(&p, b"not a zip at all, sorry, no").unwrap();
+        assert!(super::Zip::open_file(&p).is_err());
+        _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

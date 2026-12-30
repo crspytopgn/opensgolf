@@ -1,7 +1,8 @@
-//! Enhanced graphics' Sunlit trees and buildings (docs/ENHANCED.md; the port's own): the pictures of trees and buildings are
+//! Enhanced graphics' Sunlit trees, buildings and people (docs/ENHANCED.md; the port's own): the pictures of trees and buildings are
 //! drawn lit from the left, whatever the hour. Here each picture is read once for the way its parts face (left, right or
 //! at the viewer), and with the time of day its light is moved: the side turned to the sun brightens and warms, the
 //! side turned away dims and cools, following the same sun as the cast shadows. At midday the picture is the art's own.
+//! Golfers, staff and animals take the same light in fx_figure.rs.
 use crate::app::App;
 use crate::fx_nature::Kind;
 use crate::gfx::Gfx;
@@ -22,7 +23,7 @@ const FRONT: f32 = 0.2;
 /// How much brighter than the art the sunny side gets at most, as a share.
 const MOST_LIGHT: f32 = 0.35;
 
-fn blur(v: &[f32], w: usize, h: usize, r: usize) -> Vec<f32> {
+pub fn blur(v: &[f32], w: usize, h: usize, r: usize) -> Vec<f32> {
     // three box blurs, near enough a Gaussian
     let mut a = v.to_vec();
     let mut b = vec![0.0; a.len()];
@@ -258,6 +259,23 @@ impl Light {
     }
 }
 
+/// What the light `l` changes on a surface facing `n` that the art painted lit from `art`: how much brighter it is, the tint of
+/// that light and what it adds; `hard` is the contrast between the sunny side and the other.
+pub fn change(n: Facing, l: Light, art: [f32; 2], hard: f32) -> (f32, [f32; 3], [f32; 3]) {
+    let lit = n[0] * l.now[0] + FRONT * n[1] * l.now[1];
+    let was = (n[0] * art[0] + FRONT * n[1] * art[1]) * l.sun;
+    let d = (lit - was) * hard;
+    // (the brightening levels off: the outline, turned to the sun the most, must not end up as a glowing rim)
+    let k = if d > 0.0 { 1.0 + MOST_LIGHT * (1.0 - (-1.15 * d / MOST_LIGHT).exp()) } else { 1.0 / (1.0 - 0.5 * d) };
+    // the sunny side's gold and the other's blue, from the sky
+    let g = l.gold * lit.clamp(-1.0, 1.0) * (0.4 + 0.6 * hard);
+    if g > 0.0 {
+        (k, [1.0 + 0.22 * g, 1.0 + 0.05 * g, 1.0 - 0.28 * g], [0.03 * g, 0.015 * g, 0.0])
+    } else {
+        (k, [1.0 + 0.16 * g, 1.0 + 0.07 * g, 1.0 - 0.16 * g], [0.0; 3])
+    }
+}
+
 /// The picture with its light moved from the art's to `l`, `hard` the contrast between the sunny side and the other.
 pub fn relight(img: &Rgba, facing: &[Facing], l: Light, hard: f32) -> Rgba {
     let mut out = img.clone();
@@ -265,18 +283,7 @@ pub fn relight(img: &Rgba, facing: &[Facing], l: Light, hard: f32) -> Rgba {
         if c[3] == 0 {
             continue;
         }
-        let lit = n[0] * l.now[0] + FRONT * n[1] * l.now[1];
-        let was = (n[0] * ART_SUN[0] + FRONT * n[1] * ART_SUN[1]) * l.sun;
-        let d = (lit - was) * hard;
-        // (the brightening levels off: the outline, turned to the sun the most, must not end up as a glowing rim)
-        let k = if d > 0.0 { 1.0 + MOST_LIGHT * (1.0 - (-1.15 * d / MOST_LIGHT).exp()) } else { 1.0 / (1.0 - 0.5 * d) };
-        // the sunny side's gold and the other's blue, from the sky
-        let g = l.gold * lit.clamp(-1.0, 1.0) * (0.4 + 0.6 * hard);
-        let (t, add) = if g > 0.0 {
-            ([1.0 + 0.22 * g, 1.0 + 0.05 * g, 1.0 - 0.28 * g], [0.03 * g, 0.015 * g, 0.0])
-        } else {
-            ([1.0 + 0.16 * g, 1.0 + 0.07 * g, 1.0 - 0.16 * g], [0.0; 3])
-        };
+        let (k, t, add) = change(*n, l, ART_SUN, hard);
         for i in 0..3 {
             let v = c[i] as f32 / 255.0;
             let new = v * k * t[i] + add[i];
@@ -286,6 +293,20 @@ pub fn relight(img: &Rgba, facing: &[Facing], l: Light, hard: f32) -> Rgba {
         }
     }
     out
+}
+
+/// Which way each pixel of a picture `scale` times the size of the classic one faces. The thin edge the classic picture has
+/// no pixel for faces as what it belongs to.
+fn finer(facing: &[Facing], w: usize, scale: usize) -> Vec<Facing> {
+    const NOTHING: Facing = [0.0, 1.0];
+    let h = facing.len() / w.max(1);
+    let near = |i: usize| {
+        let (x, y) = (i % w, i / w);
+        let around = [(x > 0).then(|| i - 1), (x + 1 < w).then_some(i + 1), (y > 0).then(|| i - w), (y + 1 < h).then_some(i + w)];
+        around.into_iter().flatten().map(|j| facing[j]).find(|&f| f != NOTHING).unwrap_or(NOTHING)
+    };
+    let filled: Vec<Facing> = facing.iter().enumerate().map(|(i, &f)| if f == NOTHING { near(i) } else { f }).collect();
+    (0..h * scale).flat_map(|y| filled[y / scale * w..][..w].iter().flat_map(move |&f| std::iter::repeat_n(f, scale))).collect()
 }
 
 /// A picture as lit now.
@@ -326,13 +347,14 @@ fn way(kind: Kind) -> Option<(bool, f32)> {
     match kind {
         Kind::Deciduous | Kind::Blossom | Kind::Conifer | Kind::Palm | Kind::Cactus | Kind::Bush => Some((true, 0.75)),
         Kind::Building => Some((false, 1.0)),
-        Kind::Grass | Kind::Flag | Kind::Other => None,
+        // (a figure's light is laid on as it is drawn: fx_figure.rs)
+        Kind::Figure | Kind::Grass | Kind::Flag | Kind::Other => None,
     }
 }
 
 impl App {
     /// This moment's light as the pictures take it, or None when it is the art's own (midday, no time of day, night).
-    fn fx_picture_light(&self) -> Option<Light> {
+    pub(crate) fn fx_picture_light(&self) -> Option<Light> {
         let s = crate::fx::settings();
         if !s.sunlit || !s.time_of_day {
             return None;
@@ -354,9 +376,6 @@ impl App {
     /// the picture drawn without it: the classic one or the season's.
     pub(crate) fn fx_sunlit(&mut self, g: &mut Gfx, si: usize, frame_index: usize, from: TextureId) -> Option<TextureId> {
         let now = self.fx_picture_light()?;
-        if crate::hd::active() || self.pack_hires(si) {
-            return None;
-        }
         way(self.fx_kind(si))?;
         let key = (si, frame_index);
         let state = &mut self.fx.relight;
@@ -432,12 +451,18 @@ impl App {
                 f
             }
         };
-        state.spent += size;
-        let img = match self.fx_season_picture(si, frame_index) {
-            Some(img) => relight(&img, &facing, now, hard),
-            None => relight(&self.sprites[si].s.frame(frame_index), &facing, now, hard),
+        // (a high-resolution picture faces as the classic one it stands for)
+        let (img, scale) = match self.fx_season_picture(si, frame_index) {
+            Some((img, scale)) => (std::borrow::Cow::Owned(img), scale),
+            None => self.drawn_frame(si, frame_index),
         };
-        let tex = g.texture_passing(&img);
+        let img = if scale > 1 {
+            relight(&img, &finer(&facing, w as usize, scale as usize), now, hard)
+        } else {
+            relight(&img, &facing, now, hard)
+        };
+        self.fx.relight.spent += size * (scale * scale) as usize;
+        let tex = if scale > 1 { g.texture_hd_passing(&crate::gfx::bleed_alpha(&img)) } else { g.texture_passing(&img) };
         self.fx.relight.lit.insert(key, Lit { from, light: now, tex, asked: false });
         Some(tex)
     }

@@ -12,6 +12,8 @@
 use crate::gfx::Vert;
 use std::f32::consts::{FRAC_PI_8, TAU};
 
+pub mod facilities;
+
 const M: f32 = crate::walk::METRE;
 
 /// A colour, opaque.
@@ -109,6 +111,13 @@ struct Build {
 /// The texture coordinate y that marks window glass (the walk shader's material 6, between a golfer's cloths and hair).
 pub const GLASS: f32 = 6.0 * 64.0 + 1.0;
 
+/// The texture coordinates of a part marked as glass. Plain panes light up warm at night; one of a bright colour (a lamp, the
+/// candy houses' mint and pink windows) shines in its own, which the coordinate x tells the shader.
+fn glass_uv(col: Rgb) -> [f32; 2] {
+    let (hi, lo) = (col[0].max(col[1]).max(col[2]), col[0].min(col[1]).min(col[2]));
+    [if hi > 0.85 && hi - lo > 0.3 * hi { 1.0 } else { 0.0 }, GLASS]
+}
+
 fn sub(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
     [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 }
@@ -174,8 +183,9 @@ impl Build {
         if n[0] * out[0] + n[1] * out[1] + n[2] * out[2] < 0.0 {
             n = n.map(|q| -q);
         }
+        let uv = if self.glass { glass_uv(col) } else { [0.0; 2] };
         let vert = |q: [f32; 3]| {
-            let mut v = Vert::new(q[0], q[1], q[2], 0.0, if self.glass { GLASS } else { 0.0 }).col([col[0], col[1], col[2], 1.0]);
+            let mut v = Vert::new(q[0], q[1], q[2], uv[0], uv[1]).col([col[0], col[1], col[2], 1.0]);
             v.normal = n;
             v
         };
@@ -1769,10 +1779,14 @@ fn theme_park(theme: usize) -> Build {
 }
 
 /// The model of an object kind (data.rs OBJECT_IDS) in a theme, if it has one: its triangles in world units about the
-/// footprint's centre, front to +z (facing 0). `variant` (0..4) picks among a kind's looks (the houses' colours).
+/// footprint's centre, front to +z (facing 0). `variant` (0..4) picks among a kind's looks (the houses' colours); the golf
+/// academy's and the mini golf's are `facilities::variant`'s.
 pub fn model(kind: usize, theme: usize, variant: usize) -> Option<Vec<Vert>> {
+    if let Some(b) = facilities::clubhouses::buildings::model(sg_core::data::object_id(kind), variant) {
+        return Some(metres(b));
+    }
     let b = match sg_core::data::object_id(kind) {
-        "clubhouse" => clubhouse(theme),
+        "clubhouse" => facilities::clubhouses::model(variant).unwrap_or_else(|| clubhouse(theme)),
         "pro-shop" => pro_shop(theme),
         "cart-garage" => cart_garage(theme),
         // (the themed kinds: app::THEMES 0 Parkland, 1 Links, 2 Desert, 3 Tropical; land.rs THEMED_NAMES)
@@ -1789,20 +1803,28 @@ pub fn model(kind: usize, theme: usize, variant: usize) -> Option<Vec<Vert>> {
         "driving-range" => driving_range(theme),
         "tv-tower" => tv_tower(theme),
         "tv-booth" => tv_booth(theme),
+        "golf-academy" => facilities::academy(variant),
+        "mini-golf" => facilities::mini_golf(variant),
         _ => return None,
     };
-    Some(
-        b.v.into_iter()
-            .map(|mut v| {
-                v.pos = v.pos.map(|q| q * M);
-                v
-            })
-            .collect(),
-    )
+    Some(metres(b))
+}
+
+/// A model's triangles, from metres to world units.
+fn metres(b: Build) -> Vec<Vert> {
+    b.v.into_iter()
+        .map(|mut v| {
+            v.pos = v.pos.map(|q| q * M);
+            v
+        })
+        .collect()
 }
 
 /// What of a model stops a walk: its main building's half size and centre (world units, facing 0).
-pub fn model_half(kind: usize, theme: usize) -> Option<(f32, f32, f32, f32)> {
+pub fn model_half(kind: usize, theme: usize, variant: usize) -> Option<(f32, f32, f32, f32)> {
+    if let Some((cx, cz, hx, hz)) = facilities::clubhouses::buildings::half(sg_core::data::object_id(kind), variant) {
+        return Some((cx * M, cz * M, hx * M, hz * M));
+    }
     let (cx, cz, hx, hz) = match sg_core::data::object_id(kind) {
         "snack-bar" if theme == 1 => (0.0, -1.25, 8.0, 3.75),
         "swim-club" if theme == 1 => (0.0, -18.0, 16.0, 4.0),
@@ -1825,6 +1847,8 @@ pub fn model_half(kind: usize, theme: usize) -> Option<(f32, f32, f32, f32)> {
         "driving-range" => (0.0, -46.0, 24.0, 4.0),
         "tv-tower" => (0.0, 0.0, 2.2, 2.2),
         "tv-booth" => (0.0, 0.0, 2.4, 1.9),
+        "golf-academy" => (0.0, -13.5, 12.0, 8.0),
+        "mini-golf" => (0.0, 0.0, 5.0, 4.5),
         _ => return None,
     };
     Some((cx * M, cz * M, hx * M, hz * M))
@@ -1865,7 +1889,7 @@ mod tests {
                     let Some(v) = model(kind, theme, variant) else { continue };
                     modelled += 1;
                     assert!(v.len() >= 300 && v.len() % 3 == 0, "kind {kind}");
-                    assert!(model_half(kind, theme).is_some(), "kind {kind}");
+                    assert!(model_half(kind, theme, variant).is_some(), "kind {kind}");
                     for p in &v {
                         assert!(p.pos[0].abs() <= half && p.pos[2].abs() <= half, "kind {kind} theme {theme}: {:?}", p.pos);
                         assert!(p.pos[1] > -2.0 * M && p.pos[1] < 70.0 * M, "kind {kind}");
@@ -1877,6 +1901,88 @@ mod tests {
         let clubhouse = (0..20).find(|&k| sg_core::data::object_id(k) == "clubhouse").unwrap();
         assert!((0..4).all(|t| model(clubhouse, t, 0).is_some()));
         assert!(model(0, 0, 0).is_none());
+    }
+
+    #[test]
+    fn the_golf_academy_and_the_mini_golf_stand_on_their_lots_in_every_world() {
+        for (kind, golf) in [(sg_core::facilities::K_ACADEMY, false), (sg_core::facilities::K_MINI_GOLF, true)] {
+            for variant in 0..facilities::VARIANTS {
+                let tiles = 3 + variant % 2;
+                let half = tiles as f32 * sg_core::terrain::TILE_SIZE * 0.5;
+                let mut v = model(kind as usize, 0, variant).unwrap();
+                assert!(v.len() > 3000 && v.len().is_multiple_of(3) && model_half(kind as usize, 0, variant).is_some());
+                for t in 0..12 {
+                    v.extend(facilities::moving(golf, variant, t as f32 * 0.4));
+                }
+                for p in &v {
+                    assert!(p.pos[0].abs() <= half && p.pos[2].abs() <= half, "kind {kind} variant {variant}: {:?}", p.pos.map(|q| q / M));
+                    assert!(p.pos[1] > -2.0 * M && p.pos[1] < 35.0 * M, "kind {kind} variant {variant}");
+                    let n = p.normal;
+                    let len = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
+                    assert!((len - 1.0).abs() < 0.01, "kind {kind} variant {variant}: normal {n:?} at {:?}", p.pos.map(|q| q / M));
+                }
+            }
+        }
+        // each world has a look of its own, and a world of someone else's has the last
+        assert_eq!(facilities::variant("alpine", false), 0);
+        assert_eq!(facilities::variant("moon-base", true), 17);
+        assert_eq!(facilities::variant("someone-elses", false), facilities::VARIANTS - 2);
+    }
+
+    #[test]
+    fn the_worlds_clubhouses_stand_in_their_footprint() {
+        let clubhouse = (0..20).find(|&k| sg_core::data::object_id(k) == "clubhouse").unwrap();
+        let half = sg_core::data::buildings()[clubhouse].1 as f32 * sg_core::terrain::TILE_SIZE * 0.5;
+        for world in facilities::worlds() {
+            let v = model(clubhouse, 0, facilities::clubhouses::variant(world).expect(world)).unwrap();
+            assert!(v.len() > 3000 && v.len().is_multiple_of(3), "{world}");
+            for p in &v {
+                assert!(p.pos[0].abs() <= half && p.pos[2].abs() <= half, "{world}: {:?} of {}", p.pos.map(|q| q / M), half / M);
+                assert!(p.pos[1] > -2.0 * M && p.pos[1] < 40.0 * M, "{world}: {:?}", p.pos.map(|q| q / M));
+                let l = p.normal.iter().map(|q| q * q).sum::<f32>().sqrt();
+                assert!((l - 1.0).abs() < 0.01, "{world}: normal {:?} at {:?}", p.normal, p.pos.map(|q| q / M));
+            }
+        }
+        // an original property, and a world with none of its own, have the ordinary theme's
+        assert_eq!(facilities::clubhouses::variant(""), None);
+    }
+
+    #[test]
+    fn the_worlds_other_buildings_stand_in_their_footprints() {
+        let mut most = 0;
+        let mut out = Vec::new();
+        for world in facilities::worlds() {
+            let mut n = 0;
+            for kind in 0..20 {
+                for look in 0..8 {
+                    let id = sg_core::data::object_id(kind);
+                    // (the upgraded range and putting green fill the larger lot; the others keep to the first one's size)
+                    let more = (look > 3 && matches!(id, "driving-range" | "putting-green")) as i32;
+                    let half = (sg_core::data::buildings()[kind].1.max(1) + more) as f32 * sg_core::terrain::TILE_SIZE * 0.5;
+                    let Some(variant) = facilities::clubhouses::buildings::variant(world, kind, look > 3, look) else { continue };
+                    n += 1;
+                    let v = model(kind, 0, variant).unwrap();
+                    most = most.max(v.len());
+                    assert!(v.len() > 2000 && v.len().is_multiple_of(3), "{world} {id}: {}", v.len());
+                    let (cx, cz, hx, hz) = model_half(kind, 0, variant).unwrap();
+                    assert!(cx.abs() + hx <= half && cz.abs() + hz <= half, "{world} {id}");
+                    let far =
+                        v.iter().max_by(|p, q| p.pos[0].abs().max(p.pos[2].abs()).total_cmp(&q.pos[0].abs().max(q.pos[2].abs()))).unwrap();
+                    if far.pos[0].abs().max(far.pos[2].abs()) > half {
+                        out.push(format!("{world} {id} {look}: {:.1?} of {:.1}", far.pos.map(|q| q / M), half / M));
+                    }
+                    for p in &v {
+                        assert!(p.pos[1] > -2.0 * M && p.pos[1] < 48.0 * M, "{world} {id}: {:?}", p.pos.map(|q| q / M));
+                        let l = p.normal.iter().map(|q| q * q).sum::<f32>().sqrt();
+                        assert!((l - 1.0).abs() < 0.01, "{world} {id}: normal {:?} at {:?}", p.normal, p.pos.map(|q| q / M));
+                    }
+                }
+            }
+            assert_eq!(n, 10 * 8, "{world}");
+        }
+        assert!(out.is_empty(), "{}", out.join("\n"));
+        assert!(most < 200_000, "the largest has {most} vertices");
+        assert_eq!(facilities::clubhouses::buildings::variant("", 7, false, 0), None);
     }
 
     #[test]

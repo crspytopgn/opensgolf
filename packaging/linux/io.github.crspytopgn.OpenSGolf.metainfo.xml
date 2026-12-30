@@ -107,6 +107,15 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="1.0.0" date="2026-12-31">
+      <description>
+        <p>Far-Flung Fairways, the free expansion: ten new worlds, each with its own land, buildings, golfers, music and challenge, and a World Tour to win.</p>
+        <ul>
+          <li>Golf academy and mini golf on the new worlds</li>
+          <li>Hills mirrored in water, sunlit people and bunkers, swaying shadows and chimney smoke with Enhanced graphics</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.9.29" date="2026-12-27">
       <description>
         <p>The original's scenic spots are drawn at last: pots of gold in Ireland, vineyards in Spain, bones and rock arches in the desert, and gorse on Links courses. Enhanced graphics: the water's pattern stays steady as you zoom, waterfalls fit the land, and sunlight on trees and buildings is softer. A putting green keeps its grass when a game is loaded. A damaged settings file no longer loses your preferences.</p>

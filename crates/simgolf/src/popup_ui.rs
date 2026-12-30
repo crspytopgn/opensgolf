@@ -54,6 +54,14 @@ pub enum PopupKind {
     /// Preferences > More (the port's own, prefs_ui.rs): the bug fixes, the update checks, Search, Report a problem, Support
     /// OpenSGolf.
     PrefsMore,
+    /// The Options page (the port's own, options_ui.rs): the few choices most players make.
+    Options,
+    /// Options > More options (the port's own, options_ui.rs): a search and eight groups.
+    OptionsMore,
+    /// More options > Helpers, saves and pauses (the port's own, prefs_ui.rs): the Extras box's pages for them.
+    OptionsHelpers,
+    /// More options > Mouse, touch and keys (the port's own, prefs_ui.rs).
+    OptionsMouse,
     /// Report a problem's confirmation (the port's own, bugreport.rs): what will open, a screenshot tick, OK or Cancel.
     Report,
     /// The support reminder (the port's own, support.rs): Support on Buy Me a Coffee, Maybe later, Don't ask again; over
@@ -214,7 +222,7 @@ pub const OWN_TEAL: u32 = 0x00c6;
 pub const OWN_EDGE: u32 = 0x0004;
 /// The Extras and Enhanced graphics boxes' pages not shown: a darker shade of their old 0x3dd4, so white labels read
 /// on them (about 7 to 1).
-const TAB_OFF: u32 = 0x2d50;
+pub const TAB_OFF: u32 = 0x2d50;
 
 /// The popup's font: the default font object 0x519928, Manual SSi Bold 20 (0x46d6e0 selects it first).
 pub const CHOICE_FONT: crate::ui::Fnt = crate::ui::F_MANUAL20;
@@ -765,6 +773,8 @@ impl Popup {
     }
 }
 
+/// System Functions' Options... line, after Preferences (the port's own; the original's lines after it are one further on).
+pub const SYSTEM_OPTIONS: usize = 6;
 /// What Preferences and its boxes return for their OK (an option that does something returns its index).
 pub const BOX_OK: usize = usize::MAX - 1;
 /// The narrowest Preferences and its boxes are drawn, so their foot holds a description in two lines.
@@ -842,6 +852,8 @@ impl App {
                     tr("STR_MENU_SYSTEM_SAVE_PRO"),
                     tr("STR_MENU_SYSTEM_RENAME"),
                     tr("STR_MENU_SYSTEM_PREFERENCES"),
+                    // the port's own Options page (options_ui.rs; SYSTEM_OPTIONS)
+                    tr("STR_MENU_SYSTEM_OPTIONS"),
                     tr("STR_MENU_SYSTEM_SAVE_COURSE"),
                     tr("STR_MENU_SYSTEM_QUIT"),
                 ]
@@ -850,17 +862,21 @@ impl App {
                 .chain(crate::extras::sharing().then(|| tr("STR_MENU_SYSTEM_SHARE")))
                 .chain([tr("STR_MENU_SYSTEM_BACK")])
                 .collect(),
-                if tour || pro_out { 0 } else { 1 << 2 } | if tour { 1 << 6 | 1 << 8 } else { 0 },
+                if tour || pro_out { 0 } else { 1 << 2 } | if tour { 1 << 7 | 1 << 9 } else { 0 },
                 250.0,
-                // one line higher with the sharing line, so the box stays on the screen
-                if crate::extras::sharing() { 308.0 } else { 340.0 },
+                // one line higher for the options line and for the sharing line, so the box stays on the screen
+                if crate::extras::sharing() { 276.0 } else { 308.0 },
             ),
             // the original's four ticks, then the port's lines (prefs_ui.rs); higher than the original's place with the port's
             // lines, so the box keeps clear of the bottom of the screen
             PopupKind::Prefs => (prefs_lines.iter().map(|l| l.as_str()).collect(), 0, 400.0, 128.0),
-            PopupKind::PrefsGraphics | PopupKind::PrefsFiles | PopupKind::PrefsMore => {
-                (prefs_lines.iter().map(|l| l.as_str()).collect(), 0, 400.0, 176.0)
-            }
+            PopupKind::PrefsGraphics
+            | PopupKind::PrefsFiles
+            | PopupKind::PrefsMore
+            | PopupKind::OptionsHelpers
+            | PopupKind::OptionsMouse => (prefs_lines.iter().map(|l| l.as_str()).collect(), 0, 400.0, 176.0),
+            // laid out and drawn in options_ui.rs
+            PopupKind::Options | PopupKind::OptionsMore => (Vec::new(), 0, 400.0, 0.0),
             // filled in below from extras_ui's pages (Gameplay, Sandbox, Looks, Info, Helpers), with the preset line over the
             // tabs, the banner under them and the description at the foot; the tallest page keeps its OK tick on an
             // 800 x 600 screen
@@ -891,7 +907,7 @@ impl App {
             }
             // the port's own support reminder (support.rs): in the middle of the screen
             PopupKind::Support => {
-                support_lines = crate::support::box_lines(self.support.record.played);
+                support_lines = crate::support::lines(&self.support);
                 let top = crate::bugreport::box_top(support_lines.len());
                 (support_lines.iter().map(|l| l.as_str()).collect(), 0, 400.0, top)
             }
@@ -946,6 +962,7 @@ impl App {
         // the OpenSGolf extras' lines (extras.rs), last: Buy land while the Keep the land offer extra keeps an approval
         if kind == PopupKind::Info {
             for (on, key) in [
+                (self.world_challenge().is_some(), "STR_MENU_INFO_MEDAL"),
                 (self.land_waiting(), "STR_MENU_INFO_BUY_LAND"),
                 (crate::extras::people(), "STR_MENU_INFO_PEOPLE"),
                 (crate::extras::history(), "STR_MENU_INFO_HISTORY"),
@@ -1029,6 +1046,12 @@ impl App {
         let Some(p) = self.popup.clone() else { return };
         let s = Ui::new(self.draw_w, self.draw_h);
         self.view = s.view;
+        if crate::options_ui::is_options(p.kind) {
+            // a finger points at nothing once lifted
+            self.draw_options(g, &s, p.kind, p.sel.filter(|_| p.keyed || !self.xs.touched));
+            g.flush();
+            return;
+        }
         // footage of the original: the screen under the box is not dimmed
         let mut b = p.choice_box();
         if p.kind == PopupKind::Search {
@@ -1209,6 +1232,28 @@ impl App {
     /// Space accept the lit option (none lit: cancelled), Esc cancels. Returns Some when the popup is done.
     pub fn popup_key(&mut self, k: miniquad::KeyCode) -> Option<PopupResult> {
         use miniquad::KeyCode;
+        if let Some(kind) = self.popup.as_ref().map(|p| p.kind).filter(|&k| crate::options_ui::is_options(k)) {
+            let l = self.options_layout(kind);
+            let p = self.popup.as_mut()?;
+            let step = match k {
+                KeyCode::Up => (0, -1),
+                KeyCode::Down => (0, 1),
+                KeyCode::Left => (-1, 0),
+                KeyCode::Right => (1, 0),
+                KeyCode::Tab => {
+                    p.keyed = true;
+                    p.sel = Some(p.sel.map_or(0, |k| (k + 1) % l.items.len()));
+                    return None;
+                }
+                // nothing picked: OK, the last item
+                KeyCode::Enter | KeyCode::KpEnter | KeyCode::Space => return Some(Some(p.sel.unwrap_or(l.items.len() - 1))),
+                KeyCode::Escape => return Some(None),
+                _ => return None,
+            };
+            p.keyed = true;
+            p.sel = l.step(p.sel, step.0, step.1);
+            return None;
+        }
         let p = self.popup.as_mut()?;
         let n = p.options().len();
         match k {
@@ -1256,6 +1301,20 @@ impl App {
     /// Pointer: hovering moves the selection, a click on an option chooses it, a click on the OK ball accepts, a click
     /// outside the box cancels.
     pub fn popup_pointer(&mut self, vx: f32, vy: f32, click: bool) -> Option<PopupResult> {
+        if let Some(kind) = self.popup.as_ref().map(|p| p.kind).filter(|&k| crate::options_ui::is_options(k)) {
+            let l = self.options_layout(kind);
+            let hit = l.at(vx, vy);
+            let p = self.popup.as_mut()?;
+            if hit.is_some() || !p.keyed {
+                p.sel = hit;
+                p.keyed = false;
+            }
+            return match hit {
+                Some(k) if click => Some(Some(k)),
+                None if click && !l.frame.has(vx, vy) => Some(None),
+                _ => None,
+            };
+        }
         let p = self.popup.as_mut()?;
         if p.page_count() > 1 {
             // the page tabs (a tap is a click here too)
@@ -1297,6 +1356,7 @@ impl App {
     /// returned then; the caller sees the same popup); a checkbox list toggles until OK.
     fn popup_accept(&mut self, pick: Option<usize>) -> PopupResult {
         let touched = self.xs.touched;
+        let cheats_done = self.cheats_done();
         let p = self.popup.as_mut()?;
         let k = pick.or(p.sel).unwrap_or(0);
         if crate::prefs_ui::is_prefs_box(p.kind) {
@@ -1391,7 +1451,7 @@ impl App {
             self.ui_sound(0x18);
             return Some(usize::MAX);
         }
-        if p.kind == PopupKind::Cheats && k != crate::cheats_ui::DONE {
+        if p.kind == PopupKind::Cheats && k != cheats_done {
             // a cheat is used and the box stays open, rebuilt (the switches' states, what is greyed), the lit line kept
             let (sel, keyed) = (p.sel, p.keyed);
             self.use_cheat(k);
@@ -1448,7 +1508,7 @@ fn draw_divider(g: &mut Gfx, s: &Ui, f: crate::ui::Fnt, r: &Rect, y: f32, t: &st
 /// A light label of the port's own over a dark shadow one pixel below and right (`OWN_EDGE`; the exe's shadowed calls use
 /// a dark red one pixel below, too faint to carry pale text on the port's mid-tone tabs and pills).
 #[allow(clippy::too_many_arguments)]
-fn put_dark_shadow(g: &mut Gfx, s: &Ui, f: crate::ui::Fnt, x: f32, y: f32, t: &str, c: [f32; 4], centred: bool) {
+pub fn put_dark_shadow(g: &mut Gfx, s: &Ui, f: crate::ui::Fnt, x: f32, y: f32, t: &str, c: [f32; 4], centred: bool) {
     let x = if centred { x - (f.width(t) / 2.0).floor() } else { x };
     let e = crate::info_ui::c15(OWN_EDGE);
     s.put(g, f, x + 1.0, y + 1.0, t, e);
@@ -1458,7 +1518,7 @@ fn put_dark_shadow(g: &mut Gfx, s: &Ui, f: crate::ui::Fnt, x: f32, y: f32, t: &s
 
 /// A heading of the port's own boxes, centred on x: the exe's colour inside a dark edge one pixel all round (`OWN_EDGE`),
 /// so pale yellow and white read on the lavender.
-fn put_edged(g: &mut Gfx, s: &Ui, f: crate::ui::Fnt, cx: f32, y: f32, t: &str, c: [f32; 4]) {
+pub fn put_edged(g: &mut Gfx, s: &Ui, f: crate::ui::Fnt, cx: f32, y: f32, t: &str, c: [f32; 4]) {
     let x = cx - (f.width(t) / 2.0).floor();
     let e = crate::info_ui::c15(OWN_EDGE);
     for (dx, dy) in [(-1.0, -1.0), (0.0, -1.0), (1.0, -1.0), (-1.0, 0.0), (1.0, 0.0), (-1.0, 1.0), (0.0, 1.0), (1.0, 1.0), (0.0, 2.0)] {
@@ -1652,7 +1712,14 @@ mod tests {
         let free = Ctx { files: Some(("Use the free graphics", true)), ..all };
         let mut long = Vec::new();
         for c in [all, free] {
-            for kind in [PopupKind::Prefs, PopupKind::PrefsGraphics, PopupKind::PrefsFiles, PopupKind::PrefsMore] {
+            for kind in [
+                PopupKind::Prefs,
+                PopupKind::PrefsGraphics,
+                PopupKind::PrefsFiles,
+                PopupKind::PrefsMore,
+                PopupKind::OptionsHelpers,
+                PopupKind::OptionsMouse,
+            ] {
                 let w = width(kind, &c);
                 for l in items(kind, &c) {
                     if let Some(d) = desc_key(l, &c) {

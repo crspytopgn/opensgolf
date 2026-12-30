@@ -124,16 +124,23 @@ STR_MP_CLUBS_FIND                       :Find: a name or a code
 STR_MP_CLUBS_NONE_FOUND                 :No club called "{FIND}": check the name, or Refresh.
 STR_MP_CLUBS_JOIN                       :Join
 STR_MP_CLUBS_CANT_JOIN                  :Can't join "{CLUB}": {WHY}.
+STR_MP_CLUBS_FROM_OLDER                 :last played in {VERSION}: joining updates it
+STR_MP_CLUBS_GET_EXPANSION              :"{CLUB}" {WHY}. It's free: the button is on the title screen.
 STR_MP_CLUBS_FULL                       :That club is full ({MAX} on).
 STR_MP_CLUBS_NAME_FIRST                 :Type the new club's name first (3 to 32 letters).
 STR_MP_WHY_VERSION_OTHER                :needs another game version
 STR_MP_WHY_VERSION                      :needs version {VERSION}
+STR_MP_WHY_PLAYING                      :being played in {VERSION}: wait until they leave
+STR_MP_WHY_PLAYING_OLDER                :someone is playing it in an older version of the game: try again when they have left
 STR_MP_WHY_RULES                        :other rules settings (Fix original bugs, Random trees)
 STR_MP_WHY_MAP                          :another course size
 STR_MP_WHY_EXTRAS                       :other gameplay extras
 STR_MP_WHY_PACK_MISSING                 :needs the pack {PACK}
 STR_MP_WHY_PACK_EXTRA                   :turn off the pack {PACK}
-STR_MP_WHY_PACKS                        :other packs
+STR_MP_WHY_PACKS                        :its worlds or packs are not the same as yours
+STR_MP_WHY_EXPANSION                    :needs {NAME}
+STR_MP_WHY_EXPANSION_VERSION            :has another version of {NAME}
+STR_MP_WHY_WORLD                        :on a world you haven't found yet
 
 # Shared clubs: playing one (mp/club.rs)
 STR_MP_LEAGUES                          :Neighbours
@@ -176,6 +183,7 @@ STR_MP_CLUB_LOST                        :Lost the club ({WHY}). The game goes on
 STR_MP_CLUB_REFUSED                     :Can't join the club: {WHY}.
 STR_MP_CLUB_NOT_LOADED                  :The club's game could not be loaded: {ERROR}
 STR_MP_CLUB_BAD_SAVE                    :The club's save was not at its tick.
+STR_MP_CLUB_UPDATED                     :This club now plays in version {VERSION}. Friends need to update their game to join it.
 STR_MP_CLUB_CAME                        :{NICK} joined the club.
 STR_MP_CLUB_WENT                        :{NICK} left the club.
 

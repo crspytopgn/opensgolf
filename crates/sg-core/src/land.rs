@@ -431,7 +431,7 @@ pub fn terrain_name_in(ty: i32, theme: u8) -> &'static str {
 }
 
 /// Buildings and objects: (name key, footprint edge in tiles, price in money units), by the exe's object kind.
-pub const BUILDINGS: [(&str, i32, i32); 20] = [
+pub const BUILDINGS: [(&str, i32, i32); crate::facilities::KINDS] = [
     ("STR_BUILDING_PATHWAY", 1, 1),
     ("STR_BUILDING_BENCHES", 1, 2),
     ("STR_BUILDING_FLOWER_BED", 1, 5),
@@ -452,6 +452,9 @@ pub const BUILDINGS: [(&str, i32, i32); 20] = [
     ("STR_BUILDING_TV_TOWER", 1, 10),
     ("STR_BUILDING_TV_BOOTH", 1, 10),
     ("STR_BUILDING_SCENIC_BRIDGE", 1, 100),
+    // the port's own (crate::facilities)
+    ("STR_BUILDING_GOLF_ACADEMY", 3, 800),
+    ("STR_BUILDING_MINI_GOLF", 3, 600),
 ];
 /// No undo record on a tile.
 pub const UNDO_NONE: u8 = 0xff;
@@ -652,7 +655,7 @@ impl Land {
     pub fn fits(&self, a: i32, b: i32, size: i32, kind: i32, theme: u8) -> Option<i32> {
         // A footprint tile keeps its object's index in a byte (0xff: none), so there is room for 255 objects. The exe has no
         // check and would mix the records up past that; a larger map can get there, so the port refuses the 256th.
-        if (4..20).contains(&kind) && self.objects_full() {
+        if (4..BUILDINGS.len() as i32).contains(&kind) && self.objects_full() {
             return None;
         }
         let mut cost = 0;
@@ -925,6 +928,18 @@ fn owned_margin(slot: &Slot, size: i32) -> i32 {
     m
 }
 
+/// A step that visits all of 0..n once, each stop far from the last few: the number nearest n's golden section that shares no
+/// factor with it.
+fn spread_stride(n: i32) -> i32 {
+    let gcd = |mut a: i32, mut b: i32| {
+        while b != 0 {
+            (a, b) = (b, a % b);
+        }
+        a
+    };
+    (n * 618 / 1000..n).find(|&s| gcd(s, n) == 1).unwrap_or(1)
+}
+
 /// Upper bound on retries in the generator's "draw until it fits" loops; the exe loops without a bound.
 const TRIES: i32 = 100_000;
 
@@ -979,6 +994,9 @@ pub fn generate(slot_index: usize, slot: Slot, difficulty: i32, sandbox: bool, r
         growth: vec![0; nn()],
     };
 
+    // A property a pack added may bring a mix of its own (data.rs `Ground`); what it leaves out stays the theme's.
+    let own_ground = crate::data::world_at(prop as usize).map(|w| &w.ground);
+
     // Streaks of trees (and rocks, brush or deep rough, by theme), each a random walk. Up to 1250 tiles in all. A larger map
     // runs the exe's pass once per original map's worth of area (rounds = n^2 / 2500, rounded), so the woods keep their density
     // and their streak lengths.
@@ -1023,6 +1041,10 @@ pub fn generate(slot_index: usize, slot: Slot, difficulty: i32, sandbox: bool, r
                     }
                 }
             };
+            let t = match own_ground {
+                Some(g) if !g.streaks.is_empty() => g.streaks[n as usize % g.streaks.len()],
+                _ => t,
+            };
             let mut len = 0;
             loop {
                 if a < 0 || b < 0 || a >= size || b >= size || len >= limit / 128 {
@@ -1064,7 +1086,7 @@ pub fn generate(slot_index: usize, slot: Slot, difficulty: i32, sandbox: bool, r
     let creeks = (size / crate::mapsize::ORIGINAL).max(1);
     for k in 0..if rec.coast != 2 { creeks } else { 0 } {
         let share = size / creeks;
-        let creek_t = if desert { T_BRUSH } else { T_WATER };
+        let creek_t = own_ground.and_then(|g| g.creek).unwrap_or(if desert { T_BRUSH } else { T_WATER });
         let mut a = share * k + share / 3 + rng.below(16 * share / crate::mapsize::ORIGINAL);
         let mut b = size - 1;
         let mut prev_dir: i32 = 0;
@@ -1082,7 +1104,11 @@ pub fn generate(slot_index: usize, slot: Slot, difficulty: i32, sandbox: bool, r
             let bank = side * mn() + b + 1;
             let mut na = side;
             if land.ty_at(bank) != T_WATER && land.noise_height(noise, side, b + 1) == 3 {
-                let v = if desert { T_RAVINE } else { (!((side + b + 1) * 2) & 4 | 8) as u8 };
+                let v = match own_ground {
+                    Some(g) if !g.banks.is_empty() => g.banks[(side + b + 1) as usize % g.banks.len()],
+                    _ if desert => T_RAVINE,
+                    _ => (!((side + b + 1) * 2) & 4 | 8) as u8,
+                };
                 land.set_ty(bank, v);
             }
             let mut d: i32 = -2;
@@ -1156,8 +1182,25 @@ pub fn generate(slot_index: usize, slot: Slot, difficulty: i32, sandbox: bool, r
     // on the harder difficulties more of them are.
     // A larger map has (4 x n / 50) x (6 x n / 50) of them on the same pitch of n / 4 per column (the original's 4 x 6, at
     // 12.5 tiles apart); as in the exe, the last rows start past the far edge and spill into the next column's first tiles.
-    let cols = crate::mapsize::scale(4).max(4);
-    for n in 0..cols * cols * 3 / 2 {
+    // (A property a pack added rounds 4 x n / 50 to the nearest, so that it has room for all it is sure of below.)
+    let world = crate::data::world_at(prop as usize);
+    let cols = match world {
+        Some(_) => (size * 4 + crate::mapsize::ORIGINAL / 2) / crate::mapsize::ORIGINAL,
+        None => crate::mapsize::scale(4).max(4),
+    };
+    let sure = world.map_or((0, 0), |w| (w.ponds, w.wetlands));
+    let (mut ponds, mut wetlands) = sure;
+    let margin = owned_margin(&slot, size) + 2;
+    let patches = cols * cols * 3 / 2;
+    // On a larger map such a property's patches are dealt all over the grid, not row by row, and it asks for its ponds and
+    // wetlands afresh with every 24 patches, an original map's worth: so they grow with the land and lie all over it.
+    let larger = world.is_some() && !crate::mapsize::original();
+    let stride = if larger { spread_stride(patches) } else { 1 };
+    for k in 0..patches {
+        let n = k * stride % patches;
+        if larger && k % 24 == 0 {
+            (ponds, wetlands) = sure;
+        }
         let mut a = rng.below(4) + 4 + (n % cols) * size / cols;
         let mut b = rng.below(4) + 4 + (n / cols * size) / cols;
         let high = land.h(b + a * hp()) > 3;
@@ -1191,11 +1234,25 @@ pub fn generate(slot_index: usize, slot: Slot, difficulty: i32, sandbox: bool, r
                 }
             }
         };
+        if let Some(own) = own_ground.and_then(|g| if high { g.high } else { g.low }) {
+            t = own;
+        }
         if (difficulty > 1 && rng.below(8 / (difficulty - 1)) == 0) || n == 0 {
             t = T_WETLANDS;
         }
         if prop == 2 && (t == T_WASTE || t == T_WETLANDS) {
             t = T_ROCKS;
+        }
+        // a property a pack added is sure of its ponds: the first patches well inside the land the club owns
+        let inside = (margin..size - margin).contains(&a) && (margin..size - margin).contains(&b);
+        // (one patch of the 24 is the wetlands' turn, or many ponds could leave them no room)
+        let turn = larger && k % 24 == 12 && wetlands > 0;
+        if ponds > 0 && n > 0 && inside && !turn && land.h(b + a * hp()) <= 6 {
+            ponds -= 1;
+            t = T_WATER;
+        } else if wetlands > 0 && n > 0 && inside && (turn || t != T_WATER) {
+            wetlands -= 1;
+            t = T_WETLANDS;
         }
         let mut count = 0;
         loop {
@@ -1331,7 +1388,7 @@ pub fn generate(slot_index: usize, slot: Slot, difficulty: i32, sandbox: bool, r
         9 => Some(6),
         11 => Some(0xe),
         14 => Some(8),
-        _ => None,
+        _ => crate::data::world_at(prop as usize).and_then(|w| w.building),
     };
     match prop {
         0 | 10 => {
@@ -1408,6 +1465,11 @@ pub fn generate(slot_index: usize, slot: Slot, difficulty: i32, sandbox: bool, r
                 land.objects[o].sub = if rng.below(2) != 0 { 7 } else { 13 };
                 let hi = (b + a * hp()) as usize;
                 land.height[hi] = land.height[hi].wrapping_add(2);
+            }
+        }
+        16.. => {
+            if let Some(w) = crate::data::world_at(prop as usize) {
+                world_bonus(&mut land, rng, w, difficulty, &slot, theme);
             }
         }
         _ => {}
@@ -1538,6 +1600,83 @@ pub fn generate(slot_index: usize, slot: Slot, difficulty: i32, sandbox: bool, r
     }
     land.water_depth();
     land
+}
+
+/// The bonus of a property a pack added, each part after one of the original's.
+fn world_bonus(land: &mut Land, rng: &mut ExeRng, w: &crate::data::World, difficulty: i32, slot: &Slot, theme: u8) {
+    let size = mn();
+    let m = owned_margin(slot, size).max(2) + 1;
+    let (ca, cb) = land.clubhouse;
+    let near = crate::mapsize::scale(9);
+    // where a landmark can stand within sight of the clubhouse, on the land the club owns
+    let by_the_clubhouse = |land: &Land, rng: &mut ExeRng| {
+        (0..TRIES).find_map(|n| {
+            let far = near + n / 64;
+            let a = (ca + rng.below(2 * far + 1) - far).clamp(m, size - 1 - m);
+            let b = (cb + rng.below(2 * far + 1) - far).clamp(m, size - 1 - m);
+            (land.fits(a - 1, b - 1, 3, K_CLUBHOUSE, theme).is_some() && land.ty[idx(a, b)] != T_WATER).then_some((a, b))
+        })
+    };
+    for &kind in &w.landmarks {
+        if let Some((a, b)) = by_the_clubhouse(land, rng) {
+            let o = land.place(rng, a, b, K_LANDMARK, 0, theme);
+            land.objects[o].sub = kind as _;
+        }
+    }
+    // (8 - difficulty) landmarks anywhere on the map, every other one ringed with a path and benches, as Jamaica's and the
+    // Northeast's. The first is on the club's own land, which on a small property the original's can all miss.
+    if !w.scattered.is_empty() {
+        for n in 0..crate::mapsize::scale_area((8 - difficulty).max(0)) {
+            let at = if n == 0 {
+                by_the_clubhouse(land, rng)
+            } else {
+                let a = rng.below(size - 10) + 5;
+                let b = rng.below(size - 10) + 5;
+                (land.fits(a - 1, b - 1, 3, K_CLUBHOUSE, theme).is_some() && land.ty[idx(a, b)] != T_WATER).then_some((a, b))
+            };
+            let Some((a, b)) = at else { continue };
+            let o = land.place(rng, a, b, K_LANDMARK, 0, theme);
+            land.objects[o].sub = w.scattered[n as usize % w.scattered.len()] as _;
+            land.objects[o].dir = rng.below(4) as u8;
+            if n & 1 == 0 {
+                for k in 0..8 {
+                    let i = idx(a + DX[k], b + DY[k]);
+                    if land.ty[i] != T_BUILDING && land.ty[i] != T_WATER {
+                        land.ty[i] = T_DEEP_ROUGH;
+                        land.flags[i] |= ((k as u16 & 1) << 9) | flag::PATH;
+                    }
+                }
+            }
+        }
+    }
+    // Two by the sea, either side of the middle, each on ground raised two steps (as Nova Scotia's lighthouses).
+    if !w.shore.is_empty() {
+        for n in 0..2 {
+            let r = rng.below(10);
+            let a = if n == 0 { size / 2 - r } else { size / 2 + r.max(1) };
+            let sea = |land: &Land, b: i32| matches!(land.ty[idx(a, b)], T_WATER | T_OUT);
+            let Some(b) = (0..size - m).find(|&b| !sea(land, b) && land.fits(a, b, 1, K_LANDMARK, theme).is_some()) else { continue };
+            let o = land.place(rng, a, b, K_LANDMARK, 0, theme);
+            land.objects[o].sub = w.shore[n as usize % w.shore.len()] as _;
+            let hi = (b + a * hp()) as usize;
+            land.height[hi] = land.height[hi].wrapping_add(2);
+        }
+    }
+    // Spots of its own scenery on rough, as Ireland's pots of gold.
+    let mut count = 0;
+    let mut tries = 0;
+    while count < crate::mapsize::scale_area(w.spots as i32) && tries < TRIES {
+        tries += 1;
+        let a = rng.below(size - 4) + 2;
+        let b = rng.below(size - 4) + 2;
+        let i = idx(a, b);
+        let t = land.ty[i];
+        if !land.blocked(a, b) && ![T_HOME_SITE, T_BUILDING, T_WATER].contains(&t) && land.flags[i] & flag::FOOTPRINT == 0 {
+            land.flags[i] |= flag::SPOT;
+            land.ty[i] = T_ROUGH;
+            count += 1;
+        }
+    }
 }
 
 /// A property landmark, placed (8 - difficulty) times for Hawaii, Oahu, Northeast, Wales, Spain and Jamaica.

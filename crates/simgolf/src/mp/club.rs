@@ -63,6 +63,10 @@ pub struct Live {
     /// The last time a frame played ticks behind the clock (catching up), for the screen's note.
     pub behind: u32,
     last_check: Option<u32>,
+    /// The records the club did not take ([`App::club_compats`]).
+    refused: Vec<Compat>,
+    /// The older release the club was in, which this game has just brought up to its own: told once it plays.
+    from: Option<String>,
     /// Times the game was loaded again (out of step).
     pub reloads: u32,
     /// The hashes sent, by tick (the tests compare games on other machines with them).
@@ -86,6 +90,8 @@ impl Live {
             retry_at: 0.0,
             behind: 0,
             last_check: None,
+            refused: Vec::new(),
+            from: None,
             reloads: 0,
             checks: Vec::new(),
         }
@@ -124,6 +130,11 @@ pub fn make_url(base: &str, player: &str, name: &str, listed: bool, compat: &Com
     format!("{}/clubs/new?d={}", base.trim_end_matches('/'), super::result::base64url(body.to_string().as_bytes()))
 }
 
+/// Whether a club's record names the expansion (its game is on one of the expansion's worlds).
+fn names_expansion(c: &Compat) -> bool {
+    c.packs.iter().any(|p| crate::expansion::is_set(p.split('@').next().unwrap_or(p)))
+}
+
 /// The shared game's state that a save file leaves out, sent with the room's save: what a replay's log keeps at its
 /// start (replay.rs), and the growing plants, which the drawing keeps in a game of one's own but the simulation reads in
 /// a shared one (lockstep.rs).
@@ -132,6 +143,9 @@ pub struct Extra {
     pub start: sg_core::action::Start,
     /// The growing plants' tick counts, by tile (sorted).
     pub sprouts: Vec<((i32, i32), u32)>,
+    /// The release that made the save (none up to 0.9.29).
+    #[serde(default)]
+    pub version: String,
 }
 
 /// What the rules read of the club's theme files, as a save has it (`App::take_shared_tables`).
@@ -162,7 +176,8 @@ impl App {
     fn club_extra(&self) -> Result<String, String> {
         let mut sprouts: Vec<_> = self.sprouts.iter().map(|(&k, &v)| (k, v)).collect();
         sprouts.sort_unstable();
-        serde_json::to_string(&Extra { start: self.log_start(), sprouts }).map_err(|e| e.to_string())
+        serde_json::to_string(&Extra { start: self.log_start(), sprouts, version: env!("CARGO_PKG_VERSION").into() })
+            .map_err(|e| e.to_string())
     }
 
     /// Loads the room's save (`g` None: without art, the tests). The game must then be the saver's: its hash is checked.
@@ -203,8 +218,9 @@ impl App {
         self.apply_start(&extra.start);
         self.sprouts = extra.sprouts.into_iter().collect();
         let now = self.replay_hash();
-        // (the saver's own load can't match: its record is from before it)
-        if !keep_art && now != extra.start.hash {
+        // (the saver's own load can't match: its record is from before it; nor can an older release's, whose record may
+        // leave out what this one has added. The club goes on from this game then, and every other joiner's is the same)
+        if !keep_art && extra.version == env!("CARGO_PKG_VERSION") && now != extra.start.hash {
             let mine = self.start_parts();
             let differ: Vec<&str> =
                 extra.start.parts.iter().filter(|(k, h)| mine.iter().any(|(m, g)| m == k && g != h)).map(|(k, _)| k.as_str()).collect();
@@ -223,7 +239,8 @@ impl App {
         self.club.stories.take_shared(stories);
         if !celebrities.is_empty() {
             let own = std::mem::replace(&mut self.club.celebrities, celebrities);
-            for (i, c) in self.club.celebrities.iter_mut().enumerate() {
+            // (a world's own celebrities keep their names)
+            for (i, c) in self.club.celebrities.iter_mut().enumerate().filter(|(_, c)| c.own.is_none()) {
                 c.name = own.get(i).map(|o| o.name.clone()).unwrap_or_else(|| super::names::celebrity(i));
             }
         }
@@ -232,13 +249,20 @@ impl App {
             for (i, p) in self.club.pros.iter_mut().enumerate() {
                 p.name = own.get(i).map(|o| o.name.clone()).unwrap_or_else(|| super::names::pro(i));
             }
+            // a world's star keeps their own name
+            if let Some(r) = &self.club.rival {
+                if let Some(p) = self.club.pros.get_mut(r.row.max(0) as usize) {
+                    *p = r.pro.clone();
+                }
+            }
         }
         if let Some(roster) = roster.filter(|r| !r.is_empty()) {
             let pack = self.pack_folder();
             let own = sg_core::roster::load(&self.game_dir, &pack);
             self.club.roster = roster;
             for (p, o) in self.club.roster.iter_mut().zip(own.iter()) {
-                if p.female() == o.female() {
+                let of_world = p.portrait.as_deref().is_some_and(sg_core::worldfolk::is_world_portrait);
+                if p.female() == o.female() && !of_world {
                     p.name = o.name.clone();
                     p.job = o.job.clone();
                     p.sayings = o.sayings.clone();
@@ -249,17 +273,41 @@ impl App {
     }
 
     /// What a club this game plays must match: the version and the rules settings (the course size, the gameplay
-    /// extras and the rest come with the save, so they are the club's anyway).
+    /// extras and the rest come with the save, so they are the club's anyway). A pack that only brings worlds counts
+    /// when the game is on one of them: on any other property it changes nothing.
     pub fn club_compat(&self) -> Compat {
+        let property = self.land.as_ref().map_or(0, |l| l.slot.property);
+        self.club_compat_on(&sg_core::data::property_id(property))
+    }
+
+    /// [`Self::club_compat`] for a game on the property with this id.
+    fn club_compat_on(&self, property: &str) -> Compat {
         let rules = (crate::enhanced::fix_bugs(), crate::extras::random_trees());
+        let worlds = self.world_packs();
         let packs = self
             .content
             .stamps
             .iter()
             .filter(|p| matches!(p.kind, sg_core::packs::Kind::Mod | sg_core::packs::Kind::Scenario))
+            .filter(|p| worlds.get(&p.id).is_none_or(|w| w.iter().any(|id| id == property)))
             .map(|p| format!("{}@{}", p.id, p.version))
             .collect();
         Compat::new(rules.0, rules.1, 0, 0, packs)
+    }
+
+    /// The records this game can join a club with: that of a club on the original properties, then those of the clubs on
+    /// the worlds of each pack that is on. A club's world is not known before
+    /// its save comes, so a joiner says hello with each in turn until the club takes one.
+    pub fn club_compats(&self) -> Vec<Compat> {
+        let mut v = vec![self.club_compat_on("")];
+        v.extend(self.world_packs().values().filter_map(|w| w.first()).map(|id| self.club_compat_on(id)));
+        let mut all: Vec<Compat> = Vec::new();
+        for c in v {
+            if !all.contains(&c) {
+                all.push(c);
+            }
+        }
+        all
     }
 
     /// Whether a shared club is on (the game's own clock stands still).
@@ -273,7 +321,11 @@ impl App {
             return;
         }
         super::settings::with_player();
-        let url = make_url(&server(), &self.club_player(), name, listed, &self.club_compat());
+        let compat = self.club_compat();
+        // a build of the expansion before its release (OPENSGOLF_WORLDS_PRIVATE when compiled) lists no club that names it:
+        // everyone sees the list. Friends join with the code.
+        let listed = listed && !(option_env!("OPENSGOLF_WORLDS_PRIVATE").is_some() && names_expansion(&compat));
+        let url = make_url(&server(), &self.club_player(), name, listed, &compat);
         self.mp.live = Some(Live::new("", name, Phase::Making(crate::net::get(&url, 4096)), true));
         self.mp.making_private = !listed;
         self.show_toast(&trf("STR_MP_CLUB_MAKING", &[("CLUB", &name)]));
@@ -328,14 +380,31 @@ impl App {
         self.mp.player.clone().unwrap_or_else(|| super::settings::get().player)
     }
 
+    /// The record to say hello with: a new club's is its game's; a joiner's is the first the club has not refused.
+    fn hello_compat(&self) -> Option<Compat> {
+        match &self.mp.live {
+            Some(l) if !l.starting => self.club_compats().into_iter().find(|c| !l.refused.contains(c)),
+            _ => Some(self.club_compat()),
+        }
+    }
+
     fn hello(&self) -> ToServer {
         ToServer::Hello {
             protocol: PROTOCOL,
             player: self.club_player(),
             nick: super::settings::nick(&super::settings::get()),
-            compat: self.club_compat(),
+            compat: self.hello_compat().unwrap_or_else(|| self.club_compat()),
             tick: self.game_tick,
+            updates: true,
         }
+    }
+
+    /// The club refused the record the last hello gave: whether there is another to try.
+    fn club_next_compat(&mut self) -> bool {
+        let Some(c) = self.hello_compat() else { return false };
+        let Some(l) = self.mp.live.as_mut().filter(|l| !l.starting) else { return false };
+        l.refused.push(c);
+        self.hello_compat().is_some()
     }
 
     /// Opens the club's connection (again) and says hello. A reconnect starts from the room's save.
@@ -441,18 +510,25 @@ impl App {
     fn club_message(&mut self, g: Option<&mut Gfx>, m: ToGame, ms: f64) -> bool {
         let Some(l) = self.mp.live.as_mut() else { return false };
         match m {
-            ToGame::Welcome { me, ms: server_ms, clock } => {
+            ToGame::Welcome { me, ms: server_ms, clock, from } => {
                 let mut s = Session::new(me);
                 s.clock = Some(clock);
                 s.offset_ms = server_ms - ms;
                 self.mp.session = Some(s);
                 l.retries = 0;
+                l.from = from.or(l.from.take());
                 l.next_ping = ms;
                 l.phase = if l.starting { Phase::Playing } else { Phase::Joining };
                 super::lockstep::set(true);
             }
             ToGame::Refused { reason, parts } => {
-                let why = if parts.is_empty() { reason } else { format!("{reason} ({})", parts.join(", ")) };
+                // another world's club, maybe: the next record is tried
+                if parts == ["packs"] && self.club_next_compat() {
+                    self.club_connect();
+                    return false;
+                }
+                say(&format!("club: refused: {reason} ({})", parts.join(", ")));
+                let why = super::clubs_ui::why_refused(reason, &parts);
                 self.club_leave(&trf("STR_MP_CLUB_REFUSED", &[("WHY", &why)]));
                 return false;
             }
@@ -545,8 +621,17 @@ impl App {
                 return;
             }
         }
+        let mut from = None;
         if let Some(l) = self.mp.live.as_mut() {
             l.behind = to.saturating_sub(self.game_tick);
+            // (once caught up: the messages of what was done since the save would take its place)
+            if l.behind == 0 {
+                from = l.from.take();
+            }
+        }
+        if let Some(from) = from {
+            say(&format!("club: brought up from version {from}"));
+            self.show_toast(&trf("STR_MP_CLUB_UPDATED", &[("VERSION", &env!("CARGO_PKG_VERSION"))]));
         }
         // what the player did this frame
         let out = self.mp.session.as_mut().map(|s| s.take_outbox()).unwrap_or_default();
@@ -613,6 +698,26 @@ mod tests {
         assert!(u.starts_with("https://x.dev/clubs/new?d="), "{u}");
     }
 
+    /// The expansion on keeps no one out of the clubs on the original properties, and a club on one of its worlds is found
+    /// by trying the records in turn.
+    #[test]
+    fn a_pack_of_worlds_counts_on_its_worlds_alone() {
+        let mut a = App::with_clock(std::path::PathBuf::new(), 1);
+        crate::content_profiles::tests::with_packs(&mut a, &["art", "far", "odd"]);
+        assert_eq!(a.club_compat().packs, ["art@1.0.0"]);
+        assert_eq!(a.club_compat_on("garden").packs, ["art@1.0.0", "far@1.0.0"]);
+        let all: Vec<_> = a.club_compats().into_iter().map(|c| c.packs).collect();
+        assert_eq!(all, [vec!["art@1.0.0"], vec!["art@1.0.0", "far@1.0.0"], vec!["art@1.0.0", "odd@1.0.0"]]);
+        a.mp.live = Some(Live::new("x", "X", Phase::Connecting, false));
+        assert_eq!(a.hello_compat().unwrap().packs, all[0]);
+        assert!(a.club_next_compat());
+        assert_eq!(a.hello_compat().unwrap().packs, all[1]);
+        assert!(a.club_next_compat() && !a.club_next_compat(), "none left after the last");
+        // a new club is its own game's, whatever the server says
+        a.mp.live = Some(Live::new("x", "X", Phase::Connecting, true));
+        assert!(!a.club_next_compat());
+    }
+
     /// A game loaded from another's room save plays on exactly as the other does (nothing the save leaves out matters).
     #[test]
     fn a_joiner_from_the_save_stays_in_step() {
@@ -656,6 +761,29 @@ mod tests {
         let before = a.exe_rng;
         a.apply(&Action::PickBrush { ty: 2, vbyte: 0 });
         assert_eq!(a.exe_rng, before, "the brush is the player's own");
+        crate::mp::lockstep::set(false);
+    }
+
+    #[test]
+    fn building_leaves_the_other_players_tools_alone() {
+        crate::mp::lockstep::set(true);
+        let mut a = shared_game(1);
+        a.act(Action::Speed(1));
+        (a.paint_idx, a.brush, a.build_idx, a.design, a.path_kind) = (3, 1, 2, Some((2, 1)), 1);
+        let path = Action::Path { x: 5, y: 5, brush: 0, remove: false, style: 2 };
+        let bench = Action::Build { x: 6, y: 5, kind: 1, design: None, turn: 1, remove: false, style: 2 };
+        for (seq, (player, action)) in
+            [(2, paint(13, &[(20, 20)])), (2, path), (2, bench), (1, paint(4, &[(22, 20)]))].into_iter().enumerate()
+        {
+            let tick = a.game_tick + 1;
+            let s = crate::mp::session::Stamped { tick, seq: seq as u64 + 1, player, action };
+            a.mp.session.as_mut().unwrap().receive(ToGame::Act(s), tick);
+        }
+        for _ in 0..4 {
+            a.lockstep_step();
+        }
+        assert_eq!((a.terrain.type_at(20, 20), a.terrain.type_at(22, 20)), (13, 4), "both painted");
+        assert_eq!((a.paint_idx, a.brush, a.build_idx, a.design, a.path_kind, a.turn), (3, 1, 2, Some((2, 1)), 1, 0));
         crate::mp::lockstep::set(false);
     }
 
@@ -772,7 +900,8 @@ mod tests {
             ],
             0,
         );
-        a.club.celebrities = vec![sg_core::vips::Celebrity { name: "Star One".into(), kind: 3, skin: 1, hair: 2, shirt: 3, pants: 4 }];
+        a.club.celebrities =
+            vec![sg_core::vips::Celebrity { name: "Star One".into(), kind: 3, skin: 1, hair: 2, shirt: 3, pants: 4, own: None }];
         a.club.pros = vec![sg_core::vips::Pro { name: "Pro One".into(), body: 2, skin: 1, hat: 0, shirt: 1, pants: 2, skills: [5; 12] }];
         a.club.roster[5].name = "Founder Five".into();
         a.apply(&Action::Speed(1));
@@ -811,6 +940,10 @@ mod tests {
         b.mp.player = Some(format!("{:016x}", now_ms() as u64 + 1));
         // B's own game differs: the club's replaces it
         b.terrain.paint(40, 40, 13, 0);
+        // the club is on a world (A's record has its pack), which B only finds by trying its own two in turn
+        crate::content_profiles::tests::with_packs(&mut a, &["odd"]);
+        a.content.found = Default::default();
+        crate::content_profiles::tests::with_packs(&mut b, &["far", "odd"]);
         let step = |a: &mut App, b: &mut App| {
             a.club_frame(None);
             b.club_frame(None);
@@ -865,6 +998,7 @@ mod tests {
         assert_eq!(a.fingerprint().total(), b.fingerprint().total(), "the same game on both");
         assert_eq!(a.mp.live.as_ref().unwrap().players.len(), 2);
         assert_eq!(b.mp.live.as_ref().unwrap().reloads, 0, "B never fell out of step");
+        assert_eq!(b.mp.live.as_ref().unwrap().refused.len(), 2, "the club took B's third record");
         a.club_leave("");
         b.club_leave("");
     }

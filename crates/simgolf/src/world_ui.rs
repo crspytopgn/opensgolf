@@ -1,10 +1,11 @@
-//! The world map (property chooser, 0x46f550) and the TRACTS FOR SALE screen (0x4587a0), on the disc's art. Layouts follow
+//! The world map (property chooser, 0x46f550; the port's own other side of the globe, for the properties of world packs,
+//! docs/MODDING.md) and the TRACTS FOR SALE screen (0x4587a0), on the disc's art. Layouts follow
 //! docs/UI_SCREENS2.md 3 and 4 and docs/UI_SCREENS.md 10; the exe's text positions are the tops of the text, ours are baselines.
 
 use crate::app::*;
 use crate::gfx::Gfx;
 use crate::info_ui::c15;
-use crate::ui::{money, rgb, rgba, text_width, wrap_text, Screen as Ui};
+use crate::ui::{money, rgb, rgba, text_width, wrap_text, Image, Screen as Ui};
 use crate::Rect;
 use sg_core::land;
 use sg_core::lang::{tr, trf};
@@ -30,7 +31,7 @@ pub const CARD_POS: [(f32, f32); 16] = [
     (623.0, 277.0),
 ];
 
-/// Hover codes beside the property indices 0..15.
+/// Hover codes beside the property indices (0..15, and the packs' own from 16 to 31).
 pub const WORLD_CANCEL: i32 = 100;
 pub const WORLD_RESET_SAVE: i32 = 101;
 pub const WORLD_LOAD: i32 = 102;
@@ -38,11 +39,431 @@ pub const WORLD_LOAD: i32 = 102;
 /// port's own; issue #143). Bottom left, below the pins and left of the cards.
 pub const WORLD_SIZE: i32 = 103;
 pub const WORLD_STYLE: i32 = 104;
+/// The button that turns the globe to the properties packs added, and back (the port's own; there only when a pack has
+/// added one): its middle, right below the globe. A click on the globe away from every pin turns it too.
+pub const WORLD_TURN: i32 = 105;
+/// The expansion's button (expansion.rs), there until the player has it.
+pub const WORLD_EXPANSION: i32 = 106;
+/// The island that is on no other map (expansion.rs).
+pub const WORLD_SECRET: i32 = 110;
+/// The question about a ready-made course (ready_ui.rs): its two buttons, and the rest of its box.
+pub const WORLD_READY_PLAY: i32 = 107;
+pub const WORLD_READY_EMPTY: i32 = 108;
+pub const WORLD_NOTHING: i32 = 109;
+const TURN_AT: (f32, f32) = (396.0, 500.0);
 pub const WORLD_SIZE_RECT: Rect = Rect::new(14.0, 440.0, 300.0, 44.0);
 pub const WORLD_STYLE_RECT: Rect = Rect::new(14.0, 492.0, 300.0, 44.0);
 
+/// The art of the globe's other side: none of it the game's own. The page is the player's own WorldBase with the globe's
+/// place taken by our drawing of the eastern half and the cards nobody uses painted out.
+#[derive(Default)]
+pub struct WorldArt {
+    base: Image,
+    /// That globe at rest once more, drawn over the page's, when an HD pack has it.
+    east: Image,
+    /// The turn button, plain and lit side by side.
+    turn: Image,
+    /// That globe on its way round to the Americas (`WEST_STEPS` pictures in rows of four, the last at rest there), when a
+    /// property lies there.
+    west: Image,
+    /// By property slot from 16: a property's own pictures.
+    pub icons: Vec<WorldPictures>,
+}
+
+/// A world pack's pictures: the round one on its card, the same in the dark blue of a card out of reach, and its course's
+/// emblem.
+pub struct WorldPictures {
+    slot: usize,
+    icon: Image,
+    dark: Image,
+    emblem: Image,
+    /// The property's challenge, as each difficulty asks it, and its medals (medals.rs), when the pack has them.
+    id: String,
+    challenge: Option<[sg_core::medals::Challenge; 4]>,
+    medals: Image,
+}
+
+/// The globe on WorldBase: its middle and radius, the original's and the free set's.
+pub const GLOBE: (f32, f32, f32) = (204.0, 308.0, 192.0);
+const GLOBE_FREE: (f32, f32, f32) = (150.0, 300.0, 146.0);
+/// How wide its pictures are.
+const GLOBE_W: f32 = 388.0;
+/// The pictures of the globe's turn to the Americas, one for each of the exe's frames, and how many
+/// frames it waits there once the pointer has left the card, so that the pointer can reach the pin.
+const WEST_STEPS: u32 = 8;
+const WEST_WAIT: u32 = 8;
+
+/// Whether the property in slot `k` is one a pack put in the Americas.
+fn in_americas(k: usize) -> bool {
+    sg_core::data::world_at(k).is_some_and(|w| w.americas)
+}
+
+/// The globe's next step on its way to the Americas and back: `step` of `WEST_STEPS`, `away` the frames the pointer has been
+/// off, after `frames` more with `hover` under the pointer.
+fn turn_west((step, away): (u32, u32), hover: i32, frames: u32) -> (u32, u32) {
+    if hover >= 0 && in_americas(hover as usize) {
+        return ((step + frames).min(WEST_STEPS), 0);
+    }
+    // on the globe it stays; over nothing it waits a little; anything else turns it back at once
+    let away = match hover {
+        WORLD_TURN => 0,
+        -1 => away + frames,
+        _ => WEST_WAIT,
+    };
+    if away < WEST_WAIT {
+        (step, away)
+    } else {
+        (step.saturating_sub(frames), away.min(WEST_WAIT))
+    }
+}
+
+impl WorldArt {
+    pub fn load(g: &mut Gfx, base: &std::path::Path, free: bool) -> WorldArt {
+        let slots = sg_core::data::world_slots();
+        if slots.is_empty() {
+            return WorldArt::default();
+        }
+        let picture = |g: &mut Gfx, d: Option<Vec<u8>>, w: f32| {
+            d.and_then(|d| sg_core::png::decode_image(&d)).map(|i| Image::sized(g, &i, w)).unwrap_or_default()
+        };
+        // the pictures of the globe in an HD pack, by the names they have in assets/
+        let big = |f: &str| sg_core::vfs::pack_picture(&format!("world_map/{f}"));
+        let (globe, west): (&[u8], &[u8]) = if free {
+            (include_bytes!("../assets/world_east_free.webp"), include_bytes!("../assets/world_west_free.webp"))
+        } else {
+            (include_bytes!("../assets/world_east.webp"), include_bytes!("../assets/world_west.webp"))
+        };
+        let (east_name, west_name) = if free { ("world_east_free", "world_west_free") } else { ("world_east", "world_west") };
+        let page = sg_core::fsutil::read_file(base)
+            .and_then(|d| sg_core::assets::decode_pcx(&d).ok())
+            .filter(|b| (b.w, b.h) == (800, 600))
+            .zip(sg_core::png::decode_image(globe))
+            .map(|(mut b, globe)| {
+                let before = crate::hd::active().then(|| b.px.clone());
+                paint_out(&mut b, slots.len(), free);
+                paste_globe(&mut b, &globe, if free { GLOBE_FREE } else { GLOBE });
+                // with the player's HD graphics on, their page shows wherever this one is the same
+                for (p, q) in b.px.chunks_exact_mut(4).zip(before.iter().flat_map(|b| b.chunks_exact(4))) {
+                    if p[..3] == q[..3] {
+                        p[3] = 0;
+                    }
+                }
+                Image::sized(g, &b, 800.0)
+            });
+        WorldArt {
+            base: page.unwrap_or_default(),
+            east: picture(g, big(east_name), GLOBE_W),
+            turn: picture(g, big("world_turn").or_else(|| Some(include_bytes!("../assets/world_turn.webp").to_vec())), 88.0),
+            west: if slots.iter().any(|&k| in_americas(k)) {
+                picture(g, big(west_name).or_else(|| Some(west.to_vec())), 4.0 * GLOBE_W)
+            } else {
+                Image::default()
+            },
+            icons: slots
+                .into_iter()
+                .map(|slot| {
+                    let id = sg_core::data::property_id(slot);
+                    let file = |f: &str| sg_core::vfs::world_picture(&id, &format!("world/{f}"));
+                    let icon = file("icon").and_then(|d| sg_core::png::decode_image(&d));
+                    let dark = icon.clone().map(|mut i| {
+                        for p in i.px.chunks_exact_mut(4) {
+                            let l = (p[0] as f32 * 0.3 + p[1] as f32 * 0.59 + p[2] as f32 * 0.11) / 255.0;
+                            p[..3].copy_from_slice(&[(18.0, 62.0), (30.0, 74.0), (52.0, 72.0)].map(|(a, b)| (a + b * l) as u8));
+                        }
+                        i
+                    });
+                    WorldPictures {
+                        slot,
+                        icon: icon.map(|i| Image::sized(g, &i, 46.0)).unwrap_or_default(),
+                        dark: dark.map(|i| Image::sized(g, &i, 46.0)).unwrap_or_default(),
+                        emblem: picture(g, file("emblem"), 80.0),
+                        challenge: sg_core::vfs::world_file(&id, sg_core::medals::FILE).and_then(|d| {
+                            sg_core::medals::Challenge::parse(&String::from_utf8_lossy(&d))
+                                .map_err(|e| crate::bugreport::warn(&format!("{id}: {e}")))
+                                .ok()
+                                .map(|c| [0, 1, 2, 3].map(|d| c.at(d)))
+                        }),
+                        medals: picture(g, sg_core::vfs::world_picture(&id, sg_core::medals::ART), 450.0),
+                        id,
+                    }
+                })
+                .collect(),
+        }
+    }
+
+    /// The round picture on slot `k`'s card, plain or `dark`.
+    pub fn icon(&self, k: usize, dark: bool) -> Option<&Image> {
+        self.icons.iter().find(|i| i.slot == k).map(|i| if dark { &i.dark } else { &i.icon }).filter(|i| i.tex.is_some())
+    }
+
+    /// The id of slot `k`'s property and its challenge on difficulty `d`.
+    pub fn challenge(&self, k: usize, d: i32) -> Option<(&str, &sg_core::medals::Challenge)> {
+        self.icons.iter().find(|i| i.slot == k).and_then(|i| Some((i.id.as_str(), &i.challenge.as_ref()?[d.clamp(0, 3) as usize])))
+    }
+
+    /// The picture of its medals.
+    pub fn medals(&self, k: usize) -> Option<&Image> {
+        self.icons.iter().find(|i| i.slot == k).map(|i| &i.medals).filter(|i| i.tex.is_some())
+    }
+
+    pub fn emblem(&self, k: usize) -> Option<&Image> {
+        self.icons.iter().find(|i| i.slot == k).map(|i| &i.emblem).filter(|i| i.tex.is_some())
+    }
+}
+
+/// How far a pixel lies from the card at `at` (0 on it): a disc for the picture and the plate beside it, the same on every
+/// card of both pages.
+fn card_distance(x: i32, y: i32, at: (f32, f32)) -> f32 {
+    let (dx, dy) = (x as f32 - at.0, y as f32 - at.1);
+    let disc = (dx - 24.0).hypot(dy - 25.0) - 24.5;
+    let plate = (24.0 - dx).max(dx - 172.0).max(0.0).hypot((-dy).max(dy - 42.0).max(0.0));
+    disc.min(plate).max(0.0)
+}
+
+/// The cord the original's right column hangs on, from the first card of the left one down to the round panel: read off the
+/// page between the cards.
+const CORD: [(f32, f32); 12] = [
+    (425.0, 31.5),
+    (452.0, 31.5),
+    (478.0, 35.0),
+    (504.5, 59.5),
+    (551.0, 111.5),
+    (586.0, 163.0),
+    (614.5, 215.0),
+    (638.0, 272.0),
+    (655.5, 330.0),
+    (661.0, 360.0),
+    (665.5, 388.0),
+    (668.5, 416.0),
+];
+
+/// `CORD` as points half a pixel apart or closer, smooth through each one of it.
+fn cord() -> Vec<(f32, f32)> {
+    let at = |i: i32| CORD[i.clamp(0, CORD.len() as i32 - 1) as usize];
+    let mut out = Vec::new();
+    for i in 0..CORD.len() as i32 - 1 {
+        let (a, b, c, d) = (at(i - 1), at(i), at(i + 1), at(i + 2));
+        let steps = ((c.0 - b.0).hypot(c.1 - b.1) * 2.5) as i32;
+        let curve = |a: f32, b: f32, c: f32, d: f32, t: f32| {
+            0.5 * (2.0 * b + (c - a) * t + (2.0 * a - 5.0 * b + 4.0 * c - d) * t * t + (3.0 * b - a - 3.0 * c + d) * t * t * t)
+        };
+        out.extend((0..steps).map(|k| k as f32 / steps as f32).map(|t| (curve(a.0, b.0, c.0, d.0, t), curve(a.1, b.1, c.1, d.1, t))));
+    }
+    out
+}
+
+/// For each pixel its distance to the line of `points`, up to `reach` (further away it is `f32::MAX`).
+fn distances(w: i32, h: i32, points: &[(f32, f32)], reach: i32) -> Vec<f32> {
+    let mut out = vec![f32::MAX; (w * h) as usize];
+    for &(px, py) in points {
+        for y in (py as i32 - reach).max(0)..(py as i32 + reach + 2).min(h) {
+            for x in (px as i32 - reach).max(0)..(px as i32 + reach + 2).min(w) {
+                let d = &mut out[(y * w + x) as usize];
+                *d = d.min((x as f32 - px).hypot(y as f32 - py));
+            }
+        }
+    }
+    out
+}
+
+/// Paints the cards from `used` on out of WorldBase, their shadows with them, and leaves the cards that stay and theirs as
+/// they are. The original's left column lies on rings about a middle left of the picture, so each pixel under one of its
+/// cards takes the colours met first both ways along its ring, the nearer the more. Everything else (the right column, and
+/// all of the free set's landscape) is filled smoothly from what surrounds it, and the original's cord is drawn on again.
+fn paint_out(img: &mut sg_core::assets::Rgba, used: usize, free: bool) {
+    /// How far a card's shadow reaches.
+    const SHADOW: f32 = 8.0;
+    const MIDDLE: (f32, f32) = (-69.0, 480.0);
+    const LEFT: usize = 10;
+    let (w, h) = (img.w as i32, img.h as i32);
+    let nearest = |x: i32, y: i32, cards: &[(f32, f32)]| cards.iter().map(|&c| card_distance(x, y, c)).fold(f32::MAX, f32::min);
+    let (kept, gone) = CARD_POS.split_at(used.min(CARD_POS.len()));
+    let (ringed, filled) = gone.split_at(if free { 0 } else { LEFT.saturating_sub(used) });
+    let line = if free { Vec::new() } else { cord() };
+    let from_cord = distances(w, h, &line, 7);
+    // what each pixel is: 0 left as it is and taken from, 1 left as it is, 2 taken from its ring, 3 filled in
+    let mut kind = vec![0u8; (w * h) as usize];
+    for y in 0..h {
+        for x in 0..w {
+            let (k, r, f) = (nearest(x, y, kept), nearest(x, y, ringed), nearest(x, y, filled));
+            let panel = (x < 470 && y > 545) || (x > 652 && y < 62);
+            kind[(y * w + x) as usize] = match () {
+                _ if r.min(f) < SHADOW && r.min(f) < k => 2 + (f < r) as u8,
+                _ if k < SHADOW || panel || from_cord[(y * w + x) as usize] < 7.0 => 1,
+                _ => 0,
+            };
+        }
+    }
+    let src = img.px.clone();
+    for y in 0..h {
+        for x in 0..w {
+            let at = (y * w + x) as usize;
+            if kind[at] < 2 {
+                continue;
+            }
+            let (dx, dy) = (x as f32 - MIDDLE.0, y as f32 - MIDDLE.1);
+            let (r, a) = (dx.hypot(dy), dy.atan2(dx));
+            let step = |k: i32| {
+                let t = a + k as f32 / r;
+                if kind[at] == 3 {
+                    (x + k, y)
+                } else {
+                    ((MIDDLE.0 + r * t.cos()).round() as i32, (MIDDLE.1 + r * t.sin()).round() as i32)
+                }
+            };
+            let clean = |x: i32, y: i32| (0..w).contains(&x) && (0..h).contains(&y) && kind[(y * w + x) as usize] == 0;
+            let (mut sum, mut c) = (0.0f32, [0.0f32; 3]);
+            for way in [1, -1] {
+                if let Some((k, (px, py))) = (1..800).map(|k| (k, step(k * way))).find(|&(_, (px, py))| clean(px, py)) {
+                    let i = ((py * w + px) * 4) as usize;
+                    sum += 1.0 / k as f32;
+                    (0..3).for_each(|n| c[n] += src[i + n] as f32 / k as f32);
+                }
+            }
+            if sum > 0.0 {
+                (0..3).for_each(|n| img.px[at * 4 + n] = (c[n] / sum).round() as u8);
+            }
+        }
+    }
+    // the smooth fill: every pixel the mean of those beside it (a few hundred rounds, over-relaxed, from the rows above)
+    let filled: Vec<usize> = (0..kind.len()).filter(|&i| kind[i] == 3).collect();
+    let mut px: Vec<[f32; 3]> = img.px.chunks_exact(4).map(|p| [p[0] as f32, p[1] as f32, p[2] as f32]).collect();
+    let beside = |i: usize| {
+        let (x, y) = (i as i32 % w, i as i32 / w);
+        [(x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)].map(|(x, y)| {
+            let j = (y * w + x) as usize;
+            ((0..w).contains(&x) && (0..h).contains(&y) && kind[j] != 1).then_some(j)
+        })
+    };
+    let around: Vec<_> = filled.iter().map(|&i| beside(i)).collect();
+    for _ in 0..300 {
+        for (&i, near) in filled.iter().zip(&around) {
+            let n = near.iter().flatten().count();
+            if n > 0 {
+                for c in 0..3 {
+                    let mean = near.iter().flatten().map(|&j| px[j][c]).sum::<f32>() / n as f32;
+                    px[i][c] += 1.9 * (mean - px[i][c]);
+                }
+            }
+        }
+    }
+    // the cord two pixels wide with its soft shadow below and to the right
+    let below: Vec<_> = line.iter().map(|p| (p.0 + 2.8, p.1 + 3.5)).collect();
+    let from_shadow = distances(w, h, &below, 5);
+    for &i in &filled {
+        let dark = (1.0 - from_shadow[i] / 4.0).max(0.0) * 0.2;
+        let ink = (1.5 - from_cord[i]).clamp(0.0, 1.0);
+        for (c, cord) in [58.0, 63.0, 101.0].into_iter().enumerate() {
+            let v = px[i][c] * (1.0 - dark);
+            img.px[i * 4 + c] = (v + (cord - v) * ink).round().clamp(0.0, 255.0) as u8;
+        }
+    }
+}
+
+/// Lays the globe picture over the page's own globe (its middle and radius), scaled to it.
+fn paste_globe(img: &mut sg_core::assets::Rgba, globe: &sg_core::assets::Rgba, (cx, cy, r): (f32, f32, f32)) {
+    let k = globe.w as f32 / (2.0 * r + 4.0);
+    let texel = |x: i32, y: i32| {
+        let inside = (0..globe.w as i32).contains(&x) && (0..globe.h as i32).contains(&y);
+        let i = if inside { (y as usize * globe.w as usize + x as usize) * 4 } else { 0 };
+        [globe.px[i], globe.px[i + 1], globe.px[i + 2], if inside { globe.px[i + 3] } else { 0 }].map(|v| v as f32)
+    };
+    for y in (cy - r - 2.0) as usize..(cy + r + 2.0) as usize {
+        for x in (cx - r - 2.0).max(0.0) as usize..(cx + r + 2.0) as usize {
+            let (u, v) = ((x as f32 + 0.5 - cx + r + 2.0) * k - 0.5, (y as f32 + 0.5 - cy + r + 2.0) * k - 0.5);
+            let (fu, fv) = (u - u.floor(), v - v.floor());
+            let (u, v) = (u.floor() as i32, v.floor() as i32);
+            let (mut c, mut a) = ([0.0f32; 3], 0.0);
+            for (du, dv, f) in [(0, 0, (1.0 - fu) * (1.0 - fv)), (1, 0, fu * (1.0 - fv)), (0, 1, (1.0 - fu) * fv), (1, 1, fu * fv)] {
+                let t = texel(u + du, v + dv);
+                let f = f * t[3] / 255.0;
+                a += f;
+                (0..3).for_each(|i| c[i] += t[i] * f);
+            }
+            let i = (y * img.w as usize + x) * 4;
+            for (n, c) in c.iter().enumerate() {
+                img.px[i + n] = (c + img.px[i + n] as f32 * (1.0 - a)).round().clamp(0.0, 255.0) as u8;
+            }
+        }
+    }
+}
+
+/// A property on the page of the world map in view: its slot, its card's place and its pin's.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Card {
+    prop: usize,
+    at: (f32, f32),
+    pin: (f32, f32),
+    /// Its pin is on the side of the Americas, which the globe turns to.
+    west: bool,
+}
+
 impl App {
-    /// The property shown on card k (property k), its acres and price in money.
+    /// The cards of the page in view: the exe's sixteen, or on the globe's other side the properties packs added, from the
+    /// first card's place on.
+    fn cards(&self) -> Vec<Card> {
+        let r = sg_core::data::records();
+        let pin = |k: usize| (r[k].map_x as f32, r[k].map_y as f32);
+        if !self.info.world_east {
+            return CARD_POS.iter().enumerate().map(|(k, &at)| Card { prop: k, at, pin: pin(k), west: false }).collect();
+        }
+        // their pins are given for the original's globe
+        let (from, to) = (GLOBE, if self.on_free_set() { GLOBE_FREE } else { GLOBE });
+        let place = |(x, y): (f32, f32)| (to.0 + (x - from.0) * to.2 / from.2, to.1 + (y - from.1) * to.2 / from.2);
+        let card = |(k, at)| Card { prop: k, at, pin: place(pin(k)), west: in_americas(k) };
+        // (the packs in their order, so that what a second one adds comes last)
+        let mut worlds = sg_core::data::world_slots();
+        worlds.sort_by_cached_key(|&k| sg_core::vfs::world_pack(&sg_core::data::property_id(k)));
+        worlds.into_iter().zip(CARD_POS).map(card).collect()
+    }
+
+    /// A place on the original's globe as it is on the one in view, and that one's size to it.
+    pub fn globe_place(&self, (x, y): (f32, f32)) -> (f32, f32, f32) {
+        let (from, to) = (GLOBE, if self.on_free_set() { GLOBE_FREE } else { GLOBE });
+        let k = to.2 / from.2;
+        (to.0 + (x - from.0) * k, to.1 + (y - from.1) * k, k)
+    }
+
+    /// Whether a card's pin is on the side of the globe in view: none is while the globe turns.
+    fn pin_in_view(&self, c: &Card) -> bool {
+        !self.info.world_east || self.info.world_west == if c.west { WEST_STEPS } else { 0 }
+    }
+
+    /// Deals the properties packs added: each an offer slot's price and ground as the exe's are dealt, no two the same while
+    /// they last, and one of them always among the four cheapest, so that a new game can start on one. The numbers come from
+    /// a copy of the exe's generator, so the game's own sequence is as it is without them.
+    pub fn deal_worlds(&mut self, sandbox: bool) {
+        let mut rng = self.exe_rng;
+        let worlds = sg_core::data::world_slots();
+        let mut free: Vec<usize> = (0..16).collect();
+        let cheap = if worlds.is_empty() { 0 } else { rng.below(worlds.len() as i32) as usize };
+        let order = worlds.iter().skip(cheap).chain(worlds.iter().take(cheap));
+        for (n, &k) in order.enumerate() {
+            let room = if n == 0 { 4 } else { free.len() };
+            let slot = free.remove(rng.below(room as i32) as usize);
+            self.slot_of[k] = slot;
+            self.world_offer[k - 16] = land::Slot { property: k, acres: land::slot_acres(slot as i32, k, sandbox) };
+        }
+        if worlds.is_empty() {
+            self.info.world_east = false;
+        } else {
+            self.info.best_medals = crate::medals::best_medals();
+        }
+    }
+
+    /// Puts the art and text of the course's own world pack in effect, when its property is one a pack added, and any other
+    /// world's away. Returns whether that changed what the art is made from (it must be loaded again).
+    pub fn enter_world(&self) -> bool {
+        let id = self.land.as_ref().map(|l| l.slot.property).filter(|&p| p >= 16).map(sg_core::data::property_id);
+        let id = id.as_deref().filter(|id| !id.is_empty());
+        sg_core::lang::set_world(id);
+        if let Some(m) = &self.mixer {
+            m.set_world(id);
+        }
+        sg_core::vfs::set_world(id)
+    }
+
+    /// The property's acres and price in money.
     fn card(&self, k: usize) -> (usize, i32, i32) {
         let (acres, price) = self.offer_for(k);
         (k, acres, price)
@@ -79,8 +500,9 @@ impl App {
 
     /// Notes that the club's land is the property's from this year on.
     pub fn mark_bought(&mut self, prop: usize) {
-        if self.bought.len() < sg_core::data::properties().len() {
-            self.bought.resize(sg_core::data::properties().len(), -1);
+        let n = 16.max(prop + 1);
+        if self.bought.len() < n {
+            self.bought.resize(n, -1);
         }
         let year = self.econ.year_index() as i32;
         if let Some(b) = self.bought.get_mut(prop) {
@@ -100,9 +522,17 @@ impl App {
         self.world_unlimited() || self.offer_for(prop).1 as f64 <= self.world_cash()
     }
 
+    /// Whether the globe turns: a pack has added a property.
+    fn world_turns(&self) -> bool {
+        !self.info.art.worlds.icons.is_empty()
+    }
+
     /// What is under the pointer (0x46f550): a button (Cancel, Reset World or Save Game, Load Game while moving the club), or
     /// the property whose card ball or map pin is nearest, within 30.
     pub fn world_hit(&self, x: f32, y: f32) -> i32 {
+        if self.info.world_ready.is_some() {
+            return self.ready_hit(x, y);
+        }
         if (x - 768.0).hypot(y - 557.0) < 25.0 {
             return WORLD_CANCEL;
         }
@@ -120,14 +550,26 @@ impl App {
                 return WORLD_STYLE;
             }
         }
+        if self.expansion_button().is_some_and(|r| r.has(x, y)) {
+            return WORLD_EXPANSION;
+        }
+        if self.secret_mark().is_some_and(|r| r.has(x, y)) {
+            return WORLD_SECRET;
+        }
         let mut best = (-1, 30.0f32);
-        for (p, &(cx, cy)) in CARD_POS.iter().enumerate() {
-            let r = &sg_core::data::records()[p];
-            for d in [(x - cx - 25.0).hypot(y - cy - 25.0), (x - r.map_x as f32).hypot(y - r.map_y as f32)] {
-                if d < best.1 {
-                    best = (p as i32, d);
-                }
+        if self.world_turns() && (x - TURN_AT.0).hypot(y - TURN_AT.1) < 22.0 {
+            return WORLD_TURN;
+        }
+        for c in self.cards() {
+            let pin = if self.pin_in_view(&c) { (x - c.pin.0).hypot(y - c.pin.1) } else { f32::MAX };
+            let d = (x - c.at.0 - 25.0).hypot(y - c.at.1 - 25.0).min(pin);
+            if d < best.1 {
+                best = (c.prop as i32, d);
             }
+        }
+        let (gx, gy, r) = if self.on_free_set() { GLOBE_FREE } else { GLOBE };
+        if best.0 < 0 && self.world_turns() && (x - gx).hypot(y - gy) < r {
+            return WORLD_TURN;
         }
         best.0
     }
@@ -139,6 +581,9 @@ impl App {
         }
         if self.info.world_msg.take().is_some() {
             return;
+        }
+        if self.info.world_ready.is_some() {
+            return self.ready_click(hit);
         }
         match hit {
             WORLD_CANCEL => {
@@ -177,27 +622,44 @@ impl App {
                     self.world_move = false;
                 }
             }
-            p if (0..16).contains(&p) => {
+            WORLD_EXPANSION => self.expansion_click(),
+            WORLD_SECRET => self.secret_click(),
+            WORLD_TURN => {
+                self.info.world_east = !self.info.world_east;
+                self.info.world_west = 0;
+                self.hover = -1;
+                self.ui_sound(0x18);
+            }
+            p if (0..sg_core::data::PROPERTY_SLOTS as i32).contains(&p) => {
                 let p = p as usize;
                 if self.world_owned(p) {
                     // a property already bought takes no click
                 } else if !self.can_afford(p) {
                     self.info.world_msg = Some(tr("STR_TOAST_NEED_MONEY_PROPERTY").into());
                     self.ui_sound(0x18);
-                } else {
-                    // "We're off to ...!" shows for a moment before the new course is built
-                    self.info.world_go = Some((p, 0));
-                    let sound = match sg_core::data::records()[p].theme {
-                        0 => 0x33,
-                        1 => 0x78 + self.deco_rng.below(3),
-                        2 => 0x6e + self.deco_rng.below(3),
-                        _ => 0x73 + self.deco_rng.below(3),
-                    };
-                    self.ui_sound(sound);
+                } else if !self.ask_ready(p) {
+                    self.set_off(p);
                 }
             }
             _ => {}
         }
+    }
+
+    /// A property is bought: the game on it starts in a moment.
+    pub fn set_off(&mut self, p: usize) {
+        // "We're off to ...!" shows for a moment before the new course is built
+        self.info.world_go = Some((p, 0));
+        let sound = match sg_core::data::records()[p].theme {
+            0 => 0x33,
+            1 => 0x78 + self.deco_rng.below(3),
+            2 => 0x6e + self.deco_rng.below(3),
+            _ => 0x73 + self.deco_rng.below(3),
+        };
+        // a world pack's property sets off to its own tune
+        if let Some(m) = &self.mixer {
+            m.set_world(Some(sg_core::data::property_id(p)).as_deref().filter(|_| p >= 16));
+        }
+        self.ui_sound(sound);
     }
 
     pub fn draw_property(&mut self, g: &mut Gfx) {
@@ -218,7 +680,22 @@ impl App {
             }
             self.info.world_go = Some((p, n + 1));
         }
+        let east = self.info.world_east && self.info.art.worlds.base.tex.is_some();
         s.image(g, &self.world_base, 0.0, 0.0);
+        if east {
+            let at = turn_west((self.info.world_west, self.info.west_away), self.hover, self.exe_steps);
+            (self.info.world_west, self.info.west_away) = at;
+            let a = &self.info.art.worlds;
+            s.image(g, &a.base, 0.0, 0.0);
+            let (cx, cy, r) = if self.on_free_set() { GLOBE_FREE } else { GLOBE };
+            let place = (cx - r - 2.0, cy - r - 2.0, 2.0 * r + 4.0, 2.0 * r + 4.0);
+            if let Some(k) = at.0.checked_sub(1) {
+                let (w, h) = (a.west.w / 4.0, a.west.h / 2.0);
+                s.image_scaled(g, &a.west, place, ((k % 4) as f32 * w, (k / 4) as f32 * h, w, h));
+            } else {
+                s.image_scaled(g, &a.east, place, (0.0, 0.0, a.east.w, a.east.h));
+            }
+        }
         let navy = c15(0x2108);
         // the port's own fitting of text too wide for its place (a translation, issue #164; ui.rs fit_line): the question to
         // its box, each card's lines to the card (`CardRoom`), the legend's words to the gap before the next pin
@@ -246,11 +723,11 @@ impl App {
             s.image_part(g, &a.tacks, x, y, 50.0 * variant as f32, 50.0 * state as f32, w, 24.0);
         };
         // the selected card goes last: its box reaches over the card below
-        let sel_card = (0..16).find(|&k| k as i32 == self.hover);
-        let order = (0..16).filter(|&k| Some(k) != sel_card).chain(sel_card);
-        for k in order {
-            let (cx, cy) = CARD_POS[k];
-            let (p, acres, price) = self.card(k);
+        let mut order = self.cards();
+        order.sort_by_key(|c| c.prop as i32 == self.hover);
+        for card in order {
+            let (cx, cy) = card.at;
+            let (p, acres, price) = self.card(card.prop);
             let owned = self.world_owned(p);
             let ok = self.can_afford(p);
             let sel = self.hover == p as i32;
@@ -267,6 +744,23 @@ impl App {
                     (false, false) => (2.0, 59.0, 49.0),
                 };
                 s.image_part(g, icon, cx + if sx == 300.0 { 0.0 } else { 2.0 }, cy, sx, 0.0, w, h);
+            }
+            // a world pack's own picture in the card's ring, in the light the theme's have there
+            if let Some(i) = a.worlds.icon(p, !ok && !owned) {
+                let c = match (sel, ok || owned) {
+                    (true, true) => [1.0, 1.0, 1.0, 1.0],
+                    (true, false) => [0.56, 0.56, 0.6, 1.0],
+                    (false, true) => [0.86, 0.86, 0.86, 1.0],
+                    (false, false) => [1.0, 1.0, 1.0, 1.0],
+                };
+                // over the theme's picture and a pixel more all round, so that its colours do not show at the soft edge: that
+                // is 46 x 46 from (2, 2), and in the free set 42 x 42 from (10, 3), a little larger on the selected card
+                let (dx, dy, d) = match (self.on_free_set(), sel) {
+                    (false, _) => (1.0, 1.0, 48.0),
+                    (true, false) => (9.0, 2.0, 44.0),
+                    (true, true) => (7.5, 0.0, 47.0),
+                };
+                s.image_scaled_tint(g, i, (cx + dx, cy + dy, d, d), (0.0, 0.0, i.w, i.h), c);
             }
             let black = rgb(0.0, 0.0, 0.0);
             s.text_centered_fit(g, cx + 96.0, cy + 15.0, CardRoom::NAME, sg_core::data::records()[p].name(), 13.0, black);
@@ -306,9 +800,17 @@ impl App {
             } else {
                 0
             };
-            let (variant, dx, dy) = pin_piece(rec.map_x as f32, rec.map_y as f32);
-            pin(g, rec.map_x as f32 + dx, rec.map_y as f32 + dy, variant, state);
+            let (px, py) = card.pin;
+            let (variant, dx, dy) = pin_piece(px, py);
+            if self.pin_in_view(&card) {
+                pin(g, px + dx, py + dy, variant, state);
+            }
             pin(g, cx + 160.0, cy + 10.0, variant, state);
+            // the best medal won there, hung on the card's picture (medals.rs)
+            let best = a.worlds.challenge(p, self.difficulty).and_then(|(id, _)| self.info.best_medals.get(id));
+            if let (Some(b), Some(art)) = (best, a.worlds.medals(p)) {
+                crate::medals::small_medal(g, &s, art, b.medal, cx + 30.0, cy + 20.0);
+            }
         }
         // legend
         // (each name's room: up to two pixels before the next pin)
@@ -320,12 +822,20 @@ impl App {
             s.image_part(g, &a.tacks, x, 550.0, 0.0, 50.0 * st as f32, 20.0, 24.0);
             s.text_fit(g, x + 20.0, 570.0, room, t, 11.0, rgb(0.0, 0.0, 0.0));
         }
+        if east && !self.world_unlimited() && self.hover >= 16 && (self.hover as usize) < sg_core::data::PROPERTY_SLOTS {
+            self.draw_map_challenge(g, &s, self.hover as usize);
+        }
         if self.world_options() {
             if self.course_size_choosable() {
                 self.draw_course_size_box(g, &s, WORLD_SIZE_RECT, self.hover == WORLD_SIZE);
             }
             self.draw_style_box(g, &s, WORLD_STYLE_RECT, self.hover == WORLD_STYLE);
         }
+        if self.world_turns() {
+            let lit = if self.hover == WORLD_TURN { 44.0 } else { 0.0 };
+            s.image_part(g, &a.worlds.turn, TURN_AT.0 - 22.0, TURN_AT.1 - 22.0, lit, 0.0, 44.0, 44.0);
+        }
+        self.draw_expansion_button(g, &s);
         // the buttons: blue, lit under the pointer
         let wb = &a.world_buttons;
         if self.world_move {
@@ -340,6 +850,7 @@ impl App {
         if self.hover == WORLD_CANCEL {
             s.image_part(g, wb, 732.0, 532.0, 732.0, 532.0, 68.0, 68.0);
         }
+        self.draw_secret_mark(g, &s);
         // the buttons' names show as the hover label beside the button once the pointer has stayed more than 20 frames
         // the exe's frames, counted on the clock (exe_steps), not ours
         let frames = if self.info.world_tip.0 == self.hover { self.info.world_tip.1.saturating_add(self.exe_steps) } else { 0 };
@@ -349,11 +860,13 @@ impl App {
             WORLD_RESET_SAVE if self.world_move => Some((760.0, 476.0, tr("STR_WORLD_SAVE_GAME"))),
             WORLD_RESET_SAVE => Some((760.0, 476.0, tr("STR_WORLD_RESET_WORLD"))),
             WORLD_LOAD => Some((774.0, 425.0, tr("STR_WORLD_LOAD_GAME"))),
+            WORLD_TURN => Some((TURN_AT.0, TURN_AT.1, tr("STR_WORLD_TURN_GLOBE"))),
             _ => None,
         };
         if let (Some((x, y, t)), true) = (tip, frames > 20) {
             crate::screens_ui::tooltip(g, &s, x, y, t);
         }
+        self.draw_ready(g, &s);
         if let Some(m) = &self.info.world_msg {
             let lines = wrap_text(m, 15.0, 360.0);
             let h = 24.0 + 20.0 * lines.len() as f32;
@@ -493,6 +1006,35 @@ impl App {
             s.image_part(g, &a.land_buttons, 662.0, 533.0, 194.0, 127.0, 64.0, 64.0);
         }
         g.flush();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_globe_turns_back_from_the_americas() {
+        // away from the card it waits, long enough to reach the pin; on the globe it stays; over another card it turns at once
+        assert_eq!(turn_west((WEST_STEPS, 0), -1, WEST_WAIT - 1), (WEST_STEPS, WEST_WAIT - 1));
+        assert_eq!(turn_west((WEST_STEPS, WEST_WAIT - 1), WORLD_TURN, 1), (WEST_STEPS, 0));
+        assert_eq!(turn_west((WEST_STEPS, WEST_WAIT - 1), -1, 1), (WEST_STEPS - 1, WEST_WAIT));
+        assert_eq!(turn_west((WEST_STEPS, 0), 3, 1), (WEST_STEPS - 1, WEST_WAIT));
+        assert_eq!(turn_west((3, WEST_WAIT), 3, 100), (0, WEST_WAIT));
+        // a frame that is no new frame of the exe's changes nothing
+        assert_eq!(turn_west((3, WEST_WAIT), 3, 0), (3, WEST_WAIT));
+    }
+
+    #[test]
+    fn the_globes_pictures_fit() {
+        // one size for both sides, or the globe would jump as it turns
+        for (east, west) in [
+            (&include_bytes!("../assets/world_east.webp")[..], &include_bytes!("../assets/world_west.webp")[..]),
+            (include_bytes!("../assets/world_east_free.webp"), include_bytes!("../assets/world_west_free.webp")),
+        ] {
+            let [e, w] = [east, west].map(|d| sg_core::png::decode_image(d).unwrap());
+            assert_eq!((w.w, w.h), (4 * e.w, WEST_STEPS as u32 / 4 * e.h));
+        }
     }
 }
 

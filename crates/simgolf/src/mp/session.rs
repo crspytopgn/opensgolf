@@ -73,6 +73,10 @@ pub enum ToServer {
         nick: String,
         compat: Compat,
         tick: u32,
+        /// This game can take on a club of an older release ([`Compat::updates`]). Games before 1.0 don't say so, and the
+        /// server never brings a club up for them: they turn down a save another release made.
+        #[serde(default)]
+        updates: bool,
     },
     Act(Action),
     /// The game speed asked for (0 pause, 1, 2, 4).
@@ -104,6 +108,9 @@ pub enum ToGame {
         me: u32,
         ms: f64,
         clock: Clock,
+        /// The club was made or last played in this older release, and goes on in this game's from now on.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        from: Option<String>,
     },
     /// The club can't be joined; `parts` names what differs (version.rs Mismatch, as "version", "rules", ...).
     Refused {
@@ -371,7 +378,7 @@ mod tests {
     #[test]
     fn messages_read_back() {
         let c = Compat::new(true, false, 74, 0, vec![]);
-        let m = ToServer::Hello { protocol: 1, player: "ab".into(), nick: "x".into(), compat: c, tick: 3 };
+        let m = ToServer::Hello { protocol: 1, player: "ab".into(), nick: "x".into(), compat: c, tick: 3, updates: true };
         let t = serde_json::to_string(&m).unwrap();
         assert!(t.starts_with("{\"Hello\":{"), "{t}");
         assert_eq!(serde_json::from_str::<ToServer>(&t).unwrap(), m);

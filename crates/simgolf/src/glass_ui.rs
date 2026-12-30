@@ -157,6 +157,12 @@ fn art(g: &mut Gfx) -> Art {
     ART.with(|a| *a.borrow_mut().get_or_insert_with(|| build(g)))
 }
 
+/// A card: the panel's rounded shape, tinted.
+pub fn card(g: &mut Gfx, s: &Ui, x: f32, y: f32, w: f32, h: f32, tint: [f32; 4]) {
+    let a = art(g);
+    nine(g, s, &a.panel, (x - PANEL_M, y - PANEL_M, w + 2.0 * PANEL_M, h + 2.0 * PANEL_M), PANEL_C, PANEL_TEX, tint);
+}
+
 /// A panel over the box (x, y, w, h): its shadow reaches outside the box, its rim lies on the box's edge.
 pub fn panel(g: &mut Gfx, s: &Ui, x: f32, y: f32, w: f32, h: f32) {
     let a = art(g);

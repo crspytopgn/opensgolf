@@ -145,6 +145,9 @@ STR_MSG_QUIT_TIRED                      :is too tired to continue
 STR_MSG_QUIT_DISGUST                    :is leaving the course in disgust
 STR_MSG_QUIT                            :{GOLFER} {REASON} {WHEN}.
 STR_MSG_QUIT_RESIGNS                    : {GOLFER} resigns {HIS} membership.
+STR_MSG_MINI_GOLF_CALMS                 :A game of mini golf with the family has cheered {GOLFER} up. All is forgiven!
+STR_MSG_ACADEMY_YEAR                    :The Golf Academy has finished your pro's lessons for the year.{LESSONS}
+STR_MSG_ACADEMY_LESSON                  : '{SKILL}' improves to {LEVEL}0%!
 STR_MSG_LEAVING_WAITING                 :{GOLFER} and {PARTNER} are leaving the course at hole {HOLE}, 'Arghh, I am so tired of waiting for these idiots!'
 # The Golfers who quit come back extra (the port's own), at a month's start: one golfer, or {COUNT} of them
 STR_MSG_COMEBACK_ONE                    :{GOLFER} has decided to give your club another try.
@@ -209,6 +212,8 @@ STR_NARR_27_WILDLIFE                    :{GOLFER} is intrigued by the wildlife o
 STR_NARR_33_DRIVING_RANGE               :{GOLFER} appreciates the new driving range you added to your course.
 STR_NARR_34_PRO_SHOP                    :{GOLFER} appreciates the new pro shop you added to your course.
 STR_NARR_35_PUTTING_GREEN               :{GOLFER} appreciates the new putting green you added to your course.
+STR_NARR_GOLF_ACADEMY                   :{GOLFER} appreciates the lesson at your golf academy.
+STR_NARR_MINI_GOLF                      :{GOLFER} and family are enjoying your mini golf.
 STR_NARR_36_NEW_CLUB                    :{GOLFER} is using this club for the first time today. A good course will use every club in the bag.
 STR_NARR_37_DRAW                        :{GOLFER} is setting up to hit a draw shot which curves from right to left.
 STR_NARR_38_FADE                        :{GOLFER} is setting up to hit a fade shot which curves from left to right.
@@ -355,6 +360,8 @@ STR_UNLOCK_CART_GARAGE                  : increases your players speed of play.
 STR_UNLOCK_MARINA                       : increases the value of all homes and lots at your course.
 STR_UNLOCK_RESORT_HOTEL                 : keeps your players from getting tired towards the end of their round.
 STR_UNLOCK_AIRSTRIP                     : allows you to charge higher greens fees at your course.
+STR_UNLOCK_MINI_GOLF                    : keeps families happy. Even an angry golfer may calm down there on the way home.
+STR_UNLOCK_GOLF_ACADEMY                 : helps your pro to learn faster, and teaches wild hitters to hit straight.
 # The course rank upgrade (0x40e5f0) on reaching 6, 10 and 18 holes
 STR_UNLOCK_RANK                         : Your course is now upgraded from a {FROM} to a {TO} course. This will DOUBLE your tournament prize monies if your course passes the more stringent SGA evaluation. 
 STR_UNLOCK_RANK_EMPLOYEES               :In addition you may now hire more experienced employees, for a slightly higher salary of course.
@@ -465,6 +472,8 @@ STR_THOUGHT_FEATURE_FOUNTAIN            :fountain
 STR_THOUGHT_FEATURE_WILDFLOWER          :wildflower
 STR_THOUGHT_FEATURE_POT_OF_GOLD         :Pot o'Gold
 STR_THOUGHT_FEATURE_VINEYARD            :vineyard
+STR_THOUGHT_FEATURE_WORLD_SCENERY       :unusual sight
+STR_THOUGHT_FEATURE_WORLD_PLANT         :wild flowers
 STR_THOUGHT_FEATURE_STATUE              :statue
 STR_THOUGHT_FEATURE_DOLPHIN             :dolphin
 # Golfer thoughts by mood event (text routine 0x469b00). {PLACE} is one of the two place phrases, {TERRAIN} a terrain noun
@@ -609,14 +618,21 @@ STR_THOUGHT_31_IM_A                     :I'm a {JOB}.
 STR_THOUGHT_33_HELPED_DISTANCE          :really helped my distance.
 STR_THOUGHT_34_IMPROVED_ACCURACY        :really improved my accuracy.
 STR_THOUGHT_35_IMPROVED_PUTTING         :really improved my putting.
+STR_THOUGHT_ACADEMY_IMPROVED_SWING      :really improved my swing.
 STR_THOUGHT_33_DRIVING_RANGE            :driving range
 STR_THOUGHT_34_PRO_SHOP                 :pro shop
 STR_THOUGHT_35_PUTTING_GREEN            :putting green
+STR_THOUGHT_ACADEMY                     :golf academy
 STR_THOUGHT_33_NEW_HAS                  :This new {BUILDING} has
 STR_THOUGHT_33_UPGRADED_HAS             :This upgraded {BUILDING} has
 STR_THOUGHT_33_DELUXE_HAS               :Our deluxe {BUILDING} has
 STR_THOUGHT_33_SECOND                   :...{SECOND}
 STR_THOUGHT_33_FIRST                    :{FIRST}...
+STR_THOUGHT_MINI_GOLF_KIDS              :The kids want to live here.
+STR_THOUGHT_MINI_GOLF_FAMILY            :At last, something for the whole family!
+STR_THOUGHT_MINI_GOLF_BALL              :I'm keeping the pink ball.
+STR_THOUGHT_MINI_GOLF_ONE_MORE          :One more game, then we'll go home. Honest.
+STR_THOUGHT_MINI_GOLF_DAUGHTER          :My daughter is six and she just beat me.
 STR_THOUGHT_36_USE_MY_CLUB              :I'll use my {CLUB} for this shot.
 STR_THOUGHT_37_DRAW                     :I'll draw this shot from right to left.
 STR_THOUGHT_38_FADE                     :I'll fade this shot from left to right.
@@ -787,6 +803,9 @@ STR_TOAST_NO_ROOM                       :There is no room for that building ther
 STR_TOAST_LOT_NOT_ATTRACTIVE            :This is not a very attractive location for a building lot. Home buyers like water, woods, and grass near a golf hole with a good fun factor.
 STR_TOAST_EMPLOYEE_POSTED               :{EMPLOYEE} will work around here
 STR_TOAST_EMPLOYEE_CLICK                :Click the course where the {EMPLOYEE} should work
+# The golfer card's Move/Eject: what to click with the golfer in hand, and one put down on the clubhouse
+STR_TOAST_GOLFER_HELD                   :Click the course to put {GOLFER} down, or the clubhouse to send them home
+STR_TOAST_GOLFER_SENT_HOME              :{GOLFER} has been sent home
 # the typo is the exe's
 STR_TOAST_BUILDING_LOCKED               :This building is will become available as you build additional holes.
 STR_UNLOCK_AT_HOLES                     :The {WHAT} opens when the course has {NEED} holes. It has {HAVE}.
@@ -925,6 +944,8 @@ STR_CURSOR_LOT_VALUE                    :Lot value: {MONEY}
 STR_CURSOR_SITE_CLEAR                   :Site clear: {MONEY}
 STR_CURSOR_SITE_PREP                    :Site prep.: {MONEY}
 STR_CURSOR_PROFIT                       :Profit: {MONEY}
+# Over a golfer picked up with the card's Move/Eject (0x4c1564)
+STR_CURSOR_FLYING                       :I'm flying!
 # the port's building tools (build_tools.rs): the tape's carry from a hole's tee, the brush's rectangle and fill
 STR_TAPE_CARRY                          :From hole {HOLE}'s tee: {YARDS} yards
 STR_AREA_COST                           :{TILES} tiles: {MONEY}
@@ -1112,6 +1133,8 @@ STR_LOT_CART_GARAGE                     :Golfers play faster
 STR_LOT_MARINA                          :Increases property values
 STR_LOT_RESORT_HOTEL                    :Golfers stay happier
 STR_LOT_AIRSTRIP                        :Higher greens fees
+STR_LOT_MINI_GOLF                       :Keeps families happy
+STR_LOT_GOLF_ACADEMY                    :Your pro learns faster
 STR_LOT_UPGRADED                        :Upgraded {BUILDING}
 
 # Landmark names by type (the landmark tool's 0..13, then two only donations give, then the eyesores), long form (0x4074a0
@@ -1319,6 +1342,7 @@ STR_MENU_SYSTEM_CANCEL_MATCH            : Cancel match or tournament
 STR_MENU_SYSTEM_SAVE_PRO                : Save your pro for Championship
 STR_MENU_SYSTEM_RENAME                  : Rename your course
 STR_MENU_SYSTEM_PREFERENCES             : Preferences
+STR_MENU_SYSTEM_OPTIONS                 : Options...
 STR_MENU_SYSTEM_SAVE_COURSE             : Save course for Championship
 STR_MENU_SYSTEM_QUIT                    : Quit to the title screen
 STR_MENU_SYSTEM_BACK                    : Back to the game
@@ -1394,6 +1418,7 @@ STR_SEARCH_PLACE_GAME_OPTIONS           :Extras
 STR_SEARCH_PLACE_IN                     :{A} > {B}
 # a found option's category and its page or tag (Graphics · Water, Gameplay · Noticeable)
 STR_SEARCH_PLACE_TWO                    :{A} · {B}
+STR_SEARCH_ALSO_BEYOND                  :blurred land sky black area beyond past your map edge border boundary boundaries property
 STR_SEARCH_KEY                          :{ACTION} ({KEY})
 STR_SEARCH_NONE                         :Nothing found.
 STR_SEARCH_MORE                         :{N} more: type more to narrow the list.
@@ -1414,7 +1439,7 @@ STR_EXTRAS_ANIMALS                      : Animals you can buy
 STR_EXTRAS_SET_PAR                      : Set par: change a hole's par on its Hole Stats
 # The extras box's pages (tabs), by what their ticks change: how the game plays, relaxed play, the look, information, effort
 STR_EXTRAS_PAGE_GAMEPLAY                :Gameplay
-STR_EXTRAS_PAGE_CLUB                    :Club
+STR_EXTRAS_PAGE_CLUB                    :Build
 STR_EXTRAS_PAGE_SANDBOX                 :Sandbox
 STR_EXTRAS_PAGE_LOOKS                   :Looks
 STR_EXTRAS_PAGE_INFO                    :Info
@@ -1423,13 +1448,13 @@ STR_EXTRAS_PAGE_SAVES                   :Saves
 STR_EXTRAS_PAGE_CONTROLS                :Controls
 # each page's banner under the tabs
 STR_EXTRAS_BANNER_GAMEPLAY              :Changes how the game plays.
-STR_EXTRAS_BANNER_CLUB                  :Changes how you run the club: staff, land and buildings.
+STR_EXTRAS_BANNER_CLUB                  :Adds more to build on your course and its land.
 STR_EXTRAS_BANNER_SANDBOX               :Removes rules and limits so you can build without pressure.
 STR_EXTRAS_BANNER_LOOKS                 :Changes how it looks. Play is unchanged.
 STR_EXTRAS_BANNER_INFO                  :Adds screens and maps about your club. Play is unchanged.
 STR_EXTRAS_BANNER_PLAY                  :Adds tools for your holes, your pro and the game's speed. Play is unchanged.
-STR_EXTRAS_BANNER_SAVES                 :Changes how games are saved, loaded and shared. Play is unchanged.
-STR_EXTRAS_BANNER_CONTROLS              :Changes what the mouse, touch and keys do, and when the game pauses. Play is unchanged.
+STR_EXTRAS_BANNER_SAVES                 :Changes how games are saved and shared, and when the game pauses. Play is unchanged.
+STR_EXTRAS_BANNER_CONTROLS              :Changes what the mouse, touch and keys do. Play is unchanged.
 # the pill at the right end of a gameplay or sandbox line: how much it changes the game
 STR_EXTRAS_TAG_LIGHT                    :Small change
 STR_EXTRAS_TAG_NOTICEABLE               :Medium change
@@ -1606,7 +1631,7 @@ STR_ENHANCED_DESC_FX_WINDOW_LIGHTS      :With Time of day: the buildings' window
 STR_ENHANCED_DESC_FX_SPRINKLERS         :With Time of day: sprinklers water the fairways and greens at first light.
 STR_ENHANCED_DESC_FX_CLOUDS             :Soft cloud shadows drift over the course and dim what is under them.
 STR_ENHANCED_DESC_FX_HAZE               :Far parts of the view fade towards the horizon's colour, more when zoomed out.
-STR_ENHANCED_DESC_FX_REFLECTIONS        :Trees, buildings and golfers reflect in the water, with ripples and sun glitter.
+STR_ENHANCED_DESC_FX_REFLECTIONS        :Trees, buildings, golfers and hills reflect in the water, with ripples and sun glitter.
 STR_ENHANCED_DESC_FX_TILT_SHIFT         :Blurs the top and bottom of the screen for a miniature look.
 STR_ENHANCED_DESC_FX_GRADING            :Adds gentle contrast, richer colour and a tint for each theme, with slightly darker corners.
 STR_ENHANCED_DESC_FX_BLOOM              :Makes the brightest parts (sparkle, white sand, highlights) glow a little.
@@ -2128,9 +2153,49 @@ STR_WORLD_LEGEND_PURCHASED              :Already purchased
 STR_WORLD_CANCEL                        :Cancel
 STR_WORLD_SAVE_GAME                     :Save Game
 STR_WORLD_RESET_WORLD                   :Reset World
+STR_WORLD_TURN_GLOBE                    :Turn the globe
+STR_EXPANSION_NAME                      :Far-Flung Fairways
+STR_EXPANSION_FREE                      :Free: 10 new worlds
+STR_EXPANSION_MORE_NAME                 :Way Off Course
+STR_EXPANSION_MORE_FREE                 :Just for fun: 4 more
+STR_EXPANSION_HD_NAME                   :HD Pictures
+STR_EXPANSION_HD_FREE                   :Free: twice as sharp
+STR_EXPANSION_HD_INSTALLING             :Getting the HD pictures ready. The game starts again by itself in a moment.
+STR_EXPANSION_HD_READY                  :The HD pictures are ready, and in use on the new worlds.
+STR_EXPANSION_HD_RESTART                :The HD pictures are ready. Close OpenSGolf and start it again to see them on the new worlds.
+STR_SECRET_TITLE                        :An island on no other map
+STR_SECRET_ASK                          :No other map shows this one. They say there are four more courses out that way, way off course, and no two people who have been agree about what they saw.
+STR_SECRET_GO                           :Go and look (free)
+STR_SECRET_STAY                         :Stay on the map
+STR_EXPANSION_SWITCH_ON                 :Switch it on
+STR_EXPANSION_UPDATE                    :Get the new version
+STR_EXPANSION_ASKING                    :Looking for {NAME}...
+STR_EXPANSION_DOWNLOADING               :Downloading {NAME}: {DONE} of {TOTAL} MB
+STR_EXPANSION_DOWNLOADING_ALL           :Downloading {NAME} ({TOTAL} MB)...
+STR_EXPANSION_INSTALLING                :Getting the new worlds ready. The game starts again by itself in a moment.
+STR_EXPANSION_CANCEL                    :Cancel
+STR_EXPANSION_READY                     :{NAME} is ready: start a game, and turn the globe to its new worlds.
+STR_EXPANSION_THANKS_TITLE              :{NAME} is ready!
+STR_EXPANSION_WHERE                     :Start a new game, and turn the globe to find its ten new worlds.
+STR_EXPANSION_THANKS                    :A huge amount of work went into them, and they are free. If you would like to give something back, donate as much as you want.
+STR_EXPANSION_DONATE                    :Donate as much as you want
+STR_EXPANSION_PLAY                      :Start playing
+STR_EXPANSION_RESTART                   :{NAME} is ready. Close OpenSGolf and start it again to play the new worlds.
+STR_EXPANSION_RELOAD                    :{NAME} is ready. The page has to open again to show the new worlds: press Play there as you did before.
+STR_EXPANSION_RELOAD_NOW                :Open the page again
+STR_EXPANSION_FAILED                    :{NAME} could not be downloaded ({ERROR}). Your game is unchanged.
+STR_EXPANSION_DAMAGED                   :the file arrived damaged
+STR_EXPANSION_TRY_AGAIN                 :Try again
 STR_WORLD_LOAD_GAME                     :Load Game
 STR_WORLD_OFF_TO                        :We're off to {PLACE}!
 STR_WORLD_ONE_MOMENT                    :... one moment please ...
+# The question when a world pack's property has a ready-made course (the port's own, ready_ui.rs)
+STR_READY_QUESTION                      :A finished course is ready for you here. Would you like to take it over, or design your own?
+STR_READY_FACTS                         :{HOLES} holes, par {PAR}, {YARDS} yards, on {ACRES} acres.
+STR_READY_NO_MEDAL                      :Only a course of your own can win this property's medal.
+STR_READY_PLAY                          :Play the ready-made course
+STR_READY_EMPTY                         :Start with empty land
+STR_WELCOME_READY_MADE                  :Welcome to {COURSE} Golf Club.  The unexpected passing of your great-uncle Harry has left you in possession of {COURSE}. For once in his life uncle Harry was no lazy slacker, and nine finished golf holes are waiting for their first players! With the §{THOUSANDS},000 he left you can you turn {COURSE} into a world-class golf course?  Good Luck.
 
 # Tracts for Sale: a tract's line
 STR_TRACT_ALREADY_PURCHASED             :Already purchased.
@@ -2358,6 +2423,8 @@ STR_BUILDING_WILLOW_TREE                :Willow Tree
 STR_BUILDING_TV_TOWER                   :TV Tower
 STR_BUILDING_TV_BOOTH                   :TV Booth
 STR_BUILDING_SCENIC_BRIDGE              :Scenic Bridge
+STR_BUILDING_GOLF_ACADEMY               :Golf Academy
+STR_BUILDING_MINI_GOLF                  :Mini Golf
 # The theme's own names for the Snack Bar, Swim Club, Marina and Airstrip (the exe copies them over the table at theme load)
 STR_BUILDING_TENNIS_COURT               :Tennis Court
 STR_BUILDING_SPA                        :Spa
@@ -2933,6 +3000,44 @@ STR_GOALS_LOST                          :The scenario is lost.
 STR_GOALS_SCRIPTS_ONLY                  :Goals set by the scripts of your content packs.
 STR_GOALS_NONE                          :There are no goals yet.
 STR_GOALS_CLOSE                         :Click anywhere or press a key to go back to the game.
+# Information > World Challenge: the medal a world pack's property has to be won (the port's own, medals.rs; docs/MODDING.md).
+# {HAVE} and {WANT} numbers or money, {YEAR} a calendar year. The STR_MEDAL_NEED_* are what the course needs, and a world
+# pack may give them its own words.
+STR_MENU_INFO_MEDAL                     : World Challenge
+STR_MEDAL_GOLD                          :Gold medal
+STR_MEDAL_SILVER                        :Silver medal
+STR_MEDAL_BRONZE                        :Bronze medal
+STR_MEDAL_BY                            :By the end of {YEAR}
+STR_MEDAL_ANY_YEAR                      :Any year after
+STR_MEDAL_WHEN                          :{YEAR}, {DIFFICULTY}
+STR_MEDAL_NOT_HERE                      :Sandbox games and games that used cheats cannot win a medal.
+STR_MEDAL_NOT_READY_MADE                :A game started on the ready-made course cannot win a medal.
+STR_MEDAL_OF                            :{HAVE} of {WANT}
+STR_MEDAL_MONEY_OF                      :§{HAVE} of §{WANT}
+STR_MEDAL_BUILT                         :Built
+STR_MEDAL_NOT_BUILT                     :Not built yet
+STR_MEDAL_NEED_HOLES                    :Open holes
+STR_MEDAL_NEED_PAR                      :Par for the course
+STR_MEDAL_NEED_YARDS                    :Length in yards
+STR_MEDAL_NEED_LONGEST                  :Longest hole in yards
+STR_MEDAL_NEED_ANY_PAR5S                :Par 5s
+STR_MEDAL_NEED_PAR5S                    :Par 5s with a good fun factor
+STR_MEDAL_NEED_VERY_GOOD_PAR5S          :Par 5s with a very good fun factor
+STR_MEDAL_NEED_OUTSTANDING_PAR5S        :Par 5s with an outstanding fun factor
+STR_MEDAL_NEED_DOWNHILL                 :Downhill holes
+STR_MEDAL_NEED_CARRIES                  :Holes across water, wetlands or rocks
+STR_MEDAL_NEED_TOP_HOLES                :Top 100 holes
+STR_MEDAL_NEED_FUN                      :Fun rating
+STR_MEDAL_NEED_SKILL                    :Skill rating
+STR_MEDAL_NEED_MEMBERS                  :Members
+STR_MEDAL_NEED_PROFIT                   :Profit made here
+STR_MEDAL_NEED_FLOWERS                  :Flower beds
+STR_MEDAL_NEED_TREES                    :Garden trees
+STR_MEDAL_NEED_LANDMARKS                :Different landmarks
+STR_MEDAL_NEED_HOMES                    :Vacation homes
+STR_MEDAL_NEED_CELEBRITIES              :Homes bought by celebrities
+STR_MEDAL_NEED_HELD                     :Tournaments held
+STR_MEDAL_NEED_WON                      :Tournaments won
 # Information > Mods: what content packs add (the port's own, mods_ui.rs; docs/MODDING.md 12). {NAME} an object type,
 # tool or map view, {COST} money, {W} {H} a footprint in tiles, {N} a number, {PACK} {PACKS} pack ids.
 STR_MENU_INFO_MODS                      : Mods
@@ -2946,6 +3051,7 @@ STR_MODS_VIEW_OFF                       :Hide the map view
 STR_MODS_PROBLEMS                       :Problems
 STR_MODS_MISSING_LINE                   :{N} objects of the pack {PACK}, which is not on. They stay on the land until it is back, or until you take them away with the Undo tool.
 STR_MODS_MISSING_LINE_ONE               :1 object of the pack {PACK}, which is not on. It stays on the land until the pack is back, or until you take it away with the Undo tool.
+STR_WORLD_MISSING                       :This course is in a world that is not on here, so it shows ordinary land and buildings for now. Nothing is lost: get the world with the button on the world map, or switch its pack on in Preferences > Content, and load the game again.
 STR_MODS_MISSING                        :This game has {N} objects from packs that are not on ({PACKS}). They stay where they are. Switch the packs on in Preferences > Content to use them again.
 STR_MODS_MISSING_ONE                    :This game has 1 object from a pack that is not on ({PACKS}). It stays where it is. Switch the pack on in Preferences > Content to use it again.
 STR_MODS_MAKERS                         :For pack makers
@@ -3132,6 +3238,30 @@ STR_REVIEW_COMPLAINT_ONCE               :Hole {HOLE}: "{WHAT}" heard once this y
 STR_REVIEW_NO_COMPLAINTS                 :No complaints heard on the course this year.
 STR_REVIEW_HELP                          :Up/Down scroll; Esc, Enter or a click outside the box goes back.
 # Information > Challenges and Hole Stats' design lab (the Challenges extra)
+# a world pack's star pro (worldfolk.rs): the challenge, and the words after a match
+STR_RIVAL_CHALLENGE                     :{RIVAL}: "{WORDS}" The wager is §{HOLE_MONEY} per hole and §{MATCH_MONEY} for the match. Click on the match icon on the {PRO} panel when you are ready to start the match.
+STR_RIVAL_SAYS                          :{RIVAL}: "{WORDS}"
+STR_RIVAL_BEATEN                        :{RIVAL}: "{WORDS}" {PRO} has beaten the star of these parts, and learned enough to earn {POINTS} skill points!
+# the World Tour (tour_ui.rs; docs/MODDING.md, World packs): the title menu's sign, its small second line, and the page.
+# {PLACE} is a world's place name, {RIVAL} its star pro, {PRO} the player's pro; § is the money sign
+STR_TOUR_TITLE                          :World Tour
+STR_TOUR_SIGN                           :{COUNT} stars to beat
+STR_TOUR_PLACE                          :{NUMBER}. {PLACE}
+STR_TOUR_BEATEN                         :Stars beaten: {COUNT} of {ALL}
+STR_TOUR_MATCH                          :{COUNT} match played
+STR_TOUR_MATCHES                        :{COUNT} matches played
+STR_TOUR_WINNINGS                       :Winnings: {MONEY}
+STR_TOUR_NEXT                           :Next: {RIVAL} in {PLACE}, for §{STAKE} a hole.
+STR_TOUR_TIED                           :{PRO} and {RIVAL} finish all square. The match must be played again.
+STR_TOUR_CHEATED                        :Cheats were used, so this match does not count.
+STR_TOUR_WON                            :{PRO} has beaten every star in the world and wins the World Tour Trophy!
+STR_INVITE_TO                           :To {PRO}
+STR_INVITE_1                            :We hear you won the World Tour and beat every star in the world. Every star on the map, that is.
+STR_INVITE_2                            :There are four more courses. You will not find them on any map, and the neighbors prefer it that way. Our stars have been waiting for you. One of them for three hundred years.
+STR_INVITE_3                            :Bring your clubs. Bring a lantern. Please do not feed anything.
+STR_INVITE_FROM                         :Way Off Course
+STR_INVITE_YES                          :Accept the invitation
+STR_INVITE_NO                           :Not now
 STR_CHALLENGES_TITLE                     :CHALLENGES
 STR_CHALLENGES_HELP                      :Click a challenge (or press 1 to 6) to take it on, again to give it up. Checked at each month start.
 STR_CHALLENGE_TAKE                       :Take
@@ -3408,6 +3538,7 @@ STR_CHEATS_NOTE                         :Any cheat you use is noted with the sav
 STR_CHEATS_ADD                          : Add {MONEY}
 STR_CHEATS_TAKE                         : Take away {MONEY}
 STR_CHEATS_VIP                          : Force a VIP visit now
+STR_CHEATS_EVENT                        : Start a world event now
 STR_CHEATS_LAND                         : Buy all the land
 # a Sandbox switch of the Extras box: its name (STR_EXTRAS_PAUSE_CALENDAR...) and on or off
 STR_CHEATS_SWITCH                       : {SWITCH}: {STATE}
@@ -3610,8 +3741,9 @@ STR_ENHANCED_FX_NIGHT_SKY               : Stars, shooting stars and glowing nigh
 STR_ENHANCED_DESC_FX_NIGHT_SKY          :With Time of day: stars come out in the sky past the course after dusk and now and then a star shoots across (clouds and rain hide them). After dark the golfers play glowing yellow balls.
 STR_FX_NIGHT_SKY                        :Night sky
 STR_ENHANCED_FX_FIREWORKS               : Fireworks for big moments
-STR_ENHANCED_DESC_FX_FIREWORKS          :Fireworks burst over the green after a hole-in-one, over the last green when a tournament ends (more when your pro wins) and over the clubhouse at the year's end, with confetti for a hole-in-one. Only the look: play is unchanged.
+STR_ENHANCED_DESC_FX_FIREWORKS          :Fireworks burst over the green after a hole-in-one, over the last green when a tournament ends (more when your pro wins) and over the clubhouse at the year's end, with confetti for a hole-in-one. On 31 December and 1 January by your own clock, a few go up when you open a course. Only the look: play is unchanged.
 STR_FX_FIREWORKS                        :Fireworks
+STR_HAPPY_NEW_YEAR                      :Happy New Year!
 STR_ENHANCED_FX_MOWING                  : Mowing stripes along each hole
 STR_ENHANCED_DESC_FX_MOWING             :The fairways and tees are mown in light and dark bands running along each hole (square to the course, the way nearest the hole's line from tee to pin), and the greens in a checkerboard, in place of the art's own stripes on the tile grid. Only the look: play is unchanged.
 STR_FX_MOWING                           :Mowing stripes
@@ -3622,14 +3754,23 @@ STR_ENHANCED_FX_WILD_WEATHER            : Storm clouds, fog banks, hail and dust
 STR_ENHANCED_DESC_FX_WILD_WEATHER       :The heaviest rain days bring dark storm clouds racing over, some still mornings a bank of fog drifts across the course (with Time of day), now and then a spring or summer shower turns to hail for a few minutes, and on desert courses dust devils wander across on dry afternoons. Only the look: play is unchanged.
 STR_FX_WILD_WEATHER                     :Wilder weather
 STR_ENHANCED_FX_LIFE_BEYOND             : Cars, a train and town lights beyond your land
-STR_ENHANCED_DESC_FX_LIFE_BEYOND        :With the Beyond your land extra's blurred land: cars come and go on the road to the club, now and then a train runs past on a railway beyond your land, and after dark the homes, the street lamps and a town further out light up. Only the look: play is unchanged.
+STR_ENHANCED_DESC_FX_LIFE_BEYOND        :With the Outside your land extra's blurred land: cars come and go on the road to the club, now and then a train runs past on a railway beyond your land, and after dark the homes, the street lamps and a town further out light up. Only the look: play is unchanged.
 STR_FX_LIFE_BEYOND                      :Life beyond your land
 STR_ENHANCED_FX_PUDDLE_REFLECTIONS      : Reflections in the puddles
 STR_ENHANCED_DESC_FX_PUDDLE_REFLECTIONS :After rain, the trees, buildings and golfers standing by a puddle are mirrored in it, and the rain ripples their reflections. Needs Rain on some days. Only the look: play is unchanged.
 STR_FX_PUDDLE_REFLECTIONS               :Reflections in the puddles
-STR_ENHANCED_FX_SUNLIT                  : Sunlit trees and buildings
-STR_ENHANCED_DESC_FX_SUNLIT             :The sunny side of trees and buildings turns with the sun through the day, golden at sunset. Needs Time of day. Only the look: play is unchanged.
-STR_FX_SUNLIT                           :Sunlit trees and buildings
+STR_ENHANCED_FX_CHIMNEY_SMOKE           : Chimney smoke
+STR_ENHANCED_DESC_FX_CHIMNEY_SMOKE      :When an evening is cold enough for a fire, faint smoke rises from some of the chimneys and drifts with the wind. Needs Time of day. Only the look: play is unchanged.
+STR_FX_CHIMNEY_SMOKE                    :Chimney smoke
+STR_ENHANCED_FX_SUNLIT                  : Sunlit trees, buildings and people
+STR_ENHANCED_DESC_FX_SUNLIT             :The sunny side of trees, buildings, golfers, staff and animals turns with the sun through the day, golden at sunset. Needs Time of day. Only the look: play is unchanged.
+STR_FX_SUNLIT                           :Sunlit trees, buildings and people
+STR_ENHANCED_FX_BUNKERS                 : Sunlit bunkers
+STR_ENHANCED_DESC_FX_BUNKERS            :The sun lights one side of a bunker and its lip shades the other, turning through the day with Time of day. Needs Terrain lighting. Only the look: play is unchanged.
+STR_FX_BUNKERS                          :Sunlit bunkers
+STR_ENHANCED_FX_UMBRELLAS               : Umbrellas in the rain
+STR_ENHANCED_DESC_FX_UMBRELLAS          :Golfers put up an umbrella while they walk and wait in the rain, and put it down to play. Needs rain. Only the look: moods and play are unchanged.
+STR_FX_UMBRELLAS                        :Umbrellas in the rain
 STR_ENHANCED_FX_SUN_SHAFTS              : Sun shafts through the trees
 STR_ENHANCED_DESC_FX_SUN_SHAFTS         :At dawn and golden hour, soft beams of sunlight slant through the trees and the morning mist. Needs Time of day. Only the look: play is unchanged.
 STR_FX_SUN_SHAFTS                       :Sun shafts
@@ -3740,6 +3881,12 @@ STR_SUPPORT_BODY                        :Thanks for playing! OpenSGolf is free a
 STR_SUPPORT_YES                         : Support on Buy Me a Coffee
 STR_SUPPORT_LATER                       : Maybe later
 STR_SUPPORT_NEVER                       : Don't ask again
+# (the box after a few hours on Far-Flung Fairways' worlds, once)
+STR_SUPPORT_FAR_TITLE                   :Enjoying Far-Flung Fairways?
+STR_SUPPORT_FAR_PLAYED                  :You've played its new worlds for about {HOURS} hours.
+STR_SUPPORT_FAR_BODY                    :Thank you! A huge amount of work went into them, and they are free. If you've enjoyed them and would like to give something back, donate as much as you want. No pressure either way: enjoy your course!
+STR_SUPPORT_FAR_YES                     : Donate as much as you want
+STR_SUPPORT_FAR_NO                      : Keep playing
 STR_SUPPORT_NO_BROWSER                  :No browser could be opened. The address is on the clipboard: {URL}
 STR_MENU_PREFS_SUPPORT                  : Support OpenSGolf...
 STR_MENU_PREFS_PLAYED_NOTE              :Your time played: {TIME}.
@@ -3766,7 +3913,7 @@ STR_WELCOME_OPENSGOLF                   : OpenSGolf
 STR_WELCOME_OPENSGOLF_NOTE              :Original + helpers, plus our new gameplay: weather that matters, forward and middle tees, a second course, more staff and animals.
 STR_WELCOME_CUSTOM                      : Custom
 STR_WELCOME_CUSTOM_NOTE                 :Your own mix: opens Extras to tick each extra yourself.
-STR_WELCOME_CHANGE                      :You can change this any time: Extras... on the title menu.
+STR_WELCOME_CHANGE                      :You can change this any time: Options... on the title menu.
 # "What's new" after an update ({VERSION} is e.g. 0.6). Each highlight is a line (starting with a space) and a note.
 STR_WHATSNEW_TITLE                      :What's new in OpenSGolf {VERSION}
 STR_WHATSNEW_SMOOTH                     : Smoother play
@@ -3817,6 +3964,14 @@ STR_WHATSNEW_NEIGHBOURS                 : Neighbours
 STR_WHATSNEW_NEIGHBOURS_NOTE            :Up to 4 friends each run their own plot of one property, in a league table.
 STR_WHATSNEW_CLUBS                      : Shared clubs
 STR_WHATSNEW_CLUBS_NOTE                 :Up to 4 players build and run one course together, live.
+STR_WHATSNEW_FAIRWAYS                   : Far-Flung Fairways, the free expansion
+STR_WHATSNEW_FAIRWAYS_NOTE              :Ten new worlds. Get it with its button on the title menu.
+STR_WHATSNEW_TOUR                       : World Tour
+STR_WHATSNEW_TOUR_NOTE                  :Beat the star of each new world on their home course, for one trophy.
+STR_WHATSNEW_LIFE                       : Events, challenges and medals
+STR_WHATSNEW_LIFE_NOTE                  :Eruptions, carnivals and migrations, and a goal for every new world.
+STR_WHATSNEW_GRAPHICS10                 : Livelier Enhanced graphics
+STR_WHATSNEW_GRAPHICS10_NOTE            :Hills mirrored in water, sunlit people and bunkers, chimney smoke.
 STR_WHATSNEW_ALL                        : See everything that's new
 STR_WHATSNEW_OK                         : OK
 STR_WHATSNEW_TRY                        :Try it
@@ -3832,6 +3987,7 @@ STR_PREFS_DESC_MULTIPLAYER              :Picking Multiplayer on Start New Game t
 # Making HD graphics from the player's own files (the port's own, hd_make.rs; docs/HD.md)
 STR_PREFS_MAKE_HD                       : Make HD graphics from my SimGolf files (beta)...
 STR_PREFS_MAKE_HD_AGAIN                 : Make HD graphics again (beta)...
+STR_PREFS_MAKE_HD_PEOPLE                : Add golfers and staff to HD graphics...
 STR_PREFS_MAKE_HD_RESUME                : Finish making HD graphics...
 STR_PREFS_MAKE_HD_RUNNING               : Making HD graphics: {PCT}% (show)
 STR_PREFS_REMOVE_HD                     : Remove HD graphics...
@@ -3848,6 +4004,8 @@ STR_HD_MAKE_BIG                         :Make it (4 times the size: {SIZE}, {TIM
 STR_HD_MAKE_SMALL                       :Make a smaller one (twice the size: {SIZE}, {TIME})
 STR_HD_MAKE_X2                          :Make it (twice the size: {SIZE}, {TIME})
 STR_HD_MAKE_ASK_RESUME                  :Making HD graphics was stopped before it was done. Carry on where it stopped?
+STR_HD_MAKE_ASK_PEOPLE                  :Your HD graphics were made before golfers and staff were part of them. Add them now, from your own SimGolf files? It takes a few minutes, and you can play on meanwhile.
+STR_HD_MAKE_PEOPLE                      :Add golfers and staff
 STR_HD_MAKE_RESUME                      :Carry on
 STR_HD_MAKE_RESTART                     :Start again
 STR_HD_MAKE_MINUTE                      :about a minute
@@ -3956,7 +4114,7 @@ STR_LAUNCHER_TITLE_BUTTON               :Launcher...
 # The title menu's Mods... button (content.rs): the Content screen over the title menu
 STR_MODS_TITLE_BUTTON                   :Mods...
 # The title menu's Extras button (extras_ui.rs): the OpenSGolf extras box over the title menu
-STR_EXTRAS_TITLE_BUTTON                 :Extras...
+STR_EXTRAS_TITLE_BUTTON                 :Options...
 # Game files: what is in use ({N} sounds of the player's own play; {DIR} a folder) and the two choices
 STR_LAUNCHER_FILES_MINE                 :Your SimGolf files: all art and {N} sounds
 STR_LAUNCHER_FILES_MINE_QUIET           :Your SimGolf files: all art (the free sounds play)
@@ -4042,6 +4200,8 @@ STR_EXTRAS_COMEBACKS                    : Golfers who quit come back
 STR_EXTRAS_DESC_COMEBACKS               :In the original a golfer who quits or resigns never plays at your club again, so fewer and fewer golfers come. With this on, each month about a quarter of them come back as visitors.
 STR_EXTRAS_CURVES                       : Curved ground
 STR_EXTRAS_DESC_CURVES                  :Fairways, greens, bunkers, woods, water and flower beds get flowing edges instead of square ones, tees are rounded, and creeks and paths run smoothly. Stone walls follow the shores and the raised tees. A ball plays from the ground you see it on. You build on the same tiles as ever.
+STR_EXTRAS_NO_EVENTS                    : Sandbox: no world events
+STR_EXTRAS_DESC_NO_EVENTS               :Eruptions, stampedes and the like no longer happen on the courses that have them.
 STR_EXTRAS_FAST_SPEED                   : Faster top speed (x16)
 STR_EXTRAS_DESC_FAST_SPEED              :Lets the game speed go up to x16 after x8, for skipping long stretches. How fast it really runs depends on your computer.
 STR_EXTRAS_MONEY_SPLIT                  : Loan interest on its own line
@@ -4066,11 +4226,11 @@ STR_EXTRAS_DESC_HIGH_GROUND             :On a Giant map, where hills can stand u
 STR_EXTRAS_DESC_SHORE_CORNERS           :The shore runs on round the corners of islands and tiles in water, and into their notches, where the original stops it short. Original art only.
 STR_EXTRAS_SKY_BEYOND                   : Sky beyond the land
 STR_EXTRAS_LAND_BEYOND                  : Blurred land beyond the property
-STR_EXTRAS_BEYOND                       : Beyond your land: {VALUE}
-STR_EXTRAS_BEYOND_BLACK                 :black
+STR_EXTRAS_BEYOND                       : Outside your land: {VALUE}
+STR_EXTRAS_BEYOND_BLACK                 :black (click for sky or blurred land)
 STR_EXTRAS_BEYOND_SKY                   :sky
 STR_EXTRAS_BEYOND_LAND                  :blurred land
-STR_EXTRAS_DESC_BEYOND                  :What shows past the land you own. Black is the original. Sky shows a blue sky there, as Enhanced graphics does. Blurred land shows the real land you may buy later, blurred, and more land on past the map's edge into the haze, with a clear line round your own.
+STR_EXTRAS_DESC_BEYOND                  :Fills the black area round your course and past the map's edge. Click to switch: black (the original), a blue sky, or the land you may buy later, softly blurred, with more land beyond it.
 STR_TOAST_HEIGHT_PICKED                 :Corner picked: Raise and Lower step it.
 STR_TOAST_HOLD_TO_LOWER                 :Tip: hold your finger still for a moment to lower the ground.
 STR_GPROFILE_LINES                      :Lines
@@ -4107,3 +4267,64 @@ STR_PREFS_DESC_TITLE_MUSIC              :Untick for no tune on the title menu, t
 STR_LAUNCHER_TITLE_MUSIC                :Title music
 STR_EXTRAS_NO_TITLE_MUSIC               : No title music
 STR_EXTRAS_DESC_NO_TITLE_MUSIC          :No tune on the title menu, the launcher or the Customise screen. Sound effects play as before.
+
+# The Options page and More options (the port's own, options_ui.rs). The PAGE lines are options of the boxes behind them.
+STR_OPTIONS_TITLE                       :Options
+STR_OPTIONS_MORE_TITLE                  :More options
+STR_OPTIONS_HOW                         :How do you want to play?
+STR_OPTIONS_ORIGINAL                    :Like the original
+STR_OPTIONS_ORIGINAL_NOTE               :The game as it was in 2002.
+STR_OPTIONS_RECOMMENDED                 :Recommended
+STR_OPTIONS_RECOMMENDED_NOTE            :Plays the same, with helpful screens and tools added.
+STR_OPTIONS_NEW                         :With new gameplay
+STR_OPTIONS_NEW_NOTE                    :Weather that matters, a second course, animals and more.
+STR_OPTIONS_OWN_MIX                     :My own mix
+STR_OPTIONS_MOST                        :What people change most
+STR_OPTIONS_GRAPHICS                    :Graphics
+STR_OPTIONS_BEYOND                      :Outside your land
+STR_OPTIONS_BLACK                       :Black
+STR_OPTIONS_SKY                         :Sky
+STR_OPTIONS_LAND                        :Blurred land
+STR_OPTIONS_SCREEN                      :Screen
+STR_OPTIONS_FULL                        :Full screen
+STR_OPTIONS_WINDOW                      :Window
+STR_OPTIONS_TEXT                        :Text size
+STR_OPTIONS_TEXT_NORMAL                 :Normal
+STR_OPTIONS_TEXT_BIGGER                 :Bigger
+STR_OPTIONS_TEXT_BIGGEST                :Biggest
+STR_OPTIONS_SOUND                       :Sound
+STR_OPTIONS_NO_TUNE                     :No title tune
+STR_OPTIONS_KEYS                        :Mouse and keys
+STR_OPTIONS_KEYS_ORIGINAL               :Original
+STR_OPTIONS_KEYS_MODERN                 :Modern
+STR_OPTIONS_KEYS_OWN                    :My own
+STR_OPTIONS_FIND                        :Find an option...
+STR_OPTIONS_FIND_HINT                   :Find an option: type a word, such as rain, pause or blur
+STR_OPTIONS_MORE                        :More options...
+STR_OPTIONS_BACK                        :Back
+STR_OPTIONS_LOOKS                       :Change how it looks
+STR_OPTIONS_LOOKS_NOTE                  :Light and weather, water, seasons, crowds, what is outside your land
+STR_OPTIONS_BUILD                       :Build more
+STR_OPTIONS_BUILD_NOTE                  :Extra tees, second course, animals, moving the clubhouse
+STR_OPTIONS_CHALLENGE                   :Change the challenge
+STR_OPTIONS_CHALLENGE_NOTE              :Weather that matters, staff limits, visitors, hardcore
+STR_OPTIONS_RELAX                       :Relax and build freely
+STR_OPTIONS_RELAX_NOTE                  :Unlock everything, slow or stop the calendar, no dandelions
+STR_OPTIONS_HELPERS                     :Helpers, saves and pauses
+STR_OPTIONS_HELPERS_NOTE                :Helpful screens, autosave, sharing, when the game pauses
+STR_OPTIONS_MOUSE                       :Mouse, touch and keys
+STR_OPTIONS_MOUSE_NOTE                  :Edge scrolling, aiming with the mouse, your own keys
+STR_OPTIONS_FILES                       :Files, mods and language
+STR_OPTIONS_FILES_NOTE                  :Your SimGolf files, content packs, language
+STR_OPTIONS_HELP                        :Help and updates
+STR_OPTIONS_HELP_NOTE                   :Bug fixes, updates, report a problem
+STR_OPTIONS_PAGE_LOOKS                  : Outside your land, paths, trees...
+STR_OPTIONS_PAGE_LOOKS_DESC             :What shows outside your land, path styles and lamps, tree pictures, home names and more.
+STR_OPTIONS_PAGE_INFO                   : Helpful screens...
+STR_OPTIONS_PAGE_INFO_DESC              :Who is on the course, more reports, messages, home details and path help.
+STR_OPTIONS_PAGE_PLAY                   : Holes, speed and challenges...
+STR_OPTIONS_PAGE_PLAY_DESC              :A faster top speed, hole flyovers, practising a hole, challenges and more zoom.
+STR_OPTIONS_PAGE_SAVES                  : Saves and pauses...
+STR_OPTIONS_PAGE_SAVES_DESC             :Autosave, the newest save first, sharing courses, and when the game pauses by itself.
+STR_OPTIONS_PAGE_MOUSE                  : Mouse and touch...
+STR_OPTIONS_PAGE_MOUSE_DESC             :Zooming, dragging, scrolling at the screen's edge, and aiming with the mouse.

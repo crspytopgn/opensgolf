@@ -130,7 +130,7 @@ impl App {
         let ground = |app: &App, x: f32, z: f32| [x, app.terrain.height_at(x, z), z];
 
         // butterflies: one over each of the first flower beds, May to September, in the day and the dry
-        let warm = ((month - 4.5).min(9.7 - month) * 2.0).clamp(0.0, 1.0);
+        let warm = if self.airless { 0.0 } else { ((month - 4.5).min(9.7 - month) * 2.0).clamp(0.0, 1.0) };
         if warm * daylight * dry > 0.05 {
             let al = warm * daylight * dry;
             const COLS: [[f32; 3]; 4] = [[1.0, 1.0, 0.95], [1.0, 0.9, 0.3], [1.0, 0.6, 0.2], [0.65, 0.8, 1.0]];
@@ -236,7 +236,8 @@ impl App {
     /// Grass tufts: small clumps of soft blades standing up from the rough round the view, in the rough's own colours, the
     /// tips swaying with the wind. They are sized with the sprites, so they keep their place in the scene at every zoom.
     pub(crate) fn fx_grass(&mut self, g: &mut Gfx, u: &Uniforms) {
-        if !crate::fx::settings().grass || self.land.is_none() {
+        // (none stands out of a frozen property's snow or an airless one's dust, app.rs `frozen`, `airless`)
+        if !crate::fx::settings().grass || self.frozen || self.airless || self.land.is_none() {
             return;
         }
         let (Some(rough), Some(deep)) = (self.ground_colour(TT_ROUGH, 0), self.ground_colour(TT_DEEP_ROUGH, 0)) else { return };

@@ -276,7 +276,7 @@ impl App {
                 let (x, z) = self.terrain.tile_centre(a, b);
                 self.preview_quad(g, u, body, quarter, -quarter, 0, x, z, Look::Ghost);
             }
-            Tool::Building(kind) if kind == land::K_LANDMARK || (6..=15).contains(&kind) => {
+            Tool::Building(kind) if kind == land::K_LANDMARK || (6..=15).contains(&kind) || sg_core::facilities::is_facility(kind) => {
                 let (size, clear) = self.footprint_at(kind, a, b);
                 let look = if clear.is_some() { Look::Ghost } else { Look::Red };
                 // a landmark in its palette, 100 + type (0x41a07a)
@@ -410,6 +410,7 @@ impl App {
     pub fn draw_cursor_overlay(&mut self, g: &mut Gfx) {
         let s = Ui::new(self.draw_w, self.draw_h);
         self.draw_staff_move(g, &s);
+        self.draw_golfer_held(g, &s);
         // the port's own measuring tape (build_tools.rs)
         self.draw_tape(g, &s);
         let Some(tool) = self.cursor_tool() else { return };
@@ -647,6 +648,44 @@ impl App {
             work_tiles(e, self.club.extras.staff_reach_percent()) * 25,
             work_colour(e.job),
         );
+    }
+
+    /// The golfer held by the card's Move/Eject (0x4038f0): while the game is paused or on every other pair of ticks, a white
+    /// ring of 12 yards round where he stands; at the pointer his cheering figure and "I'm flying!" (0x4c1564) over it, 8
+    /// pixels up at the original's middle zoom.
+    fn draw_golfer_held(&mut self, g: &mut Gfx, s: &Ui) {
+        if self.screen != Screen::Play || self.great_shot.is_some() || !self.golfer_held() {
+            return;
+        }
+        let Some(gi) = self.card_ui.held else { return };
+        let (x, y, facing) = (self.club.g[gi].x, self.club.g[gi].y, self.club.g[gi].facing);
+        if self.paused || self.club.tick & 2 != 0 {
+            self.draw_reach_ring(g, s, x, y, 12, WHITE);
+        }
+        // a finger leaves no pointer to hang him from
+        if self.xs.touched {
+            return;
+        }
+        let (mx, my) = self.info.pointer;
+        if let (Some(si), _) = self.golfer_clip(0x1e + self.club.look(gi)) {
+            let outfit = self.club.outfit(gi);
+            let n = self.sprites[si].s.frames_per_view.max(1);
+            let frame = (self.clock * 13.0) as i32 % n;
+            let d = (facing & 7) as usize;
+            let (dx, dy) = ([0.0f32, 1.0, 1.0, 1.0, 0.0, -1.0, -1.0, -1.0][d], [-1.0f32, -1.0, 0.0, 1.0, 1.0, 1.0, 0.0, -1.0][d]);
+            let held = Prop { heading: dy.atan2(dx).to_degrees(), ..Default::default() };
+            let quarter = ((self.view_rot() / 90.0).round() as i32).rem_euclid(4);
+            let view = self.prop_view(&held, si, quarter);
+            if let Some(tex) = self.outfit_texture_whole(g, si, view, frame, outfit) {
+                let sp = &self.sprites[si].s;
+                let (w, h) = sp.frame_size(sp.frame_index(view, frame));
+                let k = sg_core::sprites::SPRITE_UNITS_PER_PIXEL / (self.upp * crate::ui::view_scale(self.draw_w, self.draw_h));
+                let (ax, ay) = (sp.anchor_x as f32 * k, sp.anchor_y as f32 * k);
+                let img = crate::ui::Image { tex: Some(tex), w: w as f32 * k, h: h as f32 * k };
+                s.image(g, &img, mx - ax, my - ay);
+            }
+        }
+        crate::screens_ui::tooltip(g, s, mx, my - 8.0 * self.exe_zoom(), tr("STR_CURSOR_FLYING"));
     }
 
     /// The landmark's reach and the staff's work area (0x407c60): a ring 2 pixels wide at alpha 7 tenths, `yards` round a map

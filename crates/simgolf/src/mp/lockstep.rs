@@ -90,6 +90,46 @@ pub fn test_waiting(app: &App) -> bool {
     test_step().is_some() && app.sim_time + 1e-9 < app.time && app.great_shot.is_none()
 }
 
+/// What the player holds: the brush, the building and how they are set. An action carries its own and applying it takes
+/// them up (replay.rs), which in a shared game would change the tool in this player's hand each time anyone builds.
+struct Hand {
+    paint: (usize, Option<(usize, i32)>),
+    look: sg_core::land::ExeRng,
+    brush: i32,
+    path_kind: i32,
+    building: (usize, Option<(i32, i32)>, i32),
+    elev_tool: usize,
+}
+
+impl Hand {
+    fn of(a: &App) -> Hand {
+        Hand {
+            paint: (a.paint_idx, a.paint_variant),
+            look: a.look_rng,
+            brush: a.brush,
+            path_kind: a.path_kind,
+            building: (a.build_idx, a.design, a.turn),
+            elev_tool: a.pstate.elev_tool,
+        }
+    }
+
+    /// Puts it back after an action; `own` when the action was this player's (the Random trees extra has then drawn the
+    /// brush's next look).
+    fn put_back(self, a: &mut App, own: bool) {
+        if !own {
+            a.look_rng = self.look;
+        }
+        if !own || a.paint_idx != self.paint.0 {
+            a.paint_variant = self.paint.1;
+        }
+        a.paint_idx = self.paint.0;
+        a.brush = self.brush;
+        a.path_kind = self.path_kind;
+        (a.build_idx, a.design, a.turn) = self.building;
+        a.pstate.elev_tool = self.elev_tool;
+    }
+}
+
 impl App {
     /// A player's action in a shared game: sent to the server (Some(true)), refused (Some(false)), or None when it is
     /// the player's own and is applied at once as usual.
@@ -147,8 +187,11 @@ impl App {
         }
         // the actions the server ordered for this tick
         let due = self.mp.session.as_mut().map(|s| s.due(self.game_tick)).unwrap_or_default();
+        let me = self.mp.session.as_ref().map_or(0, |s| s.me);
         for d in due {
+            let hand = Hand::of(self);
             self.apply(&d.action);
+            hand.put_back(self, d.player == me);
         }
         // (a golfer who arrived since the last drawn frame has the screen place he was made with otherwise)
         self.lockstep_screen();

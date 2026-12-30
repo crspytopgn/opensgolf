@@ -26,7 +26,10 @@ pub fn picture_size(d: &[u8]) -> Option<(u32, u32)> {
         return Some((be(16)?, be(20)?));
     }
     if d.len() >= 12 && &d[..4] == b"RIFF" && &d[8..12] == b"WEBP" {
-        return crate::png::decode_image(d).map(|i| (i.w, i.h));
+        return image_webp::WebPDecoder::new(std::io::Cursor::new(d)).ok().map(|w| w.dimensions());
+    }
+    if crate::recolour::is_made(d) {
+        return picture_size(crate::recolour::first(d)?);
     }
     if d.len() >= 128 && d[0] == 10 {
         let (x0, y0, x1, y1) = (u16le(4)?, u16le(6)?, u16le(8)?, u16le(10)?);
@@ -276,8 +279,10 @@ type Tables = std::collections::HashMap<(u8, bool), std::rc::Rc<Vec<u8>>>;
 pub struct SheetSprite {
     pub scale: u32,
     pub grid: Grid,
-    /// The whole sheet (already in the variant's colours for a palette variant).
+    /// The whole sheet (already in the variant's colours for a palette variant); empty when `later` has it.
     pub sheet: Rgba,
+    /// A sheet that is not read before one of its frames is drawn.
+    later: Option<Later>,
     /// `<name>.mask.png`, for people's outfits.
     pub mask: Option<Rgba>,
     /// The palette the original's frames are drawn in, and the entries they use (for people's outfits).
@@ -289,9 +294,58 @@ pub struct SheetSprite {
     tables: std::cell::RefCell<Tables>,
 }
 
+/// A high-resolution sheet as its file, and once it has been drawn from, its frames without the clear pixels round them. A
+/// course shows a part of a world's sprites, and all of them opened up would take the best part of a gigabyte.
+struct Later {
+    file: Vec<u8>,
+    frames: std::cell::OnceCell<Vec<Spans>>,
+}
+
+/// A picture as the part of each row from its first to its last pixel that is not clear.
+struct Spans {
+    w: u32,
+    /// For each row: where the part starts, and where it ends in `px`.
+    rows: Vec<(u32, u32)>,
+    px: Vec<[u8; 4]>,
+}
+
+impl Spans {
+    fn of(img: &Rgba) -> Spans {
+        let mut out = Spans { w: img.w, rows: Vec::with_capacity(img.h as usize), px: Vec::new() };
+        for row in img.px.chunks_exact((img.w * 4).max(4) as usize) {
+            let seen = |c: &[u8]| c[3] != 0;
+            let from = row.chunks_exact(4).position(seen).unwrap_or(0);
+            let to = row.chunks_exact(4).rposition(seen).map_or(from, |k| k + 1);
+            out.px.extend(row[from * 4..to * 4].chunks_exact(4).map(|c| [c[0], c[1], c[2], c[3]]));
+            out.rows.push((from as u32, out.px.len() as u32));
+        }
+        out.px.shrink_to_fit();
+        out
+    }
+
+    fn picture(&self) -> Rgba {
+        let mut img = Rgba::new(self.w, self.rows.len() as u32);
+        let mut at = 0;
+        for (y, &(from, end)) in self.rows.iter().enumerate() {
+            let part = self.px[at..end as usize].as_flattened();
+            let k = (y * self.w as usize + from as usize) * 4;
+            img.px[k..k + part.len()].copy_from_slice(part);
+            at = end as usize;
+        }
+        img
+    }
+}
+
 impl SheetSprite {
     /// Frame `i` at the pack's resolution.
     pub fn frame(&self, i: usize) -> Option<Rgba> {
+        if let Some(l) = &self.later {
+            let frames = l.frames.get_or_init(|| {
+                let sheet = crate::png::decode_image(&l.file).unwrap_or_else(|| Rgba::new(0, 0));
+                (0..self.grid.count()).filter_map(|i| slice(&sheet, &self.grid, self.scale, i)).map(|f| Spans::of(&f)).collect()
+            });
+            return Some(frames.get(i)?.picture());
+        }
         slice(&self.sheet, &self.grid, self.scale, i)
     }
 
@@ -380,6 +434,13 @@ pub fn sheet_sprite(flc: &Path, pal: Option<&Path>, base: &Sprite) -> Option<Res
 
 fn build_sheet(flc: &Path, pal: Option<&Path>, base: &Sprite, art: &crate::vfs::Art) -> Result<(Sprite, SheetSprite), String> {
     let stem = art.rel.strip_suffix(".flc").unwrap_or(&art.rel).to_string();
+    let lower = flc.to_string_lossy().to_lowercase().replace('\\', "/");
+    let people = !base.shadow && ["/male/", "/female/", "/celebs/"].iter().any(|d| lower.contains(d));
+    if !people {
+        if let Some(done) = sheet_over_classic(&stem, pal, base, art) {
+            return Ok(done);
+        }
+    }
     let mut sheet = crate::png::decode_image(&art.data).ok_or("not a PNG (8 bits per channel, not interlaced) or WebP this game reads")?;
     let json = match crate::vfs::layer_file(art.layer, &format!("{stem}.json")) {
         Some(d) => Some(SheetJson::parse(&String::from_utf8_lossy(&d)).map_err(|e| format!("{stem}.json: {e}"))?),
@@ -391,7 +452,9 @@ fn build_sheet(flc: &Path, pal: Option<&Path>, base: &Sprite, art: &crate::vfs::
     let flc_data = crate::fsutil::read_file(flc).and_then(|d| crate::flc::decode_flc(&d).ok());
     let base_pal = flc_data.as_ref().and_then(|f| f.frames.first()).map(|f| f.pal).unwrap_or([0; 768]);
     let used = flc_data.as_ref().map(|f| used_entries(&f.frames)).unwrap_or_default();
-    let mask = crate::vfs::layer_file(art.layer, &format!("{stem}.mask.png"))
+    let mask = (people || pal.is_some())
+        .then(|| crate::vfs::layer_file(art.layer, &format!("{stem}.mask.png")))
+        .flatten()
         .and_then(|d| crate::png::decode_image(&d))
         .filter(|m| (m.w, m.h) == (sheet.w, sheet.h));
     if let Some(pal) = pal {
@@ -408,20 +471,60 @@ fn build_sheet(flc: &Path, pal: Option<&Path>, base: &Sprite, art: &crate::vfs::
             }
         }
     }
-    let lower = flc.to_string_lossy().to_lowercase().replace('\\', "/");
-    let people = !base.shadow && ["/male/", "/female/", "/celebs/"].iter().any(|d| lower.contains(d));
-    let small = downscale(&sheet, art.scale);
-    let frames = (0..grid.count()).filter_map(|i| slice(&small, &grid, 1, i)).map(crate::sprites::Frame::Rgba).collect();
+    let s = classic_sprite(base, &grid, &downscale(&sheet, art.scale), json.as_ref());
+    let sheet = SheetSprite { scale: art.scale, grid, sheet, later: None, mask, base_pal, used, people, tables: Default::default() };
+    Ok((s, sheet))
+}
+
+/// `base` with the frames of a sheet at the original's size.
+fn classic_sprite(base: &Sprite, grid: &Grid, small: &Rgba, json: Option<&SheetJson>) -> Sprite {
     let mut s = base.clone();
     s.views = grid.views as i32;
     s.frames_per_view = grid.frames as i32;
     (s.w, s.h, s.anchor_x, s.anchor_y) = (grid.w, grid.h, grid.ax, grid.ay);
-    if let Some(ms) = json.as_ref().and_then(|j| j.frame_ms) {
+    if let Some(ms) = json.and_then(|j| j.frame_ms) {
         s.frame_ms = ms;
     }
-    s.frames = frames;
-    let sheet = SheetSprite { scale: art.scale, grid, sheet, mask, base_pal, used, people, tables: Default::default() };
-    Ok((s, sheet))
+    s.frames = (0..grid.count()).filter_map(|i| slice(small, grid, 1, i)).map(crate::sprites::Frame::Rgba).collect();
+    s
+}
+
+/// A high-resolution sheet over the same one at the original's size (the HD version of a world over the world itself): the
+/// classic frames come from that one, and the large one is left alone until it is drawn. None when it is not so, or when the
+/// variant's colours still have to be worked out.
+fn sheet_over_classic(stem: &str, pal: Option<&Path>, base: &Sprite, art: &crate::vfs::Art) -> Option<(Sprite, SheetSprite)> {
+    if art.scale < 2 {
+        return None;
+    }
+    let under = crate::vfs::sheet_under(art).filter(|u| u.scale == 1)?;
+    let json = |a: &crate::vfs::Art| crate::vfs::layer_file(a.layer, &format!("{stem}.json"));
+    let layout = json(art).filter(|j| Some(j) == json(&under).as_ref())?;
+    let layout = SheetJson::parse(&String::from_utf8_lossy(&layout)).ok()?;
+    let grid = layout.apply(&Grid::of(base));
+    let (file, small) = match pal {
+        None => (art.data.clone(), under.data),
+        Some(p) => {
+            let of = format!("{stem}~{}.png", p.file_stem()?.to_string_lossy().to_lowercase());
+            (crate::vfs::layer_file(art.layer, &of)?, crate::vfs::layer_file(under.layer, &of)?)
+        }
+    };
+    let small = crate::png::decode_image(&small)?;
+    if picture_size(&file)? != grid.sheet_size(art.scale) || (small.w, small.h) != grid.sheet_size(1) {
+        return None;
+    }
+    let s = classic_sprite(base, &grid, &small, Some(&layout));
+    let big = SheetSprite {
+        scale: art.scale,
+        grid,
+        sheet: Rgba::new(0, 0),
+        later: Some(Later { file, frames: Default::default() }),
+        mask: None,
+        base_pal: [0; 768],
+        used: Vec::new(),
+        people: false,
+        tables: Default::default(),
+    };
+    Some((s, big))
 }
 
 /// A sprite made from a pack object's sheet (crate::modkit, data/objects.toml): `views` rows of `frames` columns at `scale`
@@ -464,6 +567,7 @@ pub fn object_sprite(
         scale,
         grid,
         sheet,
+        later: None,
         mask: None,
         base_pal: [0; 768],
         used: Vec::new(),
@@ -525,6 +629,17 @@ mod tests {
         }
         assert!(slice(&sheet, &g, 4, 6).is_none(), "past the last frame");
         assert!(slice(&sheet, &g, 2, 0).is_none(), "a sheet of another scale");
+    }
+
+    #[test]
+    fn a_picture_kept_as_its_rows_is_the_same() {
+        let mut img = Rgba::new(7, 5);
+        for k in [0, 6, 9, 11, 30] {
+            img.px[k * 4..k * 4 + 4].copy_from_slice(&[k as u8 + 1, 2, 3, 200]);
+        }
+        let s = Spans::of(&img);
+        assert_eq!(s.picture().px, img.px);
+        assert_eq!(s.px.len(), 7 + 3 + 1);
     }
 
     #[test]
@@ -608,6 +723,7 @@ mod tests {
             scale: 1,
             grid: g,
             sheet,
+            later: None,
             mask: Some(mask),
             base_pal,
             used: vec![0, 20],

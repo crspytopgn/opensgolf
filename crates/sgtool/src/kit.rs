@@ -486,6 +486,8 @@ pub fn pack_check(dir: &Path, game: Option<&Path>) -> Report {
         let s = stem(rel);
         let (sheet_stem, extra) = if let Some(b) = s.strip_suffix(".mask") {
             (b.to_string(), Some("mask"))
+        } else if let Some(b) = s.strip_suffix(".glow") {
+            (b.to_string(), Some("glow"))
         } else if let Some((b, _)) = s.split_once('~') {
             (b.to_string(), Some("variant"))
         } else {
@@ -502,6 +504,10 @@ pub fn pack_check(dir: &Path, game: Option<&Path>) -> Report {
             continue;
         }
         let Some((orig, item)) = original_for(&sheet_stem, game) else {
+            // a world event's own pictures, and those of the golf academy and the mini golf, stand in for no original
+            if rlow.starts_with("flics/events/") || rlow.starts_with("flics/bldgs/world/") || rlow.starts_with("interface/world layout") {
+                continue;
+            }
             r.warnings.push(format!(
                 "{f}: no original picture or sprite is called {sheet_stem} (check the folder and the spelling; the game will not use it)"
             ));
@@ -538,7 +544,19 @@ pub fn pack_check(dir: &Path, game: Option<&Path>) -> Report {
             Item::Sprite(g) => {
                 let g = json.as_ref().map_or(g, |j| j.apply(&g));
                 let want = g.sheet_size(scale);
-                if (img.w, img.h) != want {
+                if extra == Some("glow") {
+                    // what is lit after dark: at the original's size, one column or a column for each frame
+                    if img.h != g.h * g.views || (img.w != g.w && img.w != g.w * g.frames) {
+                        r.errors.push(format!(
+                            "{f} is {}x{}: a glow sheet is {} or {} wide and {} high",
+                            img.w,
+                            img.h,
+                            g.w,
+                            g.w * g.frames,
+                            g.h * g.views
+                        ));
+                    }
+                } else if (img.w, img.h) != want {
                     r.errors.push(format!(
                         "{f} is {}x{}: {orig} has {} views of {} frames of {}x{}, so at {scale}x the sheet must be {}x{} ({} frames across, {} views down, each {}x{})",
                         img.w,
@@ -603,10 +621,11 @@ mod tests {
         put(&d, "gfx/Flics/Trees/WillowTree.png", &png(85 * 14 * 4, 78 * 4 * 4));
         put(&d, "gfx/Flics/Trees/WillowTree.mask.png", &png(85 * 14 * 4, 78 * 4 * 4));
         put(&d, "gfx/Flics/Trees/WillowTree~WillowPink.png", &png(85 * 14 * 4, 78 * 4 * 4));
+        put(&d, "gfx/Flics/Trees/WillowTree.glow.png", &png(85, 78 * 4));
         put(&d, "gfx/BLDG.png", &png(3200, 2400));
         let r = pack_check(&d, None);
         assert!(r.errors.is_empty() && r.warnings.is_empty(), "{r:?}");
-        assert_eq!(r.checked, 4);
+        assert_eq!(r.checked, 5);
         let _ = std::fs::remove_dir_all(&d);
     }
 

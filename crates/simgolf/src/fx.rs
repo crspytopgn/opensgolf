@@ -124,10 +124,16 @@ pub struct FxSettings {
     pub puddle_reflections: bool,
     /// Trees and buildings lit from the sun's side, with the time of day (fx_relight.rs; the port's own).
     pub sunlit: bool,
+    /// Smoke from the buildings' chimneys on cold mornings and evenings, with the time of day (fx_smoke.rs; the port's own).
+    pub chimney_smoke: bool,
+    /// Bunkers lit as the bowls they are (fx_bunker.rs), with the per-pixel light.
+    pub bunkers: bool,
     /// Soft beams of light through the trees at dawn and golden hour (fx_shafts.rs; the port's own).
     pub sun_shafts: bool,
     /// A wet sheen on buildings, rocks and carts in and after rain (fx_wet.rs; the port's own).
     pub wet_shine: bool,
+    /// Umbrellas over the golfers in the rain (fx_umbrella.rs; the port's own).
+    pub umbrellas: bool,
     /// The rain and heat of the Weather that matters extra drawn while it is on (fx_light.rs `fx_draws_rain`).
     pub played_weather: bool,
 }
@@ -192,8 +198,11 @@ impl Default for FxSettings {
             life_beyond: false,
             puddle_reflections: false,
             sunlit: false,
+            chimney_smoke: false,
+            bunkers: false,
             sun_shafts: false,
             wet_shine: false,
+            umbrellas: false,
             played_weather: false,
         }
     }
@@ -258,7 +267,7 @@ macro_rules! flag {
     };
 }
 
-static OPTIONS: [FxOption; 57] = [
+static OPTIONS: [FxOption; 60] = [
     FxOption { key: "effects", label: "STR_FX_EFFECTS", choices: ON_OFF, get: |s| s.enabled as usize, set: |s, v| s.enabled = v != 0 },
     FxOption {
         key: "scaler",
@@ -331,8 +340,11 @@ static OPTIONS: [FxOption; 57] = [
     flag!("life-beyond", "STR_FX_LIFE_BEYOND", life_beyond),
     flag!("puddle-reflections", "STR_FX_PUDDLE_REFLECTIONS", puddle_reflections),
     flag!("sunlit", "STR_FX_SUNLIT", sunlit),
+    flag!("chimney-smoke", "STR_FX_CHIMNEY_SMOKE", chimney_smoke),
+    flag!("bunkers", "STR_FX_BUNKERS", bunkers),
     flag!("sun-shafts", "STR_FX_SUN_SHAFTS", sun_shafts),
     flag!("wet-shine", "STR_FX_WET_SHINE", wet_shine),
+    flag!("umbrellas", "STR_FX_UMBRELLAS", umbrellas),
     flag!("played-weather", "STR_FX_PLAYED_WEATHER", played_weather),
 ];
 
@@ -463,8 +475,11 @@ pub fn from_enhanced(e: &crate::enhanced::Settings) -> FxSettings {
     s.life_beyond = e.fx_life_beyond;
     s.puddle_reflections = e.fx_puddle_reflections;
     s.sunlit = e.fx_sunlit;
+    s.chimney_smoke = e.fx_chimney_smoke;
+    s.bunkers = e.fx_bunkers;
     s.sun_shafts = e.fx_sun_shafts;
     s.wet_shine = e.fx_wet_shine;
+    s.umbrellas = e.fx_umbrellas;
     s.played_weather = e.fx_played_weather;
     s
 }
@@ -559,7 +574,7 @@ const LOOKS: [Look; 4] = [
     },
 ];
 
-/// A theme's sky and haze (by the exe's theme order), for the Beyond your land line's sky with Classic graphics (beyond.rs).
+/// A theme's sky and haze (by the exe's theme order), for the Outside your land line's sky with Classic graphics (beyond.rs).
 pub(crate) fn theme_look(exe_theme: u8) -> &'static Look {
     &LOOKS[exe_theme.min(3) as usize]
 }
@@ -638,7 +653,7 @@ pub struct FxGpu {
     ground_lying: Pipeline,
     water_lying: Pipeline,
     water: Pipeline,
-    /// The water blended over the land (the Beyond your land line's water past the property, beyond.rs).
+    /// The water blended over the land (the Outside your land line's water past the property, beyond.rs).
     water_overlay: Pipeline,
     down: Pipeline,
     blur: Pipeline,
@@ -964,12 +979,14 @@ pub struct FxWorld {
     /// The water in the Curved ground extra's pictures (curved.rs), blended over them.
     water_edge: Vec<crate::app::Batch>,
     lightmap: Option<TextureId>,
+    /// The same as a picture, for the light on the hills mirrored in the water (fx_hills.rs).
+    pub(crate) lm_picture: Option<Rgba>,
     lightmap_key: u64,
     lm_size: (u32, u32),
     /// The light map's part that the sun does not change, and the one being made beside the game.
     lm_ground: Option<(u64, std::sync::Arc<LightGround>)>,
     lm_wait: Option<std::sync::mpsc::Receiver<(u64, Rgba)>>,
-    lm_rect: [f32; 4],
+    pub(crate) lm_rect: [f32; 4],
     post: Option<PostTargets>,
     /// (sprite, frame) -> (the classic shadow texture it was made from, the softened one).
     shadows: HashMap<(usize, usize), (TextureId, TextureId)>,
@@ -995,6 +1012,8 @@ pub struct FxWorld {
     pub(crate) nature: crate::fx_nature::NatureState,
     /// The trees and buildings lit by the sun of the hour (fx_relight.rs).
     pub(crate) relight: crate::fx_relight::RelightState,
+    /// Which way the parts of the golfers, staff and animals face, for the same sun (fx_figure.rs).
+    pub(crate) figures: crate::fx_figure::Figures,
     /// The colour of the rough's pictures (fx_life.rs), by file.
     pub(crate) grass_colours: std::collections::HashMap<std::path::PathBuf, [f32; 3]>,
     /// The detail map (puddle potential, grass; fx_wet.rs) and the key of the ground it was made for.
@@ -1003,6 +1022,8 @@ pub struct FxWorld {
     /// The mowing map (fx_mow.rs) and what it was made from.
     pub(crate) mow: Option<TextureId>,
     pub(crate) mow_key: u64,
+    /// The bunkers' bowls (fx_bunker.rs).
+    pub(crate) bunkers: crate::fx_bunker::BunkerState,
     /// The reflections' target (fx_reflect.rs), its pass and size, and whether it was drawn this frame.
     pub(crate) reflect: Option<(TextureId, RenderPass, (u32, u32))>,
     /// The puddles' reflections' target (fx_reflect.rs with `puddles`), its pass and size.
@@ -1010,6 +1031,8 @@ pub struct FxWorld {
     /// Near-water tiles (fx_reflect.rs): per tile, the water's height when water is within a few tiles.
     pub(crate) water_near: Vec<Option<f32>>,
     pub(crate) water_near_key: u64,
+    /// The golfers' umbrellas (fx_umbrella.rs).
+    pub(crate) umbrellas: crate::fx_umbrella::Umbrellas,
     /// How each building's picture is mirrored (fx_reflect.rs), by sprite and frame.
     pub(crate) mirror_feet: HashMap<(usize, usize), crate::fx_reflect::Flipped>,
     /// Tiles with water of more than one level within reach (a stream stepping down a slope): nothing is mirrored there
@@ -1017,8 +1040,12 @@ pub struct FxWorld {
     pub(crate) water_mixed: Vec<bool>,
     /// How far the clouds have drifted (fx_light.rs; world units, within one period of their noise).
     pub(crate) cloud_acc: [f32; 2],
+    /// (sprites, sprite_index) lengths they were read for, and (sprite, view) -> its chimneys (fx_smoke.rs).
+    pub(crate) chimneys: ((usize, usize), HashMap<(usize, i32), Vec<(f32, f32)>>),
     /// The evening lights: windows' glow per sprite frame (fx_night.rs).
     pub(crate) night: crate::fx_night::NightState,
+    /// The hills mirrored in the water (fx_hills.rs).
+    pub(crate) hills: crate::fx_hills::Hills,
     /// The lamps of the frame and their light on the water (fx_lamplight.rs).
     pub(crate) lamplight: crate::fx_lamplight::LamplightState,
     /// The bodies of water and each tile's distance from the land (fx_water.rs).
@@ -1090,9 +1117,7 @@ impl App {
         self.fx.mist_level = mist_level(&self.terrain);
         self.fx_lightmap(g, false);
         self.fx_detail_map(g);
-        if s.reflections {
-            self.fx_water_near();
-        }
+        self.fx_bunker_map(g);
         if s.water_life || s.spray {
             self.fx_ponds();
         }
@@ -1187,7 +1212,7 @@ impl App {
         }
         // one still being made is of the ground as it was
         self.fx.lm_wait = None;
-        self.fx_put_lightmap(g, key, &img);
+        self.fx_put_lightmap(g, key, img);
     }
 
     /// Takes the light map made beside the game when it is ready.
@@ -1196,16 +1221,16 @@ impl App {
         match rx.try_recv() {
             Ok((key, img)) => {
                 self.fx.lm_wait = None;
-                self.fx_put_lightmap(g, key, &img);
+                self.fx_put_lightmap(g, key, img);
             }
             Err(std::sync::mpsc::TryRecvError::Disconnected) => self.fx.lm_wait = None,
             Err(std::sync::mpsc::TryRecvError::Empty) => {}
         }
     }
 
-    fn fx_put_lightmap(&mut self, g: &mut Gfx, key: u64, img: &Rgba) {
+    fn fx_put_lightmap(&mut self, g: &mut Gfx, key: u64, img: Rgba) {
         if let Some(f) = std::env::var_os("SG_FX_DUMP") {
-            sg_core::png::write_png(std::path::Path::new(&f), img);
+            sg_core::png::write_png(std::path::Path::new(&f), &img);
         }
         let size = (img.w, img.h);
         match self.fx.lightmap.filter(|_| self.fx.lm_size == size) {
@@ -1222,6 +1247,7 @@ impl App {
             }
         }
         self.fx.lightmap_key = key;
+        self.fx.lm_picture = Some(img);
         let (w, h) = (self.terrain.w as f32 * TILE_SIZE, self.terrain.h as f32 * TILE_SIZE);
         self.fx.lm_rect = [-w * 0.5, -h * 0.5, 1.0 / w, 1.0 / h];
     }
@@ -1278,7 +1304,7 @@ impl App {
         }
         let (lit, overlay) = (&lit, &overlay);
         if crate::extras::land_beyond() {
-            // the Beyond your land line's blurred land fading into its haze (beyond.rs), in the season (built again when it
+            // the Outside your land line's blurred land fading into its haze (beyond.rs), in the season (built again when it
             // turns) and taking the sky's colour low down (the time of day, the weather)
             let q = |v: f32| (v.clamp(0.0, 1.0) * 8.0).round() as u8;
             let season = [q(atm.season.snow.max(atm.snow)), q(atm.season.autumn)];
@@ -1294,12 +1320,19 @@ impl App {
             // the night sky's stars and moon (fx_stars.rs), where the course does not cover the sky
             self.fx_night_sky_draw(g, &atm);
         } else {
-            // the Beyond your land line's sky (beyond.rs) when Enhanced graphics' own is off
+            // the Outside your land line's sky (beyond.rs) when Enhanced graphics' own is off
             self.draw_beyond_background(g, false, lit, None);
         }
         let season_on = atm.season.fresh + atm.season.autumn + atm.season.frost + atm.season.dew + atm.snow + atm.parched > 0.0;
-        let terrain_fx =
-            s.mowing || s.lighting || s.occlusion || s.shadows || atm.cloud > 0.0 || atm.mist > 0.0 || atm.wet > 0.0 || season_on;
+        let terrain_fx = self.molten
+            || s.mowing
+            || s.lighting
+            || s.occlusion
+            || s.shadows
+            || atm.cloud > 0.0
+            || atm.mist > 0.0
+            || atm.wet > 0.0
+            || season_on;
         let rot = view_rotation(self);
         let lm = self.fx.lightmap.unwrap_or_else(|| gpu(g).no_lightmap);
         let clouds = gpu(g).clouds;
@@ -1311,12 +1344,12 @@ impl App {
         // the shadows cast on the ground, which the water draws on itself (fx_shadow.rs)
         self.fx_cast_shadows(g, &Uniforms::flat(proj, mv));
         // what stands round the water, drawn mirrored for the water shader (fx_reflect.rs)
-        let reflt = if s.reflections && self.fx.has_water() { self.fx_reflections(g, proj, mv, false) } else { None };
+        let reflt = if s.reflections && self.fx.has_water() { self.fx_reflections(g, proj, mv, Some(lit)) } else { None };
         // the lamps and lit windows mirrored in it (fx_lamplight.rs)
         self.fx_find_lamps();
         let lights = if s.reflections && self.fx.has_water() { self.fx_mirrored_lights(g, proj, mv) } else { None };
         // and everything on the screen mirrored about its own feet, for the puddles (fx_reflect.rs, fx_glsl.rs `wetted`)
-        let prefl = if s.puddle_reflections && atm.wet > 0.02 && atm.puddles > 0.0 { self.fx_reflections(g, proj, mv, true) } else { None };
+        let prefl = if s.puddle_reflections && atm.wet > 0.02 && atm.puddles > 0.0 { self.fx_reflections(g, proj, mv, None) } else { None };
         let upp = 2.0 / (proj.0[0] * self.draw_w).max(1e-6);
         // the target's own pixels, for gl_FragCoord (fewer than the window's with a lower render resolution, render_scale.rs)
         let px = render_size().unwrap_or((self.draw_w, self.draw_h));
@@ -1378,7 +1411,10 @@ impl App {
         // (the water has no puddles: their slot holds the lights mirrored in it)
         let lights_tex = lights.map_or(prefl, |l| l.0);
         let water_imgs = |t: TextureId| [t, lm, clouds, detail, reflt, lights_tex, cast];
-        let ground_imgs = |t: TextureId| [t, lm, clouds, detail, mow.unwrap_or(reflt), prefl, cast];
+        // (the terrain does not read the cast shadows' mask either: their slot holds the bunkers' bowls, fx_bunker.rs)
+        let bowls = self.fx_bunker_uniform();
+        let bowls_tex = bowls.map_or(cast, |b| b.0);
+        let ground_imgs = |t: TextureId| [t, lm, clouds, detail, mow.unwrap_or(reflt), prefl, bowls_tex];
         let mut u = u;
         if mow.is_some() {
             u.fx4 = self.fx_mow_uniform(upp);
@@ -1388,6 +1424,8 @@ impl App {
         uw.fx4 = [0.0; 4];
         // world units to one of the target's pixels: what the water shader fades its finest detail by
         uw.fx4[3] = self.draw_w * upp / px.0.max(1.0);
+        // the terrain's own: the bowls, no shadows' mask
+        u.shade = bowls.map_or([0.0; 4], |b| b.1);
         // the lamps' and windows' light on it, and the target's pixels to a world unit
         if let Some((_, area)) = lights {
             uw.fx2 = area;
@@ -1407,6 +1445,8 @@ impl App {
         g.flush();
         let p = *gpu(g);
         // the Curved ground extra's pictures have the mown art's own stripes evened out already
+        // (the ground does not read water.z: there it says how brightly molten rock glows, fx_glsl.rs)
+        u.water[2] = if self.molten { 1.0 } else { 0.0 };
         let mut uc = u;
         uc.water[3] = 1.0;
         for b in self.batches.iter().chain(&self.wall_batches) {
@@ -1431,11 +1471,13 @@ impl App {
             // its water wears the theme's plain open water: a course water tile's own picture may be a shore piece, its
             // grass rim then making each tile out there a little pond of its own
             let open_water = self.open_water_texture(g).or(self.fx.water.first().map(|w| w.tex));
-            // the Beyond your land line's land past the property (beyond.rs) in the course's own light: the clouds' shadows
+            let [middle, deep] = self.deeper_water_textures(g);
+            // the Outside your land line's land past the property (beyond.rs) in the course's own light: the clouds' shadows
             // drift on over it, and its water moves as the course's does. Nothing of the course's own maps (shadows,
             // occlusion, wet ground, the seasons, which the land outside is built with already) reaches out there.
             let mut ub = u;
             ub.fx4 = [0.0; 4];
+            ub.shade = [0.0; 4];
             ub.lm_rect = [0.0; 4];
             ub.params[1] = 0.0;
             ub.params[2] = 0.0;
@@ -1463,7 +1505,8 @@ impl App {
             for m in [&b.mesh, &b.road].into_iter().flatten() {
                 g.draw_mesh_with(&p.ground_overlay, m, &land(white), UniformsSource::table(&ub));
             }
-            if let (Some(m), Some(wt)) = (&b.water, open_water) {
+            let waters = [(&b.water, open_water), (&b.deeper[0], middle.or(open_water)), (&b.deeper[1], deep.or(open_water))];
+            for (m, wt) in waters.into_iter().filter_map(|(m, t)| m.as_ref().zip(t)) {
                 g.draw_mesh_with(
                     &p.water_overlay,
                     m,
@@ -1477,6 +1520,7 @@ impl App {
         }
         let mut uo = u;
         uo.fx4 = [0.0; 4];
+        uo.shade = [0.0; 4];
         uo.params[3] = overlay.alpha_ref;
         crate::gfx::nearer(&mut uo.mvp, proj, 25.0);
         for b in self.high_batches.iter().chain(&self.path_batches).chain(&self.mud_batches) {
@@ -1502,7 +1546,7 @@ impl App {
     /// A softened copy of a sprite's shadow frame (the art's own shadow: none is invented), or None to draw the classic one.
     pub fn fx_shadow(&mut self, g: &mut Gfx, si: usize, view: i32, frame: i32, classic: TextureId) -> Option<TextureId> {
         let s = settings();
-        if !s.enabled || !s.soft_sprite_shadows || crate::hd::active() || self.pack_hires(si) {
+        if !s.enabled || !s.soft_sprite_shadows {
             return None;
         }
         let i = self.sprites[si].s.frame_index(view, frame);
@@ -1553,7 +1597,7 @@ impl App {
         g.ctx.begin_pass(Some(p.pass), PassAction::clear_color(b[0], b[1], b[2], 1.0));
         self.fx.pass_now = Some(p.pass);
         self.fx.post_on = true;
-        // (the scene's own target is cleared to the haze below the map, not the Beyond your land line's)
+        // (the scene's own target is cleared to the haze below the map, not the Outside your land line's)
         self.beyond.cleared = None;
         true
     }
@@ -1690,13 +1734,30 @@ struct Heights {
     max: f32,
 }
 
+/// A shared corner's level for the light map: the corner's own, but at the property's edge the level of the water it owns
+/// there. The land generator leaves the out-of-bounds strip past a sea its hills, which are never drawn, and they threw a dark
+/// band over the water along the edge.
+fn light_level(t: &Terrain, x: i32, y: i32) -> i32 {
+    let own = t.corner_at(x, y);
+    let round = [(-1, -1, 3), (0, -1, 2), (-1, 0, 1), (0, 0, 0)];
+    if !round.iter().any(|&(dx, dy, _)| t.type_at(x + dx, y + dy) == sg_core::land::T_OUT as i32) {
+        return own;
+    }
+    round
+        .iter()
+        .filter(|&&(dx, dy, _)| t.type_at(x + dx, y + dy) == sg_core::course::t::WATER as i32)
+        .map(|&(dx, dy, c)| t.tile_levels(x + dx, y + dy)[c])
+        .min()
+        .map_or(own, |w| w.min(own))
+}
+
 impl Heights {
     fn new(t: &Terrain) -> Heights {
         let (w, h) = (t.w.max(1) as usize, t.h.max(1) as usize);
         let mut c = Vec::with_capacity((w + 1) * (h + 1));
         for y in 0..=h {
             for x in 0..=w {
-                c.push(t.corner_at(x as i32, y as i32) as f32 * HEIGHT_STEP);
+                c.push(light_level(t, x as i32, y as i32) as f32 * HEIGHT_STEP);
             }
         }
         let max = c.iter().copied().fold(f32::MIN, f32::max);
@@ -2041,6 +2102,27 @@ mod tests {
         let class = [1, 0, 2, 0];
         let d = chamfer(&class, 4, 1, 1);
         assert_eq!(d, vec![0.0, 1.0, 2.0, 3.0]);
+    }
+
+    #[test]
+    fn hills_out_of_bounds_leave_the_sea_at_the_edge_light() {
+        // a sea (level 0) up to the edge of the property, with the land generator's hills in the strip past it
+        let mut t = Terrain::demo_course(20, 20, 1);
+        t.ty.fill(sg_core::course::t::WATER);
+        t.corner.fill(0);
+        t.tile_corner = vec![[0; 4]; t.ty.len()];
+        for x in 0..20 {
+            let i = t.tile_index(x, 0);
+            t.ty[i] = sg_core::land::T_OUT;
+            t.tile_corner[i] = [0, 0, 4, 4];
+            t.corner[(21 + x) as usize] = 4;
+        }
+        assert!((0..20).all(|x| light_level(&t, x, 1) == 0));
+        // the property's own land there keeps its height
+        let i = t.tile_index(5, 1);
+        t.ty[i] = 6;
+        t.ty[i - 1] = 6;
+        assert_eq!(light_level(&t, 5, 1), 4);
     }
 
     #[test]

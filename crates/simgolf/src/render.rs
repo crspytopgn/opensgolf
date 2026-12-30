@@ -59,15 +59,17 @@ impl App {
         // a map larger than the original's (sg_core::mapsize) gets a depth range grown with its edge, so its far corners stay
         // inside it when zoomed out (the original's +-5000 on 50 x 50 and smaller)
         let mut depth = DEPTH_RANGE * (self.terrain.w.max(self.terrain.h) as f32 / sg_core::mapsize::ORIGINAL as f32).max(1.0);
-        // the Beyond your land line's blurred land reaches past the map's edges (beyond.rs): the range grows with it
+        // the Outside your land line's blurred land reaches past the map's edges (beyond.rs): the range grows with it
         if self.beyond.mesh.is_some() {
             let n = self.terrain.w.max(self.terrain.h) as f32;
             depth *= (n + 2.0 * crate::beyond::REACH as f32) / n;
         }
         let proj = Mat4::ortho(-hw, hw, -hh, hh, -depth, depth);
+        // the ground shakes in some world events (happenings_ui.rs)
+        let shake = self.happening_shake();
         let mv = Mat4::rotate(self.pitch(), 1.0, 0.0, 0.0)
             .mul(&Mat4::rotate((45.0 + self.view_rot()) as f64, 0.0, 1.0, 0.0))
-            .mul(&Mat4::translate(-self.cam_x, 0.0, -self.cam_z));
+            .mul(&Mat4::translate(-self.cam_x - shake.0, 0.0, -self.cam_z - shake.1));
         // Terrain.dll's light 0: the theme's Lighting.txt colours, a direction fixed in eye space, OpenGL's default material
         // with a white specular of shininess 13 (sg_core::terrain::Lighting). The water's texture is not animated (the
         // renderer has no clock); the exe animates water with its ripple, rock and waterfall sprites (wild_ui).
@@ -92,7 +94,7 @@ impl App {
             // Enhanced graphics (fx.rs): the sky, the ground with the effects' light, the water shader
             self.fx_draw_ground(g, &proj, &mv, &lit, &overlay);
         } else {
-            // the Beyond your land line (beyond.rs): the sky or the haze behind, the blurred land past the property (built
+            // the Outside your land line (beyond.rs): the sky or the haze behind, the blurred land past the property (built
             // again without Enhanced graphics' season)
             if self.beyond.season != [0; 2] && crate::extras::land_beyond() {
                 self.beyond.season = [0; 2];
@@ -119,7 +121,7 @@ impl App {
             // and the reeds, lily pads, ducks, fish and spray on the water (fx_water.rs)
             self.fx_water_life(g, &Uniforms::flat(&proj, &mv));
         }
-        // the line round the owned land (the Beyond your land line's blurred land, beyond.rs), under the sprites
+        // the line round the owned land (the Outside your land line's blurred land, beyond.rs), under the sprites
         self.draw_beyond_line(g, &Uniforms::flat(&proj, &mv));
         self.draw_props(g, &Uniforms::flat(&proj, &mv));
         if crate::fx::active() {
@@ -128,6 +130,7 @@ impl App {
             // Enhanced graphics (fx_light.rs): the haze in the distance and the rain, over the course
             self.fx_overlay(g);
         }
+        self.draw_happening_tint(g);
         // photo mode (photo.rs) shows the course alone: no tool preview, aim line or layout path
         if self.photo.is_none() {
             if self.edit && self.has_hit {
@@ -199,6 +202,9 @@ impl App {
         if !self.sprites[si].s.recolourable() {
             return None;
         }
+        if let Some(t) = self.hd_outfit_texture(g, si, i, o) {
+            return Some(STex::whole(t));
+        }
         if let Some(&(t, slot)) = self.outfit_atlas.get(&(si, i, o)) {
             if g.atlas_valid(slot) {
                 return Some(t);
@@ -212,7 +218,8 @@ impl App {
             let pal = self.swaps.compose(&o)?;
             self.outfit_pals.insert(o, pal);
         }
-        let pal = self.outfit_pals[&o];
+        // (an umbrella in the hand has colours of its own, fx_umbrella.rs)
+        let pal = self.fx_umbrella_colours(si, self.outfit_pals[&o], &o);
         let img = sg_core::sprites::recolour(&self.sprites[si].s, i, &pal)?;
         if !crate::packart::active() {
             if let Some((t, slot)) = g.atlas_texture(&img) {
@@ -220,19 +227,25 @@ impl App {
                 return Some(t);
             }
         }
-        if self.outfit_tex.len() > 6000 {
-            // half of them go (never every texture at once: the golfers on screen would all be made again together)
-            let mut keys: Vec<_> = self.outfit_tex.keys().copied().collect();
-            keys.truncate(keys.len() / 2);
-            for k in keys {
-                if let Some(t) = self.outfit_tex.remove(&k) {
-                    g.ctx.delete_texture(t);
-                }
-            }
-        }
+        self.thin_outfits(g, 6000);
         let t = g.texture(&img, false);
         self.outfit_tex.insert((si, i, o), t);
         Some(STex::whole(t))
+    }
+
+    /// Past `most` recoloured frames half of them go (never every texture at once: the golfers on screen would all be made
+    /// again together).
+    pub(crate) fn thin_outfits(&mut self, g: &mut Gfx, most: usize) {
+        if self.outfit_tex.len() <= most {
+            return;
+        }
+        let mut keys: Vec<_> = self.outfit_tex.keys().copied().collect();
+        keys.truncate(keys.len() / 2);
+        for k in keys {
+            if let Some(t) = self.outfit_tex.remove(&k) {
+                g.ctx.delete_texture(t);
+            }
+        }
     }
 
     /// A frame as a texture of its own (the interface's pictures of people and things, drawn whole).
@@ -263,6 +276,9 @@ impl App {
             if let Some(t) = self.pack_outfit_texture(g, si, i, o) {
                 return Some(t);
             }
+        }
+        if let Some(t) = self.hd_outfit_texture(g, si, i, o) {
+            return Some(t);
         }
         if let Some(&t) = self.outfit_tex.get(&(si, i, o)) {
             return Some(t);
@@ -421,11 +437,20 @@ impl App {
             } else {
                 tint
             };
+            let smoke = if crate::fx::active() && !shadow && !soft && !p.flat { app.fx_smoking(si, view, p.x, p.z) } else { Vec::new() };
             let plain = tex;
             let (tex, bend, glow) =
                 if crate::fx::active() && !shadow { app.fx_sprite_extras(g, si, view, &p, tex) } else { (tex, None, None) };
             // (a softened tree keeps the season's colours, not the wind)
             let (bend, glow) = if soft { (None, None) } else { (bend, glow) };
+            // the art's painted shadow of what sways goes with it (fx_shadow.rs): its bend, and how tall what casts it is
+            let sway = match p.body.filter(|_| shadow && !soft && crate::fx::active()) {
+                Some(b) => {
+                    let bfi = app.sprites[b].s.frame_index(view, p.frame);
+                    app.fx_shadow_sway(b, bfi, p.x, p.z).map(|bend| (bend, app.sprites[b].s.anchor_y as f32 * s * p.scale))
+                }
+                None => None,
+            };
             // softened, as a blurred copy of its frame: drawn once; in the season's colours, twice a little apart (and a
             // shadow as it is)
             let (tex, copies) = match (soft, shadow) {
@@ -540,6 +565,13 @@ impl App {
                 }
                 None => tint,
             };
+            // (one of a world event's herd coming into sight or leaving it)
+            let tint = if p.fade > 0.0 {
+                let t = tint.unwrap_or([1.0; 4]);
+                Some([t[0], t[1], t[2], t[3] * (1.0 - p.fade)])
+            } else {
+                tint
+            };
             // what this pass draws: the picture and its colour (0), the mist's silhouette (1), or the wet sheen's (2)
             let pass = std::cell::Cell::new((uv, tint, 0u8));
             let c = |cx: f32, cy: f32, tu: f32, tv: f32| {
@@ -570,7 +602,25 @@ impl App {
                 Some(v) => g.tris(Mode::Flat, Some(tex), u, &v),
                 None => g.quad(Mode::Flat, Some(tex), u, q),
             };
+            // (one that sways is somewhere else in every frame, so its cut is not kept)
+            let put_moving = |g: &mut Gfx, q: [Vert; 4]| match land.and_then(|l| l.cut_now(&q)) {
+                Some(v) => g.tris(Mode::Flat, Some(tex), u, &v),
+                None => g.quad(Mode::Flat, Some(tex), u, q),
+            };
+            // Enhanced graphics only: a golfer, a member of staff or an animal lit by the sun of the hour (fx_figure.rs)
+            let sunlit = if crate::fx::active() && !shadow && !p.flat { app.fx_figure_light(si, view, p.frame, p.mirror) } else { None };
             let draw = |g: &mut Gfx, tex: miniquad::TextureId| match bend {
+                _ if sunlit.is_some() && pass.get().2 == 0 => {
+                    let lit = sunlit.as_ref().expect("checked above");
+                    let at = |f: crate::fx_figure::Corner| {
+                        let v = c(l + (r - l) * f.u, t + (b - t) * f.v, f.u, f.v);
+                        let k = v.color;
+                        v.col([k[0] * f.col[0], k[1] * f.col[1], k[2] * f.col[2], k[3]])
+                    };
+                    for q in lit.quads() {
+                        put(g, tex, q.map(at));
+                    }
+                }
                 Some(bend) => {
                     for q in crate::fx_nature::strips(l, r, t, b, bend) {
                         put(g, tex, q.map(|(x, y, tu, tv)| c(x, y, tu, tv)));
@@ -615,7 +665,22 @@ impl App {
                 }
                 None => put(g, tex, [c(l, t, 0.0, 0.0), c(r, t, 1.0, 0.0), c(r, b, 1.0, 1.0), c(l, b, 0.0, 1.0)]),
             };
-            draw(g, tex);
+            match sway {
+                // in a grid: each corner goes as far as the point of the tree whose shadow it is
+                Some((bend, tall)) => {
+                    const COLS: usize = 6;
+                    const ROWS: usize = 3;
+                    let at = |i: usize, j: usize| {
+                        let (tu, tv) = (i as f32 / COLS as f32, j as f32 / ROWS as f32);
+                        let (x, y) = (l + (r - l) * tu, t + (b - t) * tv);
+                        c(x + bend.shift(crate::fx_shadow::painted_height(x, y, [ux, uy, uz]), tall), y, tu, tv)
+                    };
+                    for (i, j) in (0..ROWS).flat_map(|j| (0..COLS).map(move |i| (i, j))) {
+                        put_moving(g, [at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)]);
+                    }
+                }
+                None => draw(g, tex),
+            }
             if let Some((sil, col)) = shine {
                 pass.set((STex::whole(sil), Some(col), 2));
                 draw(g, sil);
@@ -636,6 +701,15 @@ impl App {
                     u,
                     [w(l - e, t + e, 0.0, 0.0), w(r + e, t + e, 1.0, 0.0), w(r + e, b - e, 1.0, 1.0), w(l - e, b - e, 0.0, 1.0)],
                 );
+            }
+            // Enhanced graphics' Chimney smoke (fx_smoke.rs), over its building and under what stands nearer
+            for &(mx, my, seed, k) in &smoke {
+                let (x, y) = ((mx - ax) * s, reshape((mx - ax) * s, (ay - my) * s));
+                let at = [p.x + rx * x + ux * y, y0 + ry * x + uy * y, p.z + rz * x + uz * y];
+                // (tilted, the smoke climbs as the buildings' height is stretched)
+                let tall = s * warp.height;
+                let (right, up) = ([rx * s, ry * s, rz * s], [ux * tall, uy * tall, uz * tall]);
+                app.fx_smoke(g, u, (seed, k), at, right, up, tint.unwrap_or([1.0; 4]));
             }
         };
         // a flower bed piece sprite keeps the palette it is drawn in and a weedy bed is drawn in the one kept (App::bed_palette),
@@ -933,7 +1007,8 @@ impl App {
     /// The room of the title's bottom line (left and right edge): the middle of the bottom strip, right of the original
     /// title's trademark lines and left of Course editor... (editor.rs), so neither is ever written over.
     pub fn title_version_room(&self) -> (f32, f32) {
-        title_version_room(self.on_free_set())
+        // (an expansion's title has its own lines in that corner, title_pack.rs)
+        title_version_room(self.on_free_set() && self.title_pack.is_none())
     }
 }
 
@@ -1189,9 +1264,8 @@ impl App {
         v
     }
 
-    pub fn draw_menu(&mut self, g: &mut Gfx) {
-        let s = Ui::new(self.draw_w, self.draw_h);
-        self.view = s.view;
+    /// The title picture of the game's own art, its logo and the button under the pointer lit.
+    fn draw_title_art(&self, g: &mut Gfx, s: &Ui) {
         s.image(g, &self.title_base, 0.0, 0.0);
         // the logo and the lit buttons live in the highlight picture, split into their own shapes at load time
         if let Some(logo) = self.title_mo_parts.get(6) {
@@ -1201,8 +1275,20 @@ impl App {
         if let Some(lit) = self.title_mo_parts.get(self.hover.max(0) as usize).filter(|_| (0..6).contains(&self.hover)) {
             s.image(g, lit, 0.0, 0.0);
         }
+    }
+
+    pub fn draw_menu(&mut self, g: &mut Gfx) {
+        let s = Ui::new(self.draw_w, self.draw_h);
+        self.view = s.view;
+        let free = self.on_free_set() && self.title_pack.is_none();
+        if let Some(t) = &self.title_pack {
+            let logo = self.title_mo_parts.get(6).filter(|_| !self.on_free_set());
+            t.draw(g, &s, logo, self.hover);
+        } else {
+            self.draw_title_art(g, &s);
+        }
         let theme = format!("({})", self.pack_label());
-        if self.on_free_set() {
+        if free {
             // the free set's plates (tools/freeset_art/uititle.py): white labels with a drop, each fitted to its plate
             for (b, &(cx, cy, room, px)) in FREE_MENU_LABELS.iter().enumerate() {
                 let label = tr(MENU_LABEL_KEYS[b]);
@@ -1239,6 +1325,9 @@ impl App {
         self.draw_continue_button(g, &s);
         // and "Extras..." under Start New Game (extras_ui.rs)
         self.draw_extras_button(g, &s);
+        // and the expansion under the logo (expansion.rs)
+        self.draw_expansion_button(g, &s);
+        self.draw_tour_button(g, &s);
         // and "Course editor..." (editor.rs)
         self.draw_editor_button(g, &s);
         // and the big "Join us on Discord" (welcome.rs)
@@ -1255,7 +1344,7 @@ impl App {
         let (cx, w) = ((l + r) / 2.0, r - l);
         if self.draw_free_hint(g, &s) {
             // the free graphics' hint has the line this run (gamefiles.rs)
-        } else if self.on_free_set() {
+        } else if free {
             s.put_centered_fit(g, f, cx + 1.0, 583.0, w, &v, rgba(0.0, 0.0, 0.0, 0.6));
             s.put_centered_fit(g, f, cx, 582.0, w, &v, rgb(1.0, 1.0, 1.0));
         } else {
@@ -1378,6 +1467,8 @@ impl App {
             self.draw_mod_views(g, &s);
             self.draw_height_pick(g, &s);
         }
+        // "Happy New Year!" with its fireworks (fx_fireworks.rs)
+        self.draw_new_year(g, &s);
         // the golfers' names and thoughts belong to the course, under the HUD
         self.draw_names(g, &s);
         self.draw_home_labels(g, &s);
@@ -1599,7 +1690,8 @@ mod title_layout_tests {
             let editor = crate::editor::title_button_rect();
             let discord = crate::welcome::discord_button_rect();
             let extras = crate::extras_ui::title_button_rect();
-            let mut all = vec![files, launcher, mods, cont, editor, discord, extras];
+            let expansion = crate::expansion::TITLE_RECT;
+            let mut all = vec![files, launcher, mods, cont, editor, discord, extras, expansion];
             if with_update {
                 all.push(update);
             }
@@ -1618,7 +1710,7 @@ mod title_layout_tests {
             }
             // and the logo in the middle (its hover region, main.rs)
             let logo = Rect::new(168.0, 198.0, 472.0, 176.0);
-            for b in [cont, editor, discord, extras] {
+            for b in [cont, editor, discord, extras, expansion] {
                 assert!(!meets(&b, &logo), "{b:?} meets the logo");
                 for (k, m) in MENU_BTN.iter().enumerate() {
                     assert!(!meets(&b, m), "{b:?} meets the title's button {k}");

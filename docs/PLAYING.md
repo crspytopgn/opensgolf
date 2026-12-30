@@ -338,7 +338,8 @@ What changes with the size (n is the map's edge in tiles, 50 on the original's m
   far side does not go black, and with Enhanced graphics a tall hill's shadow reaches at most 6 tiles and is never fully
   dark. The *Rock and snow on high ground* look (Preferences, Extras, Play page) turns ground above about +24 to rock and above
   about +40 to snow (Links a little higher; Desert sandstone rock from lower down and Tropical dark volcanic rock, both with no
-  snow); fairways, greens, tees, bunkers and water keep their own look. The heightmap import keeps the
+  snow), each with a ragged edge as the original's own ground has; fairways, greens, tees, bunkers and water keep their own look. A slope, wall or cliff
+  taller than the original could build repeats its picture instead of stretching it. The heightmap import keeps the
   original's +10 top. Original, Large and Huge maps keep +10.
 - **One original bug is fixed on the larger sizes only:** the exe's distance function comes out 8 times too long when both
   legs are over 16 tiles; on a larger map the distance is the true one. The original's map keeps the original behaviour.
@@ -422,6 +423,23 @@ and plays it.
 
 On the Add Buildings panel (or b for benches, Shift+B for a home site; Tab turns the next building) choose: benches, flower beds, ball washers, willow trees and scenic bridges at any time, the amenities as holes unlock them. Prices, clearing charges, upgrades and the path-to-clubhouse rule follow the exe: building one of the buildings again upgrades it (from 10 holes), except the Snack Bar, of which you can build as many as you like (a hungry golfer walks to the nearest joined one). Benches need rough ground with a free neighbour; bridges go on water near a shore. Shift-click undoes: a path, bench, flower bed, willow or bridge comes off with what it cost back, a building is demolished with no refund. Golfers use what you build: snack bars and the practice buildings earn money on every visit, tired golfers sit on benches, flower beds and landmarks cheer them up. The headless test option is `--edit "b:x,y,kind"`.
 
+### Golf academy and mini golf
+
+Two buildings that are not in the original. They can be built only on a property from a content pack that has them (MODDING.md,
+`facilities`); on the original's own properties nothing changes. They work as the original's buildings do: each needs a path to
+the clubhouse, and building it again with ten holes or more upgrades it, on a lot one tile larger.
+
+- **Mini Golf** (60,000, from the 13th hole). Golfers arrive in a better mood. On the way home they stop for a game and
+  pay for it, and one who has stormed off the course may calm down there and stay a member: half of them do, all of them once it is
+  upgraded.
+- **Golf Academy** (80,000, from the 14th hole). A great shot raises your pro's skill by 2 instead of 1, and by 3 once it is
+  upgraded; then a terrible shot no longer costs any either. At the end of each year the pro has a lesson in the weakest skill
+  they have shown, two once it is upgraded. The limit for the club's rank stays. Golfers without the accuracy skill, whom the Pro
+  Shop does nothing for, stop there for a paid lesson before they tee off, and hit straighter.
+
+Code: sg-core/src/facilities.rs. For stills: `--edit "K:0,0,22,14;b:X,Y,20;b:X,Y,21"` unlocks and builds them (see docs/EDITING.md),
+`SG_THOUGHTS=1` prints who goes there.
+
 ## Original game or OpenSGolf extras
 
 Everything OpenSGolf adds is optional, and every option belongs to one of three kinds:
@@ -450,7 +468,7 @@ Every preset leaves alone what is yours to choose: when the game pauses (in the 
 *Nothing stops fast play*), the update check, the title music, every tick of the Controls page but *Redo* (the *Original*
 and *Modern controls* presets of Change keys set zoom towards the pointer, drag to place and right-drag panning), the
 interface at the screen's edges, playing upright, the first-person view, home names only under the pointer, the dark
-launcher, *Beyond your land* and *Fix the original game's bugs*. Only *Original* also turns Enhanced graphics off; the others leave your
+launcher, *Outside your land* and *Fix the original game's bugs*. Only *Original* also turns Enhanced graphics off; the others leave your
 graphics as they are. The box says **Custom** whenever your ticks are no preset (also with every extra off but Enhanced
 graphics on). The choice is saved and is what new games start with.
 A preset stays a preset when you update: helpers a later version adds to it come on by themselves, unless you have changed
@@ -483,6 +501,29 @@ they started with.
 Neither box shows in scripted runs (`--png`, `--time`, `--screen`). Test hooks for stills: `SG_WELCOME=1` and
 `SG_WHATSNEW=1` show the box on the title menu whatever settings.json says, and write nothing
 (`SG_WELCOME=1 BIN --game DIR --screen menu --png out.png --time 3`).
+
+## Options
+
+The title menu's **Options...** button (under *Start New Game*) and, in a game, System Functions > **Options...** open one
+page with the choices most players make. A choice is in use, and saved, as soon as you click it.
+
+- **How do you want to play?** Three cards: *Like the original* (the game as it was in 2002), *Recommended* (plays the same,
+  with helpful screens and tools added) and *With new gameplay* (weather that matters, a second course, animals and more).
+  They are the presets *Original*, *Original + helpers* and *OpenSGolf* of Extras, in plainer words. In a game they change
+  that game; on the title menu, what new games start with. With a mix of your own none of the three is lit, and *My own
+  mix* brings it back after you tried a card.
+- **What people change most**: *Graphics* (Classic, Enhanced, and HD once you have made it; HD here comes with Enhanced),
+  *Outside your land* (black, a sky or blurred land), *Screen* (full screen or a window; on computers), *Text size*, *Sound*
+  (on, no title tune, off) and *Mouse and keys* (the *Original* and *Modern controls* presets of Change keys; keys you changed
+  yourself are kept as *My own*).
+- **Find an option...** opens the search. So does typing a word on either page.
+- **More options...** has everything else, in eight groups: *Change how it looks*, *Build more*, *Change the challenge*, *Relax
+  and build freely*, *Helpers, saves and pauses*, *Mouse, touch and keys*, *Files, mods and language*, and *Help and updates*.
+  Each opens the box or page of Preferences and Extras described below, which comes back to More options when you close it.
+
+These are the same settings as in Preferences, Extras and the launcher, kept in the same places; the pages only bring them
+together. The arrow keys and Tab move about, Enter chooses, Esc goes a page back. Test hooks: `--edit "M:13"` and `M:14`
+open the two pages, `M:15` and `M:16` More options' own boxes, and `--screen options-title` opens Options over the title menu.
 
 ## Preferences
 
@@ -547,8 +588,8 @@ earlier run made); `--screen hd-make` opens the line's question, `--screen hd-re
 
 ## OpenSGolf extras (optional, not in the original)
 
-The title menu's **Extras...** button (under *Start New Game*) and Preferences (System Functions,
-Preferences) **Extras...** line open the same box; from the title menu it sets the extras new
+Preferences (System Functions, Preferences) has the **Extras...** line, and the groups of Options > *More options...* open
+the same box on the page they are about; from the title menu it sets the extras new
 games start with (`--screen extras-title` opens it there for stills). It is a box of optional changes,
 all off unless you tick them. Its first line is **Preset: Original / Original + helpers / OpenSGolf / Custom** (a click
 steps to the next, as the Game box does; it says Custom whenever the ticks are no preset, and the foot of the box
@@ -557,13 +598,13 @@ along its top; a click on a tab, Left and Right or Tab turn them), one topic eac
 page's ticks do:
 
 - **Gameplay** (gameplay): "Changes how the game plays." (weather, more visitors, walk-ins, golfers who quit coming back, left-handed
-  golfers, multiple tees, set par, hole boundaries, the second course, hardcore economy; below)
-- **Club** (gameplay): "Changes how you run the club: staff, land and buildings." (higher staff limits, staff reach,
-  buyable animals, keep the land offer, eyesore demolition, moving the clubhouse, the cut content; below)
+  golfers, higher staff limits, staff reach, hardcore economy; below)
+- **Build** (gameplay): "Adds more to build on your course and its land." (multiple tees, set par, hole boundaries, the
+  second course, curved ground, buyable animals, keep the land offer, eyesore demolition, moving the clubhouse, the cut content; below)
 - **Sandbox** (gameplay): "Removes rules and limits so you can build without pressure." (unlock all, no new dandelions, freeze golfer happiness,
-  the calendar; below)
-- **Looks** (looks): "Changes how it looks. Play is unchanged." (the interface at the screen's edges, path styles and
-  lamps, random trees, Tab turns buildings, home names only under the pointer, playing upright, the first-person view,
+  the calendar; with a pack that adds worlds, also no world events; below)
+- **Looks** (looks): "Changes how it looks. Play is unchanged." (what shows outside your land, the interface at the screen's edges, path styles and
+  lamps, random trees, Tab turns buildings, home names only under the pointer, playing upright,
   staff names, the dark launcher, shore corners; below)
 - **Info** (helpers): "Adds screens and maps about your club. Play is unchanged." Three lines that each tick a group of the
   helpers described under *OpenSGolf extras* further down (**People screen, name tags and live scorecards**; **Extra
@@ -573,24 +614,27 @@ page's ticks do:
   some of them are on (ticks saved by an older version, or Shift+H's tags), it says *(some on)* and a click turns them all
   on. Each member keeps its own tick in settings.json, so older versions read them as before.
 - **Play** (helpers): "Adds tools for your holes, your pro and the game's speed. Play is unchanged." (the faster top speed,
-  the hole flyover, showing a whole hole, practising a hole, challenges and the design lab, pausing while you aim)
-- **Saves** (saves): "Changes how games are saved, loaded and shared. Play is unchanged." (autosave, saves newest first, import and
-  export saved games, course sharing, save pictures)
-- **Controls** (controls): "Changes what the mouse, touch and keys do, and when the game pauses. Play is unchanged." (the
+  the hole flyover, showing a whole hole, practising a hole, challenges and the design lab, pausing while you aim,
+  the first-person view, more zoom and tilt, rock and snow on high ground)
+- **Saves** (saves): "Changes how games are saved and shared, and when the game pauses. Play is unchanged." (autosave,
+  saves newest first, import and export saved games, course sharing, save pictures; then the two pauses, in the background
+  and on big news)
+- **Controls** (controls): "Changes what the mouse, touch and keys do. Play is unchanged." (the
   three ticks the Change keys' *Original* and *Modern controls* presets set: drag to place, zoom towards the pointer,
   right-drag panning; *Right click puts the tool away*; *Edge scrolling*, on by default: in full screen the pointer on
   the screen's very edge scrolls the view one tile along its diagonal every 87 ms, at every zoom, as in the original;
   *Aim and swing with the mouse as by touch*, see *Mouse aim and swing* below; *Redo, and a longer undo*; *Fine elevation
-  on touch screens*; then the two pauses). However it is moved, the view's centre stays on the map, as in the original
+  on touch screens*). However it is moved, the view's centre stays on the map, as in the original
   (#138).
 
 Until 0.6.0 the Saves and Controls lines were one Helpers page. In 0.8.6 the old Sandbox page, which also held the club's
-land and building ticks, was split into Club and Sandbox, and the hole tools moved from Looks and Info to Play.
+land and building ticks, was split into Club and Sandbox, and the hole tools moved from Looks and Info to Play. In 1.0 Club became Build, with
+everything there is to build on it; the staff's lines moved to Gameplay, and the two pauses from Controls to Saves.
 
 *Check for updates when the game starts* and *Fix the original game's bugs* are ticks of Preferences > More, not in this
 box (see *The title menu* and docs/FIXES.md).
 
-Each line on the Gameplay, Club and Sandbox pages carries a coloured tag at its right end saying how much it changes the game:
+Each line on the Gameplay, Build and Sandbox pages carries a coloured tag at its right end saying how much it changes the game:
 green **Small change** (walk-ins, left-handed golfers, multiple tees, staff reach, buyable animals, keep the land offer,
 eyesore demolition, moving the clubhouse), amber **Medium change** (weather that matters, more visitors, golfers who quit
 coming back, set par, hole boundaries, higher staff limits, no new dandelions, the calendar), red **Big change** (hardcore economy, second course,
@@ -598,7 +642,7 @@ freeze golfer happiness, unlock all) or
 slate **Experimental** (the cut content). The foot of the box describes the line under the pointer in a sentence (on a
 touch screen the line last tapped); with none, it says how to read the box. Preferences > More > Search lists every option with
 its place and tag ("Extras > Gameplay · Medium change: Weather that matters..."), and typing a tag's words (*big change*) finds the
-options so tagged. With every extra off the game plays exactly as the original. What you tick on the Gameplay, Club,
+options so tagged. With every extra off the game plays exactly as the original. What you tick on the Gameplay, Build,
 Sandbox and Looks pages in a game applies to that game only and is saved with it (a save made with everything off is unchanged);
 new games start with what is ticked on the title screens (the box opened from the title menu, or the Game box of Select
 Difficulty; kept in settings.json under `extras`), so a sandbox game's ticks do not carry over into the next game (#137).
@@ -616,7 +660,7 @@ On the **Gameplay** page:
   of it is gentle, a flavour rather than a punishment: over a year it costs a club about 3% of its takings.
   - *Rain*: wet ground holds a rolling ball (it rolls about 15% less on tees, fairways and greens; the golfers putt a
     little harder for the slow greens), about one golfer in ten stays away, and about three in ten of those who tee off
-    start a point less happy (no umbrella). The ground dries through the next day, as the Enhanced wet ground does, and
+    start a point less happy (no umbrella; those Enhanced graphics draws are only for show). The ground dries through the next day, as the Enhanced wet ground does, and
     its soft, lush turf takes the bounce out of a landing ball, so approach shots hold better.
   - *Snow* (the late-winter cold snap of early March, where the place gets snow, and a morning's dusting): balls stop
     almost dead, a quarter of the golfers stay away, half of those who come start a point less happy, and the odd golfer
@@ -658,10 +702,6 @@ On the **Gameplay** page:
   member comes anyway, plays and pays the usual green fee (and may apply for membership afterwards, as any visitor may).
   The odds are `WALK_IN_ODDS` in sg-core's golfer.rs. With the extra off no draw is made, so a game plays exactly as
   before.
-- **Curved ground.** *(Small change)* Fairways, greens, bunkers, woods, water and flower beds with flowing edges, rounded
-  tees, and creeks and paths as smooth lines, in Classic, HD and Enhanced graphics. You build on the same tiles; a ball plays from the ground you see
-  it on. The first-person view still shows the tiles' own edges.
-  The stone walls follow the shores and stand round a raised tee's pad; a building's lot and its walls stay square.
 - **Golfers who quit come back.** *(Medium change; in the OpenSGolf preset)* The town has a pool of 75 golfers. In the
   original, a golfer who quits (storms off mid round, or leaves fed up with waiting, or is dropped on the clubhouse) is
   struck off for good: a member resigns, and neither ever comes to play again. Nothing but a new game brings them back,
@@ -680,6 +720,21 @@ On the **Gameplay** page:
   left-handed, the aim line bending the left-hander's way for a draw or fade (the shot keys keep their names: D is still
   his draw). Switching the extra off puts everyone back to right-handed; switching it on again brings the left-handers
   back.
+- **Higher staff limits: off / up to 40 / up to 100.** *(Medium change)* A click steps it: the club may have 40 employees
+  instead of the original's 20, or 100 for a very big club (data/economy.toml's `staff_limit_high` and `staff_limit_most`,
+  each at most 100; the original keeps its walkers in 64 records, so it never passes 63). A map larger than the
+  original's already allows more on its own (in proportion to its area, up to 63). The OpenSGolf preset uses 40.
+- **Staff reach grows with the map.** *(Small change)* On a map larger than the original's (see
+  *Course size*), every employee covers more ground: the golfers a Club Pro, Ranger or Soda Vendor walks over to, the
+  weeds a Groundskeeper looks for, and the work ring drawn round them (moving one, Shift+A's staff areas) all grow by half
+  as much as the map's edge: 124% on Large, 148% on Huge, 178% on Giant. On the original's map nothing changes. In the
+  OpenSGolf preset.
+- **Hardcore economy.** *(Big change)* Tighter money and choosier golfers: by default wages 150%, hole maintenance 200%, land (the
+  property and tracts) 150%, debt interest 5% a month, at most $600 per golfer per hole in fees, every bad moment costs a
+  golfer one more mood step, and at most 12 employees. The numbers are data/economy.toml's `hardcore_*` fields (docs/MODDING.md).
+
+On the **Build** page:
+
 - **Multiple tees: forward and middle tees.** *(Small change)* Real courses have several tee boxes so that a hole plays
   shorter for weaker golfers. With this on, a hole may have a **forward tee** and a **middle tee** besides its own tee
   (the back tee). With the Tees tool in hand, **Tab** steps the tool from *the next hole's tee* (the original's tool) to
@@ -744,21 +799,10 @@ On the **Gameplay** page:
   whichever course was played last. Course B is saved with the game only once it has been started, so a game without it
   saves exactly as before; switching the extra off stops new pairs going to Course B and hides the switch, while golfers
   already out there finish their round and its holes stay on the land.
-- **Hardcore economy.** *(Big change)* Tighter money and choosier golfers: by default wages 150%, hole maintenance 200%, land (the
-  property and tracts) 150%, debt interest 5% a month, at most $600 per golfer per hole in fees, every bad moment costs a
-  golfer one more mood step, and at most 12 employees. The numbers are data/economy.toml's `hardcore_*` fields (docs/MODDING.md).
-
-On the **Club** page:
-
-- **Higher staff limits: off / up to 40 / up to 100.** *(Medium change)* A click steps it: the club may have 40 employees
-  instead of the original's 20, or 100 for a very big club (data/economy.toml's `staff_limit_high` and `staff_limit_most`,
-  each at most 100; the original keeps its walkers in 64 records, so it never passes 63). A map larger than the
-  original's already allows more on its own (in proportion to its area, up to 63). The OpenSGolf preset uses 40.
-- **Staff reach grows with the map.** *(Small change)* On a map larger than the original's (see
-  *Course size*), every employee covers more ground: the golfers a Club Pro, Ranger or Soda Vendor walks over to, the
-  weeds a Groundskeeper looks for, and the work ring drawn round them (moving one, Shift+A's staff areas) all grow by half
-  as much as the map's edge: 124% on Large, 148% on Huge, 178% on Giant. On the original's map nothing changes. In the
-  OpenSGolf preset.
+- **Curved ground.** *(Small change)* Fairways, greens, bunkers, woods, water and flower beds with flowing edges, rounded
+  tees, and creeks and paths as smooth lines, in Classic, HD and Enhanced graphics. You build on the same tiles; a ball plays from the ground you see
+  it on. The first-person view still shows the tiles' own edges.
+  The stone walls follow the shores and stand round a raised tee's pad; a building's lot and its walls stay square.
 - **Buyable animals.** *(Small change)* The landmark strip gets a page of the theme's animals (elk and cranes in Parkland, snakes, gila
   monsters and road runners in the Desert, flamingos, crocodiles, snakes and ducks in the Tropics, elk, sheep and ducks on
   the Links). A click on open ground of your course buys a pair (leader and young, $2,000) that drops in as wild animals do
@@ -866,7 +910,7 @@ On the **Looks** page:
   grass shore where the land is a tee, green, fairway or bunker as the original chooses it. The middle of a straight
   shore, and water beside deeper water, keep the original's pieces. Only how the water is drawn changes. The free art set
   draws its shore its own way and is unchanged. Kept as `shore_corners` under `ui_extras` in `settings.json`.
-- **Beyond your land** (on the Play page, beside the camera's extras). What shows past the land your club owns. *Black* is the original: the game does not draw land
+- **Outside your land** (the first line of the Looks page; called *Beyond your land* on the Play page before 1.0). What shows past the land your club owns, and past the map's edge. *Black* is the original: the game does not draw land
   outside the property, so it shows black, and the property sits on a cliff above it. *Sky* draws the blue sky Enhanced
   graphics draws behind the course with Classic graphics too. *Blurred land* draws the land the property does not own yet
   as a soft, blurred picture of what it really is (the woods, rough and water the land generator made there, which is what
@@ -946,8 +990,10 @@ open for more until *Done* or Esc:
 - **Sandbox: pause the calendar / freeze golfer happiness / unlock all buildings and landmarks**, each with its state:
   the same switches as on the extras box's *Sandbox* page (see above; pausing the calendar is its *Calendar: stopped*),
   there in a click.
+- **Start a world event now** (only on a course whose property has events, which a content pack brings; MODDING.md): this
+  year's event begins at once. Greyed while one is on, while no hole is open and during a tournament.
 
-Using any of the first five marks the game for good ("cheats used", saved with it; the sandbox switches are extras, not
+Using any of these but the sandbox switches marks the game for good ("cheats used", saved with it; the sandbox switches are extras, not
 cheats, and do not). The Load Previous Game list then says **Cheats used** beside the course's theme, and a course shared
 from such a game (System Functions, *Share course*) carries no challenge: the friend's list shows its course record but
 not as one to beat. A game in which no cheat was used saves exactly as before.
@@ -956,7 +1002,7 @@ In the browser some browsers keep Ctrl+Shift+C for their developer tools' inspec
 where one insists, give the box another key on the Change keys screen.
 
 Test hooks: `--edit "C:N"` uses line N of the box (0 add §10,000, 1 add §100,000, 2 take away §10,000, 3 a VIP, 4 the
-land, 5 to 7 the sandbox switches), `--edit "C:0,1"` opens it; `SG_PRESS="Ctrl+Shift+C"` presses its key.
+land, 5 to 7 the sandbox switches, 8 a world event), `--edit "C:0,1"` opens it; `SG_PRESS="Ctrl+Shift+C"` presses its key.
 
 ## Searching the Preferences
 
@@ -1011,6 +1057,47 @@ With Multiplayer on, last week's **weekly challenge winner** plays as your pro's
 ## Play a Championship
 
 In a game, Shift+C (or System Functions, *Save course for Championship*) saves your course for championship play and System Functions, *Save your pro for Championship* saves your pro (into a `Championship` folder next to your saves; pro files use the exe's layout, so the disc's `Themes/Championship/Gary Golf.pro` is listed too). From the title menu, **Play a Championship** lets you pick a difficulty, then a course (Select Championship Course, the Load screen's layout with the course's numbers on the left) and a pro (Pick A Pro: portrait, the ten skills as +N0%, the signature saying), then plays a tournament on it straight away: $100,000 in cash, June, every preparation item taken, the event named by difficulty (SGA Qualifying School to SGA Open Championship), no wages and no accomplishments. When the results are closed you are back at the title menu; nothing is saved. Scripted runs: `--champ COURSE.sgch PRO.pro`, and `--edit "x"` saves the course.
+
+## Far-Flung Fairways, the free expansion
+
+Ten new worlds to build in. Click **Far-Flung Fairways** on the title menu, or on the world map when you start a new game. The game
+downloads the expansion (about 90 MB), checks it, switches it on and starts again. Nothing is locked and nothing has to be paid; the
+box that follows has a button to donate as much as you want, once, and *Start playing* closes it.
+
+**To play one**, start a new game and, on the world map, use the button below the globe to turn it to its other side. The new worlds
+have cards and pins like the original ones. They work with the original game's graphics and with the free set, at every course size.
+
+| World | Its bonus | Its event | Its challenge (on the middle difficulties) |
+|---|---|---|---|
+| Swiss Alps | A free chalet hotel | Cattle Parade | Top of the World: open 18 holes, five of them playing downhill |
+| Corfu | Two lighthouses | Summer Fiesta | Millionaires' Bay: six villas, three sold to celebrities, and a marina |
+| Lapland | Snowmen | Northern Lights | The Midnight Open: host an SGA tournament and have your own pro win it |
+| Nile Valley | Buried treasure | March of the Mummies | Pharaoh's Gold: make a profit of §300,000 |
+| Kenya | Lion rocks | Great Migration | The Big Five: open five par 5s that golfers find good fun |
+| Cambodia | Lost temples | Monkey Raid | Lost Treasures: six different landmarks on a nine hole course |
+| Java | Volcanoes | Eruption | Ring of Fire: nine holes that play across lava, water or rock |
+| Alice Springs | Opals | Red Dust Storm | Back of Beyond: a 600 yard hole, a 6,500 yard course and an airstrip |
+| Kyoto | Stone lanterns | Blossom Festival | A Thousand Blossoms: 40 flower beds and 8 garden trees around nine holes golfers love |
+| Louisiana | Happier golfers | Carnival Parade | Carnival Time: sign up 25 members in time for the parade |
+
+- **Events** come once a year at most, and always in the first year; never during a tournament. The *Sandbox: no world events* extra
+  switches them off.
+- **The challenge** is told on the world's card. A medal depends on how soon you finish it, and what it asks changes with the difficulty.
+- **Mini golf** (§60,000, from hole 13): golfers arrive happier and stop for a game on the way home, and half of those who stormed off
+  calm down and stay. **Golf academy** (§80,000, from hole 14): your pro learns more from great shots, and golfers take paid lessons and
+  hit straighter. Both are on the new worlds only.
+- **HD pictures** are a second free download (about 150 MB): with the expansion on, its button is on the same side of the world map.
+  They show best zoomed in or on a high-density screen, and are not offered in a browser.
+- **Your other courses** keep their looks. A game saved on a new world needs the expansion on; without it that course opens as plain
+  parkland, and is itself again once the expansion is back.
+- **Shared clubs** on a new world need the expansion switched on for everyone who joins.
+- **To switch it off**: *Mods...* on the title menu.
+
+The F-Droid app has no internet permission, so it cannot get the expansion: use the APK from GitHub.
+
+## The World Tour
+
+With two or more worlds that have a star pro and a course of their own (docs/MODDING.md, World packs), the title menu has one more sign, **World Tour**. Pick a difficulty and a pro, as for a championship; the page shows the stars in the order of the tour, how far this pro is and the trophy. The tick (or a click on the star) starts the match: match play against the star on their own course, for a stake a hole that grows from stop to stop, with nobody else out. Beat the star and the next one takes the challenge; after a loss or a tie the match is played again. N calls a match off and it does not count, nor does one with cheats. The stars grow stronger along the way, faster on the harder difficulties. Beaten stars can be played again for fun. Far-Flung Fairways has ten stars. Each pro has one tour on each difficulty, kept in `worldtour.json` in the save folder. Test hooks: `--screen tour` with `SG_TOUR=N[,won|lost|tied]` (N stars beaten), `SG_TOUR_PLAY=N` (off to stop N) and `SG_TOUR_COURSE=FILE` (every world's course).
 
 ## Life on the course
 
@@ -1237,7 +1324,7 @@ compare pixel for pixel with the build before the extras).
   back. In the browser the page's sound output is suspended meanwhile, so a phone or tablet has no sound playing to keep
   the page running in the background (iOS keeps such a page awake, on the battery); should the browser want a tap
   before it plays again, the first tap or click brings the sound back. With the extra off the game and its sound go on
-  in the background.
+  in the background, except that the Android app's sound always stops there.
 - **Pause on big news** (off; the presets leave it as you set it): the game pauses right after a VIP (the CEO, the
   county commissioner, the heiress) arrives, a famous golfer challenges your pro, the SGA offers a tournament, the board
   warns about debt at the end of the year (the year-end report follows when the game goes on), or the cash goes below
@@ -1360,7 +1447,7 @@ The port's own camera helpers (crates/simgolf/src/views.rs); nothing changes unt
   down at once): the course shown at once the way the original game draws it, and the same key again brings your own
   look back, so anyone can see what Enhanced graphics and the look extras change. A label at the top says *Original
   look* while it shows. Only the look flips: Enhanced graphics goes to Classic, and the look extras (dark menus, more
-  zoom and tilt, shore corners, rock and snow on high ground, beyond your land, the easier-to-read Histograph) go off;
+  zoom and tilt, shore corners, rock and snow on high ground, outside your land, the easier-to-read Histograph) go off;
   the game's rules (the gameplay extras, *Fix the original game's bugs*), HD art, the wide interface, pixel-perfect
   scaling, the frame rate cap and v-sync stay as they are, so a multiplayer game or the weekly challenge plays on exactly
   as before. Nothing is saved: opening the pause menu, Preferences or another screen brings your look back first. The
@@ -1623,9 +1710,14 @@ To turn it off, choose *Don't ask again* (or *Maybe later* twice), or set `"done
 `settings.json`. **Preferences > More... > Support OpenSGolf...** opens the same page at any time (and the box asks no
 more).
 
+After about **three hours on Far-Flung Fairways' worlds**, at the same kind of pause, a box asks once whether you are
+enjoying them, with **Donate as much as you want** (the same page) and **Keep playing**. It takes the place of the
+reminder's second ask, never shows in a shared club, a league or the weekly challenge, and never comes if you chose
+*Support* or *Don't ask again* before.
+
 The store builds (Flathub, F-Droid; `OPENSGOLF_NO_SELF_UPDATE`) keep the reminder; their store pages list the donation
 link too. You can also support OpenSGolf on [Ko-fi](https://ko-fi.com/crspytopgn) or
-[GitHub Sponsors](https://github.com/sponsors/crspytopgn). Test hooks: `SG_PLAYTIME=SECONDS` starts the counter there (`SG_PLAYTIME=3600` and a visit to the title menu
+[GitHub Sponsors](https://github.com/sponsors/crspytopgn). Test hooks: `SG_PLAYTIME=SECONDS` starts the counter there, `SG_FARTIME=SECONDS` the one for Far-Flung Fairways (`SG_PLAYTIME=3600` and a visit to the title menu
 shows the box); `SG_SUPPORT=1` shows the box at the first frame of the title menu or of a quiet course, whatever the
 counter, for stills (`SG_SUPPORT=1 BIN --game DIR --png out.png --time 2`). A shown box still counts as an ask in
 `settings.json`, so use a scratch `OPENSGOLF_SAVE_DIR` for tests.
@@ -1728,7 +1820,7 @@ plays upright for the rest of the browser tab's session: the whole game in a 4:3
 black above and below (web/files.js `sgPortraitAsk`, `sgCanvasRect`). Only touch devices are asked (a coarse pointer, or
 an iPad); a desktop window, however tall, never is. The Android app is held in landscape by the system (either way up).
 
-**First-person view (beta, F12)** (an interface extra on the Extras box's Looks page, off by default; on computers, not in
+**First-person view (beta, F12)** (an interface extra on the Extras box's Play page, off by default; on computers, not in
 the browser or on Android; walk.rs): F12 on the course walks it at a golfer's eye height in a perspective view. Every
 building has a 3D model of the project's own in each theme (walk_models.rs), and so do most landmarks (the lighthouses,
 standing stones, windmills, towers, statues and the rest, walk_landmarks.rs; the few without one stand as their upright
@@ -1938,8 +2030,8 @@ The **Weather** page and the newer Atmosphere options (docs/ENHANCED.md has the 
 
 - *Reflections and sun glitter on the water* (on): trees, buildings and golfers standing near water are mirrored in it,
   rippling with the waves; the sun's glitter grows warm and strong at golden hour; the water laps at the shore.
-- *Wind* (on): each day has its wind; trees, palms, bushes and tall grasses lean and sway in gusts, flags fly downwind, the
-  rain slants and the clouds drift with it.
+- *Wind* (on): each day has its wind; trees, palms, bushes and tall grasses lean and sway in gusts and their shadows
+  with them, flags fly downwind, the rain slants and the clouds drift with it.
 - *Lamps and fireflies at dusk* (on, with the time of day): from sunset lamps light up beside the buildings and along the
   paths, and fireflies drift over the rough on parkland and tropical courses.
 - *Seasons* (on): blossom on the trees and fresh greens in March and April, autumn colours in September and October. Palms, cacti and conifers barely change.
@@ -1979,7 +2071,9 @@ on by default):
   the stars are in its sky too.
 - *Fireworks for big moments* (Effects): a hole-in-one sends a few rockets up over that green and showers it with
   confetti, the end of a tournament lights up the sky over the last green (a longer show in more colours when your pro
-  wins it), and the end of the club's year sets off a display over the clubhouse.
+  wins it), and the end of the club's year sets off a display over the clubhouse. On 31 December
+  and 1 January, by your computer's own clock, a few also go up over the clubhouse when you open a course, with a "Happy
+  New Year!".
 - *Mowing stripes along each hole* (Effects): the fairways and tees are mown in light and dark bands running along each
   hole, square to the course, and the greens in a checkerboard, in place of the art's own stripes on the tile grid. A fairway
   shared by two holes is mown along the one most of it belongs to.
@@ -1988,7 +2082,7 @@ on by default):
 - *Storm clouds, fog banks, hail and dust devils* (Weather): the heaviest rain days bring dark storm clouds racing over,
   some still mornings a bank of fog drifts across the course (with the time of day), now and then a spring or summer
   shower turns to hail for a few minutes, and on desert courses dust devils wander across on dry afternoons.
-- *Life beyond your land* (Effects, with the *Beyond your land* extra's blurred land): cars come and go on the road to
+- *Life beyond your land* (Effects, with the *Outside your land* extra's blurred land): cars come and go on the road to
   the club, now and then a train runs past on a railway four tiles out, and after dark the homes' windows, the street
   lamps along the road and a town further out light up.
 
@@ -2042,6 +2136,12 @@ The game is in English unless a translation is installed (docs/TRANSLATING.md): 
 `Language:` line that switches to the next language and remembers it (`"language"` in `settings.json`). Test hooks:
 `--lang CODE` uses a language for one run, `--lang-file FILE` lays a translation file over the English, and the
 environment variable `SG_TEXTLOG=FILE` writes every text drawn or posted to the message window to FILE, each once.
+
+**The other side of the globe (world packs).** A content pack can add a new place to build (docs/MODDING.md, World packs).
+While one is on, a button below the globe on the property chooser turns it to its other side, where the new properties have
+cards, prices and pins like the original's; the button, or a click on the globe, turns it back. One of them is always among
+the four cheapest, so a new game can start there. The sixteen original properties and their deal stay as they are, and
+without such a pack the button is not there.
 
 **New game after a game (issue #66).** As in the original, the property chooser of Start New Game offers every property
 the starting funds cover, whatever you played before: a new game deals a fresh list with nothing purchased. "Already

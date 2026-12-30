@@ -111,13 +111,16 @@ decoded terrain light (`sg_core::terrain::Lighting`, `light_direction`) and the 
 | Mowing stripes (`mowing`) | off | Light and dark bands along each hole, square to the course, on its fairways and tees, a checkerboard on the greens; the art's own stripes evened out under them (see *Mowing stripes*). |
 | Buggy tracks (`tracks`) | on | Faint wheel lines behind the buggies on the grass (see *Buggy tracks*). |
 | Wilder weather (`wild-weather`) | off | Storm clouds on the heaviest rain days, fog banks drifting across on some mornings, short bursts of hail in some spring and summer showers, dust devils on desert afternoons (see *Wilder weather*). |
-| Life beyond your land (`life-beyond`) | on | With the *Beyond your land* extra's blurred land: cars on the road to the club, a train now and then, and after dark lit windows, street lamps and a town's lights (see *Life beyond your land*). |
+| Life beyond your land (`life-beyond`) | on | With the *Outside your land* extra's blurred land: cars on the road to the club, a train now and then, and after dark lit windows, street lamps and a town's lights (see *Life beyond your land*). |
 | Reflections in the puddles (`puddle-reflections`) | off | After rain, the trees, buildings and golfers standing by a puddle mirrored in it, rippled by the rain rings (see *Puddle reflections, sun shafts and wet shine*). |
-| Sunlit trees and buildings (`sunlit`) | on | With the time of day: the bright side of trees and buildings turns with the sun, golden at sunset, the other side cooler (see *Sunlit trees and buildings*). |
+| Chimney smoke (`chimney-smoke`) | on | With the time of day: on cold evenings, and some mornings, a faint smoke rises from some of the buildings' chimneys and drifts with the wind (see *Chimney smoke*). |
+| Sunlit trees, buildings and people (`sunlit`) | on | With the time of day: the bright side of trees, buildings, golfers, staff and animals turns with the sun, golden at sunset, the other side cooler (see *Sunlit trees, buildings and people*). |
+| Sunlit bunkers (`bunkers`) | on | Bunkers lit as the bowls they are: the lip on the sun's side shades the sand, the far side catches the light, turning with the time of day. Needs the per-pixel terrain light (see *Sunlit bunkers*). |
 | Sun shafts (`sun-shafts`) | on | With the time of day: soft beams of warm light slanting through the trees at dawn and golden hour, along the cast shadows, stronger in the morning mist (see *Puddle reflections, sun shafts and wet shine*). |
 | Wet shine (`wet-shine`) | off | In and after rain, buildings, rocks and trees a little darker with a pale sheen of the sky along their tops, drying as the ground dries (see *Puddle reflections, sun shafts and wet shine*). |
 | The weather the game plays (`played-weather`) | on | While the *Weather that matters* extra is on, the rain, snow and heat waves it plays are drawn, with *Rain* and *Heat waves* off too. Without the extra it does nothing. |
-| Fireworks (`fireworks`) | on | Fireworks over the green after a hole-in-one (with confetti), over the last green at a tournament's end and over the clubhouse at the year's end (see *Night sky and fireworks*). |
+| Umbrellas in the rain (`umbrellas`) | on | While it rains, golfers put up an umbrella to walk and wait, and put it down to play a shot (see *Umbrellas in the rain*). |
+| Fireworks (`fireworks`) | on | Fireworks over the green after a hole-in-one (with confetti), over the last green at a tournament's end and over the clubhouse at the year's end and at the real New Year (see *Night sky and fireworks*). |
 | Life on the course (`life`) | on | Flocks of birds crossing the sky with their shadows, butterflies over flower beds in summer, leaves falling from the trees in autumn (see *Life on the course*). |
 | Truer water colour (`water-colour`) | on | The theme's own water colour kept as the base and tinted by the distance from the shore: lighter (and, where the art is a deep blue, more turquoise) in the shallows, a deeper blue out in the middle, a little brighter and richer. The sky is mirrored as a brighter wash of the water's own colour, weaker, so the water no longer goes grey, and part of the distance haze is made up for so a lake keeps its blue at the top of the screen (see *Water*). |
 | Painterly waves (`waves`) | on | Soft crescents of light lying across the wind, a little darker behind, swelling, drifting downwind and fading, about two thirds of a tile across: their strength follows the day's wind and the weather (glassy at dawn and dusk with the time of day, choppy in a storm). |
@@ -270,13 +273,13 @@ slice looks from the sun, never under 0.8 of the picture's width. With the sun b
 picture's own outline.
 
 The shadows follow the ground: over slopes and steps each is cut along the tiles, every piece at its tile's own height, and
-it ends where the land does, so none hangs down the cliff or in the sky (with the *Beyond your land* extra's blurred land it
+it ends where the land does, so none hangs down the cliff or in the sky (with the *Outside your land* extra's blurred land it
 goes on past the property).
 A tile hidden behind higher land takes no shadow, so none shows through a hill.
 
 The art's own painted shadows (below) end at the land too: near an edge each is cut to the parts with land behind them on the
 screen (`SeenLand`, kept while the view's turn and the ground stay the same), hills and steps included, and a ball out past the edge loses its shadow. Classic paints them whole over
-the black, as the original does, except with the *Beyond your land* extra's sky.
+the black, as the original does, except with the *Outside your land* extra's sky.
 
 The outlines go into a mask (a render target at half the course's size, white, darkened under each outline, so overlapping
 shadows do not darken the ground twice), which a full-screen pass multiplies into the frame with a cool shade colour, after
@@ -354,6 +357,19 @@ reflections show where the trees and buildings stand behind the water from the c
 up to 2.8 times stronger as the sun gets low and warm (golden hour) and draws a thin line of water lapping in and out at
 the shore, with the wet sheen behind it. The pixel-art scaler is held off for the reflections' pass (`fx::pause_scaler`).
 
+**Hills** (`crates/simgolf/src/fx_hills.rs`). The land that rises behind water is drawn into the same target first, under
+the sprites, in the ground's own pictures. The camera looks down at about 40 degrees and the game's hills are far less steep
+than that, so a true mirror would show none of them. The land is therefore mirrored as somebody low by the shore sees it,
+as the buildings are: every point is drawn nearer to the bank before it by up to 12 units for each unit it rises above that
+bank, and never past it, so that a hill's height counts and not how far back it is. The rise is mirrored 1.6 times as high,
+as the bank's rocks and sand lie over the first of the water and would hide the lower hills. Level land stays where it is, and
+beside level land the picture is the same as without this. What stands on a hill (its lamps and lit windows too) moves with
+it, even further from the water than the four tiles. Land counts within 12 tiles of the bank along the view, fading over the
+last third, and a hill grows fainter towards its top. It takes the ground's light, shadows, hollows, clouds, autumn and snow
+(worked out per corner from the light map). The land is found when the ground is built, and again when the view turns; water
+of two levels close together mirrors nothing, as with the sprites. No tick of its own. `SG_FX_NO_HILLS=1` leaves the
+hills out, for comparisons.
+
 ### Water
 
 `crates/simgolf/src/fx_water.rs` and the water shader (`fx_glsl.rs`, `water_fs`), the port's own: the options on the
@@ -424,7 +440,10 @@ cacti, bushes, grasses and reeds, flags, buildings). Trees, palms, bushes and gr
 its own frequency and phase, palms and grasses more, conifers less, cacti and buildings not at all): the sprite is drawn
 as five strips whose corners move along the screen's right by the bend at their height (height^curve), so the ground
 point stays and the top moves most (`strips`). Flags fly downwind: the art's flag points right of its pole in every
-view, so it is mirrored about the pole when the wind blows to the screen's left. The rain's streaks slant with the wind's
+view, so it is mirrored about the pole when the wind blows to the screen's left. What sways takes its shadow with it
+(`fx_shadow_sway`): each point of a cast shadow moves along the ground as far as the point of the tree it falls from does,
+and the art's painted shadow frames (time of day off) are drawn as a grid moved the same way, the height behind each corner
+worked out from where the art's light stands (fx_shadow.rs `painted_height`). The rain's streaks slant with the wind's
 part across the screen and the clouds drift along it, faster in a stronger wind. Only the drawn corners move (a few
 pixels): the drawing order, the hit tests and the simulation are untouched.
 
@@ -474,7 +493,7 @@ time (each pixel by its own hash) to red, orange or gold, darker leaves redder, 
 tree; the grass turns a little golden. Palms and cacti do not change. The trees are recoloured copies of their frames
 (foliage picked by hue, 48° to 178°), made when the season moves on by an eighth and cached; the grass is tinted in the
 terrain shader (green pixels of grassy ground only). Per theme: no autumn or blossom in the tropics, little in the
-desert, a little less on the links. With the time of day, early mornings in March, April and October have frost lying
+desert, a little less on the links; a world pack's property where it never snows has the tropics' year. With the time of day, early mornings in March, April and October have frost lying
 in patches (more in hollows, on level ground only).
 
 ### After the rain
@@ -576,6 +595,32 @@ shader grade, no pass of its own, so the frame-rate guard has nothing to step do
 distortion pass of its own, so there is none.) Which days are hot is the same hash the *Weather that matters* extra
 plays. Test hook: `SG_FX_HEAT=K` makes every day that hot (0 to 1), for the drawing and, with the extra on, the game.
 
+### Umbrellas in the rain
+
+`umbrellas`, Weather, on by default (settings saved before it came keep it off); `fx_umbrella.rs` (the port's own). While
+rain is drawn (the *Rain* tick, or the weather *Weather that matters* plays), golfers walking or standing about hold an
+umbrella; it is put down to play a shot, to sit, and in a buggy. (The fidget of a golfer who waits is left out meanwhile.) Each has their own idea of when it rains enough, so they
+do not all go up at once, and each opens or folds over three game ticks. The snow of the cold snap needs none. Drawing
+only: moods and play are the same with or without, the *Weather that matters* mood drop included.
+
+- **The picture.** No art is edited or added. The umbrella is a shape, a shallow dome of eight panels on a shaft, seen from
+  the art's camera angle and painted at the art's own pixels into a copy of the clip's frames in memory (`NormalWalk`,
+  `TiredWalk` and `sq`), in palette entries the clips do not use. The copy is a sprite like any other, so its cast
+  shadow, its reflections, the lamplight, the mist and the pixel-art scaler need nothing of their own.
+- **The arm.** The right hand has the club. The left arm hangs and swings in the art, so in the copy it is painted out (the
+  glove has palette entries of its own, and the bare arm is the skin above it), the body's own colours closing over the
+  place, and drawn bent with the hand in front of the left shoulder.
+- **The movement.** Hand, shaft and canopy are one stiff piece in space, turned to each of the eight views, so the umbrella is
+  seen from its own angle in each and is behind the golfer who walks away. It follows the chest (evened out over the
+  steps) and stands to the left, over that shoulder, with its near half over the head. It rests back a little and rocks by a
+  few degrees with each step: more for a tired golfer, hardly at all for one standing still (`CARRY`).
+- **The colours** go with the outfit: eight pairs, so a golfer keeps the same umbrella.
+- **Cost**: a copy of a clip takes about 5 ms and 300 KB per opening, made when first needed; drawing costs nothing more
+  than the golfer did.
+
+Not covered: staff, celebrity residents, the tournament gallery, the walk camera's own golfers, and golfers a content pack
+draws from its own sheet. Stills: `SG_FX_RAIN=1` with `--fx-set rain=on` (`umbrellas=off` for the other half).
+
 ### The weather's days
 
 What decides the weather (which days rain, the climates, the snowy years and the dustings, the storms and the heat
@@ -603,7 +648,7 @@ The port's own, each its own tick, all with the time of day (without it there is
 - **Frost** (*Frost on cold mornings, melting by late morning*, Weather, on): the seasons' frost on a tick of its own
   (*Seasons* keeps the blossom and the autumn colours), on cold mornings from March to mid April and in October
   (and full in a late-winter cold snap, fx_winter.rs), from dawn to phase 0.2. None where the theme has no winter: the
-  desert's frost was taken out with the tropics'. The terrain shader lays it on the grass (fairways, greens and tees
+  desert's frost was taken out with the tropics', and a pack's property with `snow = 0` has none either. The terrain shader lays it on the grass (fairways, greens and tees
   included) as an even pale sheen with a fine grain of brighter rime when it is full, and as it thins the sheen melts back
   in patches into the hollows and the shade (a threshold on the patch noise plus the occlusion that rises as the frost
   weakens) before it goes.
@@ -636,9 +681,13 @@ The port's own, each its own tick, on by default from 0.9.28 (settings saved bef
   the last open hole's pin, 24 when the player's pro won; the year's end 16 over the clubhouse. A rocket climbs for 1.15 s
   with a short trail to 3-5 tiles up, then bursts into 36-60 sparks thrown out, slowed by the air, falling and fading
   over 2.1 s, each with two fading dots behind it; a third of the sparks take a second colour on some rockets. The
+  New Year show is 22 rockets over the clubhouse, their bursts half as large again, with "Happy New Year!" under them, about 11 seconds, once each time a
+  course is opened (a new game or a loaded one, not the quick save, the course editor or a replay) on the real 31 December
+  and 1 January (`today.rs`, the player's own clock; `SG_TODAY=MMDD` stands in for it); the camera goes to the clubhouse
+  when it is out of sight. On a new course it waits for the welcome message to go, and leaves the camera alone. The
   confetti is thrown up a tile and a half and flutters down onto the green over six seconds, each piece turning over
   (its width swinging, its back darker). Placed in the world and projected like the fireflies, so a show stays over its
-  green as the camera moves. `SG_FX_FIREWORKS=ace|tournament|win|year` starts a show on load (the camera on it) and
+  green as the camera moves. `SG_FX_FIREWORKS=ace|tournament|win|year|newyear` starts a show on load (the camera on it) and
   `SG_FX_FIREWORKS_AT=seconds` starts it that far in, for stills.
 
 ### Mowing stripes (0.9.18)
@@ -690,7 +739,7 @@ dust devils out and puts the first one where the camera looks.
 ### Life beyond your land (0.9.18)
 
 The port's own (*Cars, a train and town lights beyond your land*, Effects; `crates/simgolf/src/fx_beyond_life.rs`), off
-by default, drawing only, and only with the *Beyond your land* extra's blurred land (`beyond.rs`), whose road, homes and
+by default, drawing only, and only with the *Outside your land* extra's blurred land (`beyond.rs`), whose road, homes and
 haze it uses. Where the cars are and when the trains run come from the effects' clock and a hash of the course.
 
 - **Cars**: seven soft blurred shapes facing the view (the dot texture, 0.62 of a tile long and 0.34 tall, with a paler
@@ -736,7 +785,7 @@ Three more of the port's own, drawing only; the sun shafts are on by default fro
 Stills: `SG_FX_WET=1` with `--fx-set rain=on,puddle-reflections=on,wet-shine=on`; `SG_FX_HOUR=0.1` (dawn) or `0.86`
 (golden hour) with `--fx-set time-of-day=on,mist=on,sun-shafts=on`.
 
-### Sunlit trees and buildings (0.9.28)
+### Sunlit trees, buildings and people (0.9.28, people 1.0)
 
 `sunlit`, Atmosphere, on by default (settings saved before 0.9.28 keep it off); `fx_relight.rs`. The art's trees and buildings are painted lit from the left front,
 whatever the hour. With the time of day, their light is moved to where the cast shadows say the sun is:
@@ -756,11 +805,66 @@ whatever the hour. With the time of day, their light is moved to where the cast 
   render pass breaks it in two), then goes through the scaler as usual. The smooth outlines are remembered by shape
   (`edges.rs`), as only the colours change.
 
-The water's and the puddles' reflections show the same pictures. Not changed: people, animals, rocks, flags, flower beds,
-what lies on the ground, HD and high-resolution packs, and the blurred trees past the property. A shadow painted into the
+**Golfers, buggies, staff, celebrities, animals and birds** (`fx_figure.rs`) follow the same light in another way: they
+animate, in the colours of every outfit, so no picture is made for them. Each frame is read once for the way its parts
+face (every run of pixels on a row is round: a leg, a body, a back; one as thin as a club has no sides) at the corners of
+a mesh of 3 × 6 pixel cells over the figure, and the frame is drawn as that mesh, its corners coloured with the
+light. The clothes' colours are not known there, so the light eases off towards its most in all three colours alike, or
+white trousers and buggies would clip. A left-handed golfer's mirrored picture is lit as mirrored. With 160 figures on the
+screen it took about 7 ms of a 95 ms frame on llvmpipe, trees included, and next to none at midday and at night, when
+they are drawn as before.
+
+The water's and the puddles' reflections show the same light. Not changed: rocks, flags, flower beds,
+what lies on the ground, the HD mode's upscales, and the blurred trees past the property. A shadow painted into the
 art (under a porch, beside a chimney) stays where it was painted, only lighter or darker.
 
 Stills: `SG_FX_HOUR=0.8` (golden hour) or `0.86` (sunset) with `--fx-set time-of-day=on,sunlit=on`.
+
+### Chimney smoke (1.0)
+
+`chimney-smoke`, Atmosphere, on by default (settings saved before 1.0 keep it off); `fx_smoke.rs`. With the time of day,
+a thin, faint smoke rises from the chimneys in the cold:
+
+- **When**: only when it is cold enough for a fire. That is mostly March and October, with a little of April and
+  September; the links' season is somewhat longer, the desert's nights are only cool, and the tropics have none. Each
+  night is milder or colder by its own hash, and the colder it is the more fires are lit. Each chimney has its own habit
+  (some on any cool evening, others only on the coldest), and a building's second chimney is lit less often.
+  Fires are lit round dusk and die down towards the middle of the night; at dawn fewer are lit, and they are out soon after
+  sunrise. While snow lies or falls, some burn all day. Rain thins the smoke.
+- **Where**: the chimneys are marked by hand for each building's picture and each of its four views in
+  `chimney_marks.txt` (places only, none of the art), found by the picture's outline as the windows at night are. A
+  building whose picture has no chimney does not smoke. A world
+  pack's own buildings are listed by world and picture name in `world_chimneys.txt`, which holds for a high-resolution
+  version of them too; where it is always winter most nights have fires, and where it never freezes few. In the original art these have one: the links clubhouse, pub and
+  hotel, the parkland's upgraded hotel and snack bars, the desert's snack bars, the water mill and the houses of
+  the parkland, desert and links. The parkland and desert clubhouses have none. In the free art set: both clubhouses,
+  the pub and the houses. Art from packs smokes when its outline is one of these.
+- **How**: 20 soft puffs over each chimney, from hashes and the effects' clock, rising, widening and fading over nine
+  seconds, leaning with the day's wind (*Wind*; straight up without it) and lit as the building is. Drawn right after its
+  building, so what stands nearer covers it. Sizes are in the art's pixels, so the smoke zooms with the buildings.
+
+Not drawn: smoke in the water's reflections, and the first-person view's models.
+
+Stills: `SG_FX_HOUR=0.05` or `0.9`, `SG_FX_MONTH=3.4`, `SG_FX_WIND=0.45,0` with `--fx-set time-of-day=on,chimney-smoke=on`;
+`SG_FX_SMOKE=K` sets how cold the night is (0 to 1; at 1 nearly every chimney is lit) whatever the month.
+### Sunlit bunkers (after 0.9.28)
+
+`bunkers`, Atmosphere, on by default (settings saved before it keep it off); `fx_bunker.rs` and `bunker` in `fx_glsl.rs`. The
+per-pixel light takes the ground's normals from the corner heights, so the sand's dished tiles were lit as level ground. Now
+each bunker and pot bunker is lit as a bowl:
+
+- **The shape** is read from the pictures on the ground: in each blend piece, what is nearer to the plain sand's colour than
+  to that of the ground at the round piece's corners. So it follows the sand as it is drawn, capes and all, in the original
+  art, the free set and packs. A pot bunker is the rounded pit its picture always shows, and with *Curved ground* the sand
+  ends at that extra's own collar. The outline is softened into a bowl, steep under the lip and level in the middle, and
+  kept in a map (16 texels a tile, fewer on larger courses) made again only when a bunker or the ground by it changes.
+- **The light**: the side facing the light gains, the side facing away loses, and each pixel looks up towards the light for
+  the lip's shadow, longer as the sun sinks. The light is on the left or right as the cast shadows have the sun, but always
+  from behind: the original paints its relief that way, and a hollow lit from the front reads as a mound. Rain and dusk
+  fade it with the hills' shadows; without the time of day it is the classic midday.
+- **Not changed**: waste and grass bunkers, the first-person view, the ground's heights, the ball's lie and roll.
+
+Stills: `SG_FX_HOUR=0.08`, `0.5` or `0.84` with `--fx-set time-of-day=on,bunkers=on`.
 
 ### Performance
 
@@ -845,19 +949,20 @@ lookups per water pixel are small), 2 ms of CPU either way (the life and spray a
 
 ### Limitations
 
-- The reflections mirror the sprites, not the terrain (a hill behind a lake is not mirrored), and a reflection is the
-  sprite flipped, not the far side of the object.
+- A reflection is the sprite flipped, not the far side of the object. Hills are mirrored as they look from low by the
+  shore, not as this camera would see them (*Water reflections*); the paths, walls and grass tufts on them, and a Giant
+  map's rock and snow, are left out.
 - The windows are found by shape and shade in the art, so a gap in the stonework may still glow here and there, and some
   windows (light curtained panes, glass on a wall in deep shade) stay dark; HD packs are not searched (the windows glow only in the classic art), nor recoloured for the
   seasons.
-- The wind bends the bodies, not the art's shadow frames or the cast shadows (a pin flag's shadow does flip with the flag).
 
-- The light map follows the heights and water, not the sand bunkers' dished centres (the mesh's own normals still light them).
+- The light map follows the heights and water, not the bunkers, whose bowls are lit by *Sunlit bunkers* alone: with that off they
+  are lit as level ground. Waste and grass bunkers always are.
 - The cast shadows are a sprite's outline laid flat from its ground point: a building's depth is not modelled (the part of
   it behind the ground point casts as if it stood on it), and on a slope the shadow lies in the plane of its ground point.
 - Haze veils the ground only; the sprites standing in it are tinted for light, rain and clouds only. Mist veils both.
 - Under the time of day the water and sprites keep their midday art: the light tints them, it does not relight them
-  (except trees and buildings with *Sunlit trees and buildings*).
+  (except trees, buildings, people and animals with *Sunlit trees, buildings and people*).
 - With very gentle hills the decoded light (25° up) casts little shadow; the occlusion is what shows the relief.
 - Tilt-shift blurs by screen height only (the camera is orthographic: there is no real depth to focus on).
 
@@ -1005,7 +1110,7 @@ tab the browser stopped drawing does not count) it takes one step down, saves it
 5. the course is drawn at 50% (never below about 1280 × 720);
 6. the heaviest effects go (cast shadows, reflections, bloom, grass, the gallery, effects quality to low);
 7. the lighter ones that still work on every pixel go (grading, sharpening, tilt-shift, terrain light, the water shader,
-   haze, clouds, mist, softened shadows, the puddles' reflections, sunlit trees and buildings, sun shafts, wet shine);
+   haze, clouds, mist, softened shadows, the puddles' reflections, sunlit trees and buildings, sunlit bunkers, sun shafts, wet shine);
 8. Enhanced itself.
 
 Any of them can be switched on again in Preferences. Issue #55 was this: on some machines switching Enhanced on in the

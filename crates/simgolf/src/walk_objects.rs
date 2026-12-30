@@ -25,6 +25,7 @@
 use crate::app::{App, Prop};
 use crate::gfx::{Gfx, Mat4, Vert};
 use crate::walk_gl::{mode, sprite_texture, Pipe, WalkGpu, WalkUniforms};
+use crate::walk_models::facilities::benches as bench_models;
 use miniquad::TextureId;
 use sg_core::assets::Rgba;
 use sg_core::sprites::SPRITE_UNITS_PER_PIXEL;
@@ -67,6 +68,8 @@ const RAISE_FIT: f32 = 0.78;
 const MIN_FIT_BUILDING: f32 = 0.78;
 /// A small object's size against the art's, when no solid fits it (a ball washer, benches).
 const SMALL_OBJECT: f32 = 0.5;
+/// A world pack's own things taller than this stand as their pictures, not as fitted solids (a bridge's deck is 25 high).
+const LOW_WALL: f32 = 30.0;
 /// The least fit (intersection over union) for which an object's solid is used rather than its card.
 const MIN_FIT: f32 = 0.76;
 
@@ -615,6 +618,10 @@ struct FrameInfo {
 }
 
 /// A golfer's head as their portrait shows it: the hair's colour, the skin's, their facial hair and its colour.
+/// A flower bed: its sprite, its frame, its place and the ground under it, where the sun is (in tenths), and whether every
+/// part of its plants is made.
+type BedKey = (usize, usize, [i32; 5], [i32; 3], bool);
+
 type Portrait = ([f32; 3], [f32; 3], crate::walk_golfer::Beard, [f32; 3]);
 
 /// The objects' caches: textures of their frames, fitted solids, per-frame facts, and people's eased positions.
@@ -627,6 +634,7 @@ pub struct Objects {
     /// Frames scaled up smoothly (xBRZ) for the things seen large up close: the trees and the pictures of buildings with no
     /// model, whose pixels would otherwise show as jagged steps.
     smooth: HashMap<(usize, usize), TextureId>,
+    glow: HashMap<(usize, usize), Option<TextureId>>,
     /// Trees' pictures softened for their near solids (`soften`), by sprite and frame.
     leafy: HashMap<(usize, usize), TextureId>,
     people: HashMap<(usize, usize, sg_core::bodies::Outfit), TextureId>,
@@ -635,8 +643,13 @@ pub struct Objects {
     person_scale: HashMap<usize, f32>,
     /// The buildings' models (walk_models.rs) by kind and theme, built once.
     models: HashMap<(usize, usize, usize), Option<Vec<Vert>>>,
+    /// The flowers standing in the beds near the eye (walk_beds.rs) by the bed's sprite, frame, place and ground, and
+    /// whether with every part.
+    beds: HashMap<BedKey, Option<crate::gfx::Mesh>>,
     /// The landmarks' models (walk_landmarks.rs), built once.
     marks: HashMap<crate::walk_landmarks::Landmark, Vec<Vert>>,
+    /// The worlds' benches (walk_models/facilities/benches.rs) by the property and the kind of bench, built once.
+    benches: HashMap<(usize, usize), Vec<Vert>>,
     /// The trees' solids (walk_trees.rs) by sprite and frame, in the picture's pixels, built once.
     trees: HashMap<(usize, usize), Option<Vec<Vert>>>,
     /// People's frames raised in relief (walk_relief.rs) by sprite and frame, in the picture's pixels, built once.
@@ -676,6 +689,9 @@ impl Objects {
                 g.delete_mesh(m);
             }
         }
+        for (_, m) in self.beds.drain() {
+            m.into_iter().for_each(|m| g.delete_mesh(m));
+        }
         for t in self
             .tex
             .drain()
@@ -683,6 +699,7 @@ impl Objects {
             .chain(self.people.drain().map(|e| e.1))
             .chain(self.smooth.drain().map(|e| e.1))
             .chain(self.leafy.drain().map(|e| e.1))
+            .chain(self.glow.drain().filter_map(|e| e.1))
         {
             g.ctx.delete_texture(t);
         }
@@ -844,6 +861,14 @@ fn shadow_rect(app: &App, (x, z): (f32, f32), (hx, hz): (f32, f32), spread: f32,
     }
 }
 
+/// A lot drawn as one model though the game draws it in pieces: its middle, half its size, its quarter turns and the model.
+struct WalkLot {
+    at: (f32, f32),
+    half: f32,
+    turn: i32,
+    model: (usize, usize),
+}
+
 impl App {
     /// A frame's texture of the walk camera's own (walk_gl::sprite_texture).
     fn walk_tex(&self, g: &mut Gfx, o: &mut Objects, si: usize, i: usize) -> TextureId {
@@ -863,6 +888,20 @@ impl App {
         let img = self.sprites[si].s.frame(i);
         let t = if img.w * img.h <= 256 * 256 { sprite_texture(g, &sg_core::xbrz::scale(&img, 4)) } else { sprite_texture(g, &img) };
         o.smooth.insert((si, i), t);
+        t
+    }
+
+    /// What is lit at night on a world pack's own picture (its NAME.glow sheet), if it has one.
+    fn walk_tex_glow(&self, g: &mut Gfx, o: &mut Objects, si: usize, i: usize) -> Option<TextureId> {
+        if let Some(&t) = o.glow.get(&(si, i)) {
+            return t;
+        }
+        let t = self
+            .pack_glow
+            .get(&si)
+            .and_then(|sheet| crate::fx_night::glow_frame(sheet, &self.sprites[si].s, i))
+            .map(|f| sprite_texture(g, &f));
+        o.glow.insert((si, i), t);
         t
     }
 
@@ -934,7 +973,8 @@ impl App {
             }
         });
         if std::env::var_os("SG_WALK_DUMP").is_some() {
-            println!("walk fit: sprite {si} frames {frames:?} ({}x{}) half {half:?}: {fit:?}", sp.w, sp.h);
+            let name = self.sprite_index.iter().find(|(_, v)| **v == Some(si)).map_or("", |(k, _)| k.as_str());
+            println!("walk fit: {name} sprite {si} frames {frames:?} ({}x{}) half {half:?}: {fit:?}", sp.w, sp.h);
             // and the frames, for looking at what was fitted
             if let Some(dir) = std::env::var_os("SG_WALK_DUMP_DIR") {
                 for (q, &i) in frames.iter().enumerate() {
@@ -958,9 +998,11 @@ impl App {
         k
     }
 
-    /// The land objects' kinds, and a variant of their look (0..4, from their place), by their footprint's centre.
+    /// The land objects' kinds, and a variant of their look (0..4, from their place; a facility's by its world and level),
+    /// by their footprint's centre.
     fn walk_kinds(&self) -> Vec<((f32, f32), (usize, usize))> {
         let Some(land) = &self.land else { return Vec::new() };
+        let world = sg_core::data::world_at(land.slot.property).map_or("", |w| w.id.as_str());
         land.objects
             .iter()
             .filter(|o| o.kind >= 0)
@@ -968,9 +1010,60 @@ impl App {
                 let size = land.footprint_size(o).max(1);
                 let (cx, cz) = self.terrain.tile_centre(o.a, o.b);
                 let off = (size - 1) as f32 * TILE_SIZE * 0.5;
-                ((cx + off, cz + off), (o.kind as usize, (o.a * 7 + o.b * 13).rem_euclid(4) as usize))
+                let variant = if sg_core::facilities::is_facility(o.kind) {
+                    crate::walk_models::facilities::variant(world, o.sub > 0)
+                } else if let Some(club) = crate::walk_models::facilities::clubhouses::variant(world)
+                    .filter(|_| sg_core::data::object_id(o.kind as usize) == "clubhouse")
+                {
+                    club
+                } else {
+                    let place = (o.a * 7 + o.b * 13).rem_euclid(4) as usize;
+                    crate::walk_models::facilities::clubhouses::buildings::variant(world, o.kind as usize, o.sub > 0, place)
+                        .unwrap_or(place)
+                };
+                ((cx + off, cz + off), (o.kind as usize, variant))
             })
             .collect()
+    }
+
+    /// The driving ranges and putting greens that have a model of a world's own.
+    fn walk_lots(&self) -> Vec<WalkLot> {
+        let Some(land) = &self.land else { return Vec::new() };
+        let world = sg_core::data::world_at(land.slot.property).map_or("", |w| w.id.as_str());
+        land.objects
+            .iter()
+            .filter(|o| o.kind == sg_core::land::K_DRIVING_RANGE || o.kind == sg_core::land::K_PUTTING_GREEN)
+            .filter_map(|o| {
+                let variant = crate::walk_models::facilities::clubhouses::buildings::variant(world, o.kind as usize, o.sub > 0, 0)?;
+                let size = land.footprint_size(o).max(1) as f32;
+                let (cx, cz) = self.terrain.tile_centre(o.a, o.b);
+                let off = (size - 1.0) * TILE_SIZE * 0.5;
+                Some(WalkLot {
+                    at: (cx + off, cz + off),
+                    half: size * TILE_SIZE * 0.5,
+                    turn: land.lot_turn(o) as i32,
+                    model: (o.kind as usize, variant),
+                })
+            })
+            .collect()
+    }
+
+    /// Puts each part of a lot's model, placed at height `ground`, on the ground of the tile it stands on: the lot's one
+    /// building tile takes the level of the buildings next to it, which can be above or below its other tiles.
+    fn walk_settle(&self, v: &mut [Vert], ground: f32) {
+        let half = (self.terrain.w as f32 * 0.5, self.terrain.h as f32 * 0.5);
+        let mut known: HashMap<(i32, i32), f32> = HashMap::new();
+        for f in v.chunks_exact_mut(3) {
+            let mid = |i: usize| (f[0].pos[i] + f[1].pos[i] + f[2].pos[i]) / (3.0 * TILE_SIZE);
+            let at = ((mid(0) + half.0).floor() as i32, (mid(2) + half.1).floor() as i32);
+            let up = *known.entry(at).or_insert_with(|| {
+                let (x, z) = self.terrain.tile_centre(at.0, at.1);
+                self.terrain.height_at(x, z) - ground
+            });
+            for p in f {
+                p.pos[1] += up;
+            }
+        }
     }
 
     /// The land objects' footprints: half their size in tiles (world units) by their ground point.
@@ -986,6 +1079,46 @@ impl App {
                 ((cx + off, cz + off), size as f32 * TILE_SIZE * 0.5)
             })
             .collect()
+    }
+
+    /// The flowers standing in the bed of sprite `si` at (x, z), its frame `i` now and `young` when planted: made once for
+    /// each bed, again when the ground under it or the sun moves.
+    #[allow(clippy::too_many_arguments)]
+    fn walk_bed<'a>(
+        &self,
+        g: &mut Gfx,
+        o: &'a mut Objects,
+        (si, i, young): (usize, usize, usize),
+        (x, z): (f32, f32),
+        s: f32,
+        sun: [f32; 3],
+        full: bool,
+    ) -> Option<&'a crate::gfx::Mesh> {
+        let e = TILE_SIZE * 0.45;
+        let level = |dx: f32, dz: f32| (self.terrain.height_at(x + dx, z + dz) * 8.0) as i32;
+        let place = [(x * 4.0) as i32, (z * 4.0) as i32, level(-e, -e), level(e, -e), level(e, e) ^ (level(-e, e) << 16)];
+        let key = (si, i, place, sun.map(|v| (v * 10.0).round() as i32), full);
+        // (a walk past many beds does not keep them all)
+        if o.beds.len() >= 64 && !o.beds.contains_key(&key) {
+            for (_, m) in o.beds.drain() {
+                m.into_iter().for_each(|m| g.delete_mesh(m));
+            }
+        }
+        o.beds
+            .entry(key)
+            .or_insert_with(|| {
+                let sp = &self.sprites[si].s;
+                let list = crate::walk_beds::plants(&sp.frame(i), &sp.frame(young));
+                let iso = iso(0);
+                let ground = |px: f32, py: f32| {
+                    let (gx, gz) = iso.ground_of(px, py, s, sp.anchor_x as f32, sp.anchor_y as f32);
+                    [x + gx, self.terrain.height_at(x + gx, z + gz) + 0.2, z + gz]
+                };
+                let mut v = crate::walk_beds::build(&list, ground, full);
+                crate::walk_toon::cel(&mut v, sun);
+                (!v.is_empty()).then(|| g.mesh(&v))
+            })
+            .as_ref()
     }
 
     /// Lays a sprite frame on the ground by the overhead projection: the ground under it in a grid that follows the terrain.
@@ -1212,6 +1345,7 @@ impl App {
         let half_at = |x: f32, z: f32| foot.iter().find(|((fx, fz), _)| (fx - x).abs() < 1.0 && (fz - z).abs() < 1.0).map(|f| f.1);
         let kinds = self.walk_kinds();
         let kind_at = |x: f32, z: f32| kinds.iter().find(|((fx, fz), _)| (fx - x).abs() < 1.0 && (fz - z).abs() < 1.0).map(|f| f.1);
+        let lots = if std::env::var_os("SG_WALK_NO_MODELS").is_some() { Vec::new() } else { self.walk_lots() };
         let mut modelled = std::collections::HashSet::new();
         let flat_trees = std::env::var_os("SG_WALK_FLAT_TREES").is_some();
         let flat_people = std::env::var_os("SG_WALK_FLAT_PEOPLE").is_some();
@@ -1243,6 +1377,8 @@ impl App {
         // people and small things stand where a tree or a building's picture may stand too (an animal at a cactus): they
         // are drawn a little towards the eye, in front, as the overhead view draws them over it
         let mut front = Lists::default();
+        // what is lit at night on the pictures of a world's own (their NAME.glow sheets), laid over them
+        let mut glows = Lists::default();
         let [mut blobs, mut solids, mut shadows, mut inks] = std::mem::take(&mut o.lists);
         for l in [&mut blobs, &mut solids, &mut shadows, &mut inks] {
             l.clear();
@@ -1267,6 +1403,9 @@ impl App {
                         Sky::Blimp
                     } else if name.starts_with("Scenic/hotair") && !name.contains("Shadow") {
                         Sky::Balloon
+                    } else if v.is_some_and(|si| self.sprites[si].world) {
+                        // (a world's own picture under a landmark's name is something else altogether)
+                        return None;
                     } else if name.starts_with("Landmarks/Red Oil Pump") && !name.contains("Shadow") {
                         Sky::Pump
                     } else {
@@ -1294,6 +1433,43 @@ impl App {
                 (mark && (cut || landmark)).then_some(*v).flatten()
             })
             .collect();
+        // and so do the landmarks, scenery and small buildings a world pack draws itself
+        let own_cards: std::collections::HashSet<usize> = self
+            .sprite_index
+            .iter()
+            .filter_map(|(k, v)| {
+                let name = k.split('|').next().unwrap_or("").to_ascii_lowercase();
+                let mark = name.starts_with("landmarks/")
+                    || (name.starts_with("scenic/") && !name.contains("benw"))
+                    || (name.starts_with("bldgs/") && !name.contains("upgrade bwasher"));
+                v.filter(|&si| mark && !name.contains("shadow") && self.sprites[si].world)
+            })
+            .collect();
+        // the flower beds, whose flowers stand up near the eye (walk_beds.rs)
+        let beds: std::collections::HashSet<usize> = self
+            .sprite_index
+            .iter()
+            .filter_map(|(k, v)| {
+                let name = k.split('|').next().unwrap_or("").to_ascii_lowercase();
+                v.filter(|_| name.starts_with("flowers/") && name.contains("flowers_") && !name.contains("shadow"))
+            })
+            .collect();
+        // the benches a world pack draws itself, which stand as models
+        let property = self.land.as_ref().map_or(0, |l| l.slot.property);
+        let bench_world = sg_core::data::world_at(property).map_or(String::new(), |w| w.id.clone());
+        let benches: HashMap<usize, usize> = if std::env::var_os("SG_WALK_NO_MODELS").is_some() {
+            HashMap::new()
+        } else {
+            self.sprite_index
+                .iter()
+                .filter_map(|(k, v)| {
+                    let name = k.split('|').next().unwrap_or("").to_ascii_lowercase();
+                    let kind = bench_models::of_picture(name.strip_suffix(".flc").unwrap_or(&name))?;
+                    v.filter(|&si| self.sprites[si].world).map(|si| (si, kind))
+                })
+                .collect()
+        };
+        let as_card = |si: usize| mark_cards.contains(&si) || own_cards.contains(&si);
         for idx in 0..self.props.len() {
             let p = self.props[idx].clone();
             if p.hidden || p.beyond > 0.0 {
@@ -1388,6 +1564,14 @@ impl App {
                 self.walk_marker(o, &p, si, x, z, dist, &mut solids, &mut blobs);
                 continue;
             }
+            // a range or a putting green of a world is one model in the middle of its lot; the game draws them in pieces, of
+            // which only the waving flags are drawn here too
+            let e = TILE_SIZE * 0.02;
+            let on = |l: &&WalkLot| (l.at.0 - x).abs() < l.half + e && (l.at.1 - z).abs() < l.half + e;
+            let lot = lots.iter().filter(|_| p.object && p.view != Some(0)).find(on);
+            if p.flat && lot.is_some() {
+                continue;
+            }
             // (a scenic spot's bones, gold and flowers are flat to the overhead view only: here they stand as pictures)
             if p.flat && !mark_cards.contains(&si) {
                 let r = (w.max(h)) * s;
@@ -1396,26 +1580,64 @@ impl App {
                     continue;
                 }
                 let i = self.sprites[si].s.frame_index(self.prop_view(&p, si, 0), p.frame);
-                let t = self.walk_tex(g, o, si, i);
                 let mut v = Vec::new();
-                self.walk_decal(o, si, i, x, z, s, white, &mut v);
-                decals.get(t).extend(v);
+                let painted = if beds.contains(&si) { crate::walk_beds::painted(dist - r * 0.5) } else { 1.0 };
+                if painted < 1.0 {
+                    // the bed as it was planted lies under its flowers, the painted ones over it as they fade in
+                    let young = self.sprites[si].s.frame_index(self.prop_view(&p, si, 0), 0);
+                    let t = self.walk_tex_smooth(g, o, si, young);
+                    // (in their shade)
+                    self.walk_decal(o, si, young, x, z, s, [0.72, 0.72, 0.72, 1.0], &mut v);
+                    decals.get(t).append(&mut v);
+                    let full = dist - r * 0.5 < crate::walk_beds::CLOSE;
+                    if let Some(m) = self.walk_bed(g, o, (si, i, young), (x, z), s, sun, full) {
+                        gpu.draw_mesh(g, Pipe::Solid, m, g.white, g.white, &sc.u.with_mode(mode::FLAT));
+                    }
+                }
+                if painted > 0.0 {
+                    let t = self.walk_tex(g, o, si, i);
+                    self.walk_decal(o, si, i, x, z, s, [1.0, 1.0, 1.0, painted], &mut v);
+                    decals.get(t).extend(v);
+                }
                 o.drawn += 1;
                 continue;
             }
             let anchor = [x, ground + p.lift, z];
+            if let Some(&kind) = benches.get(&si).filter(|_| p.object) {
+                let r = 2.6 * crate::walk::PM;
+                if !sphere_visible(&sc.planes, anchor, r) {
+                    o.culled += 1;
+                    continue;
+                }
+                o.drawn += 1;
+                let model = o.benches.entry((property, kind)).or_insert_with(|| bench_models::model(&bench_world, kind));
+                let mut mv: Vec<Vert> = crate::walk_models::placed(model, p.facing, anchor).collect();
+                if toon {
+                    crate::walk_toon::outline(&mv, crate::walk_toon::width(dist, 0.03 * M), &mut inks);
+                    crate::walk_toon::cel(&mut mv, sun);
+                }
+                solids.extend(mv);
+                blob(self, x, z, 0.9 * crate::walk::PM, 0.4, &mut blobs);
+                if dist < near_obstacle {
+                    o.obstacles.push(Obstacle::Circle { x, z, r: 0.8 * crate::walk::PM });
+                }
+                continue;
+            }
             if p.object {
                 // a building with a model of its own is drawn as that (walk_models.rs), once: the other pictures at its
                 // place (its animations, its parts) are left out
                 // (test hook: SG_WALK_NO_MODELS draws the buildings as though none had a model)
-                if let Some((kind, variant)) = kind_at(x, z).filter(|_| std::env::var_os("SG_WALK_NO_MODELS").is_none()) {
+                let (x, z, facing) = lot.map_or((x, z, p.facing), |l| (l.at.0, l.at.1, l.turn));
+                if let Some((kind, variant)) =
+                    lot.map(|l| l.model).or_else(|| kind_at(x, z)).filter(|_| std::env::var_os("SG_WALK_NO_MODELS").is_none())
+                {
                     let theme = self.theme;
                     let model = o.models.entry((kind, theme, variant)).or_insert_with(|| crate::walk_models::model(kind, theme, variant));
-                    if let (Some(m), Some((cx, cz, hx, hz))) = (model.as_ref(), crate::walk_models::model_half(kind, theme)) {
+                    if let (Some(m), Some((cx, cz, hx, hz))) = (model.as_ref(), crate::walk_models::model_half(kind, theme, variant)) {
                         if !modelled.insert(((x * 4.0) as i64, (z * 4.0) as i64)) {
                             continue;
                         }
-                        let turn = |a: f32, b: f32| match p.facing.rem_euclid(4) {
+                        let turn = |a: f32, b: f32| match facing.rem_euclid(4) {
                             0 => (a, b),
                             1 => (b, -a),
                             2 => (-a, -b),
@@ -1423,7 +1645,7 @@ impl App {
                         };
                         if dist < near_obstacle {
                             let (ox, oz) = turn(cx, cz);
-                            let (bx, bz) = if p.facing.rem_euclid(2) == 1 { (hz, hx) } else { (hx, hz) };
+                            let (bx, bz) = if facing.rem_euclid(2) == 1 { (hz, hx) } else { (hx, hz) };
                             o.obstacles.push(Obstacle::Box { cx: x + ox, cz: z + oz, hx: bx, hz: bz });
                         }
                         let r = half_at(x, z).unwrap_or(hx.max(hz)) * 1.5;
@@ -1432,15 +1654,32 @@ impl App {
                             continue;
                         }
                         o.drawn += 1;
-                        let mut mv: Vec<Vert> = crate::walk_models::placed(m, p.facing, [x, ground, z]).collect();
+                        let mut mv: Vec<Vert> = crate::walk_models::placed(m, facing, [x, ground, z]).collect();
+                        if sg_core::facilities::is_facility(kind as i32) {
+                            let golf = kind as i32 == sg_core::facilities::K_MINI_GOLF;
+                            let turning = crate::walk_models::facilities::moving(golf, variant, sc.time);
+                            mv.extend(crate::walk_models::placed(&turning, facing, [x, ground, z]));
+                        }
                         if toon {
-                            crate::walk_toon::outline(&mv, crate::walk_toon::width(dist, 0.05 * M), &mut inks);
+                            if sg_core::facilities::is_facility(kind as i32) || variant >= crate::walk_models::facilities::clubhouses::FIRST
+                            {
+                                let mut v = crate::walk_models::facilities::inked(&mv, ground);
+                                if lot.is_some() {
+                                    self.walk_settle(&mut v, ground);
+                                }
+                                crate::walk_toon::outline_from(&v, eye, 0.05 * M, &mut inks);
+                            } else {
+                                crate::walk_toon::outline(&mv, crate::walk_toon::width(dist, 0.05 * M), &mut inks);
+                            }
                             crate::walk_toon::cel(&mut mv, sun);
+                        }
+                        if lot.is_some() {
+                            self.walk_settle(&mut mv, ground);
                         }
                         solids.extend(mv);
                         // its shadow, soft, on the ground round its foot
                         let (ox, oz) = turn(cx, cz);
-                        let (bx, bz) = if p.facing.rem_euclid(2) == 1 { (hz, hx) } else { (hx, hz) };
+                        let (bx, bz) = if facing.rem_euclid(2) == 1 { (hz, hx) } else { (hx, hz) };
                         if bx > 0.0 && bz > 0.0 {
                             shadow_rect(self, (x + ox, z + oz), (bx, bz), 5.0 * M, 0.6, &mut shadows);
                         }
@@ -1457,8 +1696,9 @@ impl App {
                     // (a building of several tiles with no model of its own stands as its picture: a solid fitted to one
                     // picture from above wears its roofs and garden smeared down its walls)
                     None if half.is_some_and(|hf| hf > TILE_SIZE * 0.75) => None,
-                    None if mark_cards.contains(&si) => None,
-                    None => self.walk_fit(o, si, frames, p.scale, half),
+                    None if as_card(si) => None,
+                    // (of a world pack's own other things only the low ones, its bridges, look right as a solid)
+                    None => self.walk_fit(o, si, frames, p.scale, half).filter(|f| !self.sprites[si].world || f.wall < LOW_WALL),
                 };
                 let radius = (w.max(h)) * s;
                 if !sphere_visible(&sc.planes, [x, ground + radius * 0.4, z], radius) {
@@ -1470,7 +1710,7 @@ impl App {
                 }
                 o.drawn += 1;
                 // (a small thing with no solid is drawn shrunk, with its shadow)
-                let small = fit.is_none() && !half.is_some_and(|hf| hf > TILE_SIZE * 0.75) && !mark_cards.contains(&si);
+                let small = fit.is_none() && !half.is_some_and(|hf| hf > TILE_SIZE * 0.75) && !as_card(si);
                 if let (Some(sh), true) = (p.shadow, layer.is_none()) {
                     let i = self.sprites[sh].s.frame_index(self.prop_view(&p, sh, 0), p.frame);
                     let t = self.walk_tex(g, o, sh, i);
@@ -1512,9 +1752,14 @@ impl App {
                         let iq = iso(sc.quarter);
                         let i = self.sprites[si].s.frame_index(self.prop_view(&p, si, sc.quarter), p.frame);
                         let t = if small { self.walk_tex(g, o, si, i) } else { self.walk_tex_smooth(g, o, si, i) };
+                        let night = [1.0, 1.0, 1.0, sc.u.info[3]];
+                        let glow = if sc.u.info[3] > 0.0 { self.walk_tex_glow(g, o, si, i) } else { None };
                         if small {
                             let rect = (-ax * k, (w - ax) * k, ay * k, -(h - ay) * k);
                             card(cut.get(t), anchor, iq.r, iq.u, rect, false, 0.0, white);
+                            if let Some(t) = glow {
+                                card(glows.get(t), anchor, iq.r, iq.u, rect, false, 0.0, night);
+                            }
                         } else {
                             // a building with no model: bent at its ground point, its picture above standing upright and
                             // turned to the eye, and below (its front, its deck, the planting before it) laid on the
@@ -1528,6 +1773,11 @@ impl App {
                             cut.get(t).extend([q[0], q[1], q[2], q[0], q[2], q[3]]);
                             let mut v = Vec::new();
                             self.walk_decal_rows(o, si, i, (x, z), k, Some(ay), white, &mut v, sc.quarter);
+                            if let Some(t) = glow {
+                                glows.get(t).extend(
+                                    [q[0], q[1], q[2], q[0], q[2], q[3]].into_iter().chain(v.iter().copied()).map(|v| v.col(night)),
+                                );
+                            }
                             // (over the art's own shadow, which lies under it)
                             front.get(t).extend(v);
                         }
@@ -1870,6 +2120,9 @@ impl App {
         let mut ui = sc.u.with_mode(mode::FLAT);
         ui.pull = [sc.eye[0], sc.eye[1], sc.eye[2], -0.035];
         gpu.tris(Pipe::Solid, g.white, &ui, &inks);
+        let mut ug = sc.u.with_mode(mode::DECAL);
+        ug.pull[3] = 0.008;
+        glows.draw(gpu, Pipe::Blend, &ug);
         gpu.tris(Pipe::Blend, g.white, &sc.u.with_mode(mode::FLAT), &trails);
         let mut fall = Vec::new();
         precipitation(sc, &mut fall);

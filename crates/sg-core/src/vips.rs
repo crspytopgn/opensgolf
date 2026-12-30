@@ -58,13 +58,19 @@ fn extra_landmark_name(t: i32) -> Option<&'static str> {
 }
 
 /// A landmark's long name as the exe writes it after "a" (0x4074a0 with its second argument 1): with the "n" of "an" where
-/// the exe has one (not on the ancient stonehenge rock), otherwise after a space.
+/// the exe has one, otherwise after a space. The exe goes by the type, which for its own names is the first letter, but for
+/// three: "a ancient stonehenge rock", "a exquisite pagoda" and "an historic Hatteras lighthouse", kept as they are. A world
+/// pack names its landmarks itself, so there the first letter decides.
 pub fn landmark_after_a(t: i32) -> String {
-    let n = landmark_name(t);
-    if [2, 4, 5, 6, 13, 14].contains(&t) {
-        trf("STR_LANDMARK_AFTER_AN", &[("LANDMARK", &n)])
+    after_a(landmark_name(t))
+}
+
+fn after_a(n: &str) -> String {
+    let vowel = n.starts_with(['a', 'e', 'i', 'o', 'u', 'A', 'E', 'I', 'O', 'U']);
+    if n == "historic Hatteras lighthouse" || vowel && n != "ancient stonehenge rock" && n != "exquisite pagoda" {
+        trf("STR_LANDMARK_AFTER_AN", &[("LANDMARK", &n.to_string())])
     } else {
-        trf("STR_LANDMARK_AFTER_A", &[("LANDMARK", &n)])
+        trf("STR_LANDMARK_AFTER_A", &[("LANDMARK", &n.to_string())])
     }
 }
 
@@ -95,6 +101,19 @@ pub fn landmark_short_name(t: i32) -> &'static str {
         return n;
     }
     tr(N.get(t as usize).copied().unwrap_or("STR_LANDMARK_FALLBACK"))
+}
+
+/// More than one of a landmark, by its English short name: "olive presses", "rings of claws", "temple ruins".
+fn several(n: &str) -> String {
+    if let Some((one, of)) = n.split_once(" of ") {
+        return format!("{} of {of}", several(one));
+    }
+    match n {
+        _ if ["ss", "x", "ch", "sh"].iter().any(|e| n.ends_with(e)) => format!("{n}es"),
+        _ if n.ends_with('s') => n.to_string(),
+        _ if n.ends_with("ery") || n.ends_with("ory") => format!("{}ies", &n[..n.len() - 1]),
+        _ => format!("{n}s"),
+    }
 }
 
 /// The face that goes with `mood_remark`.
@@ -134,7 +153,7 @@ fn suffix(n: i32) -> &'static str {
 }
 
 /// One celebrity of celebrities.dta (name, type A..K as 0..10, looks).
-#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Celebrity {
     pub name: String,
     pub kind: u8,
@@ -142,6 +161,17 @@ pub struct Celebrity {
     pub hair: u8,
     pub shirt: u8,
     pub pants: u8,
+    /// A world pack's own celebrity (sg_core::worldcelebs): what they are, and their own figure and sound. `kind` is then
+    /// the original's type that stands in for them without the pack.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub own: Option<crate::worldcelebs::Own>,
+}
+
+impl Celebrity {
+    /// What they are, as the ticker calls them ("action star", "explorer").
+    pub fn title(&self) -> &str {
+        self.own.as_ref().map(|o| o.title.as_str()).unwrap_or_else(|| celebrity_type(self.kind))
+    }
 }
 
 /// Celebrity type names (the exe's table at 0x4c2ba8; only the first is visible in the decompile, the rest follow the file's
@@ -186,13 +216,14 @@ pub fn parse_celebrities(text: &str) -> Vec<Celebrity> {
             hair: digit(3) % 10,
             shirt: digit(4) % 10,
             pants: digit(5) % 10,
+            own: None,
         });
     }
     out
 }
 
 /// One professional of progolfers.dta: name, body, looks and twelve skill values (hex digits).
-#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Pro {
     pub name: String,
     pub body: u8,
@@ -510,17 +541,20 @@ impl Club {
                     };
                     // the exe's pieces (0x4c6fa4, 0x4c6f88, 0x4074a0's name with its article, 0x4c6f54, the effect, 0x4c6e78, the
                     // short name, 0x4c6e54, the price, 0x4c6e38, the goal, 0x4c6df8)
+                    let short = landmark_short_name(id);
                     let text = trf(
                         "STR_VIP_HEIRESS_YES",
                         &[
                             ("VISITOR", &name),
                             ("A_LANDMARK", &landmark_after_a(id)),
                             ("EFFECT", &effect),
-                            ("LANDMARK", &landmark_short_name(id)),
+                            ("LANDMARK", &short),
                             ("MONEY", &money_digits(((id * 5 + 5) * 200) as i64)),
                             ("GOAL", &goal),
                         ],
                     );
+                    // the exe adds an s to its own names; a world pack's may need more ("sphinxes") or none ("temple ruins")
+                    let text = text.replacen(&format!(" {short}s "), &format!(" {} ", several(short)), 1);
                     self.message_as(text, g as i32, 1, Some(face::HAPPY));
                     self.donations += 1;
                     self.sound(0x2f, None);
@@ -536,20 +570,23 @@ impl Club {
     /// A home site's monthly celebrity draw (0x417a08): a celebrity is drawn for every re-valued site; an unowned site worth
     /// enough is bought by them. Returns the owner given, if any.
     pub fn celebrity_home(&mut self, rng: &mut ExeRng, val: i32, owner: i32, home: (i32, i32)) -> Option<i32> {
-        if !self.celebrities.iter().any(|c| c.kind != 0xff) {
+        if !self.celebrities.iter().any(|c| c.kind != 0xff && c.own.is_none()) {
             return None;
         }
-        let c = loop {
-            let c = rng.below(100);
-            if self.celebrities.get(c as usize).is_some_and(|x| x.kind != 0xff) {
-                break c;
-            }
+        let c = match self.world_celebrity(rng) {
+            Some(c) => c,
+            None => loop {
+                let c = rng.below(100);
+                if self.celebrities.get(c as usize).is_some_and(|x| x.kind != 0xff && x.own.is_none()) {
+                    break c;
+                }
+            },
         };
         if owner != 0 || val <= (300 * self.celeb_homes + 400) * (self.difficulty + 2) {
             return None;
         }
         let cel = &self.celebrities[c as usize];
-        let kind = celebrity_type(cel.kind);
+        let kind = cel.title();
         self.message(trf("STR_VIP_CELEBRITY_HOME", &[("KIND", &kind), ("CELEBRITY", &cel.name)]));
         self.sound(0x33, None);
         self.celeb_homes += 1;
@@ -617,6 +654,21 @@ mod tests {
     fn verdicts_in_the_exe_words() {
         assert_eq!(landmark_after_a(0), " garden sundial");
         assert_eq!(landmark_after_a(2), "n authentic Civil War cannon");
+        // the types the exe gives an "n": 2, 4, 5, 6, 13 and 14
+        for t in 0..16 {
+            assert_eq!(landmark_after_a(t).starts_with('n'), [2, 4, 5, 6, 13, 14].contains(&t), "type {t}");
+        }
+        assert_eq!(after_a("set of golden gongs"), " set of golden gongs");
+        assert_eq!(after_a("old opal mine tower"), "n old opal mine tower");
+        // the exe's own names all take its plain s
+        for t in 0..19 {
+            assert_eq!(several(landmark_short_name(t)), format!("{}s", landmark_short_name(t)));
+        }
+        let many = ["temple ruins", "olive press", "sphinx", "tusk arch", "cliff monastery", "ring of claws", "zen garden"].map(several);
+        assert_eq!(
+            many,
+            ["temple ruins", "olive presses", "sphinxes", "tusk arches", "cliff monasteries", "rings of claws", "zen gardens"]
+        );
         let mut cl = Club::default();
         let mut rng = ExeRng::from_clock(1);
         cl.holes[1].par = 4;

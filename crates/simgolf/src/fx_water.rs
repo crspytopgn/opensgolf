@@ -216,7 +216,7 @@ impl App {
             fx1: [
                 if s.rain_rings { a.rain } else { 0.0 },
                 if s.waves { wave_strength(s.wind.then_some(a.wind.k), phase, a.rain) } else { 0.0 },
-                if s.ice { a.ice } else { 0.0 },
+                if s.ice || self.frozen { a.ice } else { 0.0 },
                 if s.caustics { sunny } else { 0.0 },
             ],
             heading: if a.wind.k > 0.0 { a.wind.dir[1].atan2(a.wind.dir[0]) } else { 0.6 },
@@ -228,7 +228,9 @@ impl App {
     /// The life on and round the water, and the spray of the fountains and waterfalls: on the ground, under the sprites.
     pub(crate) fn fx_water_life(&mut self, g: &mut Gfx, u: &Uniforms) {
         let s = crate::fx::settings();
-        if !(s.water_life || s.spray) || self.land.is_none() || self.fx.ponds.bodies.is_empty() {
+        // nothing lives in the water where there is no air (app.rs `airless`)
+        let life = s.water_life && !self.airless;
+        if !(life || s.spray) || self.land.is_none() || self.fx.ponds.bodies.is_empty() {
             return;
         }
         let a = self.fx.atmos;
@@ -249,7 +251,7 @@ impl App {
         let seed = self.fx_seed();
         let theme = self.exe_theme().min(3);
         let month = self.fx_month();
-        let ice = if s.ice { a.ice } else { 0.0 };
+        let ice = if s.ice || self.frozen { a.ice } else { 0.0 };
         let daylight = (1.0 - a.night * 1.5).clamp(0.0, 1.0);
         let water_ty = sg_core::course::t::WATER as i32;
         let (cx, cy) = self.terrain.tile_of(self.cam_x, self.cam_z);
@@ -260,7 +262,7 @@ impl App {
         let level = |app: &App, x: f32, z: f32| [x, app.terrain.height_at(x, z), z];
         let wind = a.wind;
 
-        if s.water_life {
+        if life {
             for ty in y0..y1 {
                 for tx in x0..x1 {
                     if self.terrain.type_at(tx, ty) != water_ty || self.behind_land(tx, ty) > HEIGHT_STEP {
@@ -288,6 +290,8 @@ impl App {
                         let c = level(self, x, zz);
                         let n = 5 + (hash(hs, 4) * 4.0) as u32;
                         let (dark, light) = match theme {
+                            // the straw that stands through a winter's ice
+                            _ if self.frozen => ([0.50, 0.42, 0.26], [0.78, 0.70, 0.48]),
                             1 => ([0.36, 0.42, 0.18], [0.55, 0.60, 0.26]),
                             3 => ([0.40, 0.44, 0.24], [0.58, 0.60, 0.34]),
                             _ => ([0.20, 0.38, 0.14], [0.38, 0.56, 0.20]),
@@ -535,7 +539,7 @@ impl App {
             return;
         }
         let foam = tc([0.94, 0.97, 1.0], 0.9);
-        let ice = if crate::fx::settings().ice { self.fx.atmos.ice } else { 0.0 };
+        let ice = if crate::fx::settings().ice || self.frozen { self.fx.atmos.ice } else { 0.0 };
         // the foam flickers in steps, as the art's own frames do
         let step = (t * 8.0).floor() as u32;
         let rot = 2 * ((self.rot / 90.0).round() as i32).rem_euclid(4);
@@ -592,8 +596,11 @@ impl App {
                 }
                 // the waterfalls' sprays (0x23b, 0x23c): foam churning and mist rising where the falling water meets the pool
                 for fall in sg_core::decor::waterfalls(&self.course, a, b, rot, zl) {
+                    if self.calm_sea(a, b) {
+                        break;
+                    }
                     // (a frozen fall is still)
-                    if ice >= 0.5 {
+                    if self.frozen || ice >= 0.5 {
                         break;
                     }
                     if fall.sprite != 0x23b && fall.sprite != 0x23c {

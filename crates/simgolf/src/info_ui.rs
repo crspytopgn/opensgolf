@@ -25,6 +25,8 @@ pub struct InfoArt {
     pub land_buttons: Image,
     pub world_buttons: Image,
     pub tacks: Image,
+    /// The world map's other side with the world packs' properties, its turn button and their pictures (world_ui.rs).
+    pub worlds: crate::world_ui::WorldArt,
 }
 
 impl InfoArt {
@@ -46,6 +48,7 @@ impl InfoArt {
             land_buttons: keyed(g, "infoscreens/buy_land_buttons.pcx"),
             world_buttons: keyed(g, "WorldButton.pcx"),
             tacks: alpha(g, "TacksandArrow.pcx", "TacksandArrow_A.pcx"),
+            worlds: crate::world_ui::WorldArt::load(g, &p("WorldBase.pcx"), app.on_free_set()),
         }
     }
 }
@@ -66,9 +69,19 @@ pub struct Info {
     /// The property chooser: the dark red message box, the purchase being announced ("We're off to ..."), with the frames
     /// it has been shown, and the button under the pointer.
     pub world_msg: Option<String>,
+    /// The best medals won on the packs' properties (medals.rs), read again whenever the map is dealt.
+    pub best_medals: std::collections::BTreeMap<String, crate::medals::Best>,
     pub world_go: Option<(usize, u32)>,
+    /// The question whether to start on the property's ready-made course (ready_ui.rs).
+    pub world_ready: Option<crate::ready_ui::Ask>,
     /// The world map's button under the pointer and for how many frames (its label shows after 20).
     pub world_tip: (i32, u32),
+    /// The world map shows the globe's other side, with the properties packs added (world_ui.rs).
+    pub world_east: bool,
+    /// How far that side's globe has turned to the Americas, in world_ui.rs's WEST_STEPS, and for how many of the exe's
+    /// frames the pointer has been away from what turned it.
+    pub world_west: u32,
+    pub west_away: u32,
 }
 
 /// 15-bit exe colour (5-5-5) to RGBA.

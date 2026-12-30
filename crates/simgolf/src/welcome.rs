@@ -150,6 +150,15 @@ pub const HIGHLIGHTS: &[(&str, &[Highlight])] = &[
             hl("STR_WHATSNEW_CLUBS", "STR_WHATSNEW_CLUBS_NOTE", None),
         ],
     ),
+    (
+        "1.0",
+        &[
+            hl("STR_WHATSNEW_FAIRWAYS", "STR_WHATSNEW_FAIRWAYS_NOTE", None),
+            hl("STR_WHATSNEW_TOUR", "STR_WHATSNEW_TOUR_NOTE", None),
+            hl("STR_WHATSNEW_LIFE", "STR_WHATSNEW_LIFE_NOTE", None),
+            hl("STR_WHATSNEW_GRAPHICS10", "STR_WHATSNEW_GRAPHICS10_NOTE", None),
+        ],
+    ),
 ];
 
 /// The highlights file on GitHub (and its copy in the save folder), and the test hook that names another address.
@@ -745,7 +754,7 @@ mod tests {
             for i in opts {
                 assert!(l[i + 1].starts_with('\t') && l[i + 1].len() > 1, "{}", l[i]);
             }
-            assert_eq!(l.last().unwrap(), "\tYou can change this any time: Extras... on the title menu.");
+            assert_eq!(l.last().unwrap(), "\tYou can change this any time: Options... on the title menu.");
         }
     }
 

@@ -38,13 +38,14 @@ pub struct SgaScreen {
 }
 
 impl App {
-    /// Building kinds 6..19 present and joined to the clubhouse (0x5a6370, bits 6..19).
+    /// Building kinds 6..19 present and joined to the clubhouse (0x5a6370, bits 6..19), and the port's own two
+    /// (sg_core::facilities).
     pub fn facilities(&self) -> i32 {
         let Some(l) = &self.land else { return 0 };
         let joined = l.joined_objects();
         let mut mask = 0u32;
         for (i, o) in l.objects.iter().enumerate() {
-            if (6..20).contains(&o.kind) && joined.get(i).copied().unwrap_or(false) {
+            if ((6..20).contains(&o.kind) || sg_core::facilities::is_facility(o.kind)) && joined.get(i).copied().unwrap_or(false) {
                 mask |= 1 << o.kind;
             }
         }
@@ -151,6 +152,8 @@ impl App {
                 // OpenSGolf extras (year_ui.rs): tournaments won this year
                 self.year_count_win();
             }
+            // a world pack's challenge may ask for tournaments (medals.rs)
+            self.medal_tournament(res.gary_rank == Some(1));
             // Enhanced graphics' fireworks over the last green (fx_fireworks.rs)
             self.fx_fireworks_tournament(res.gary_rank == Some(1));
             match res.gary_rank {

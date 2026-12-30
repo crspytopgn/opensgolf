@@ -16,10 +16,9 @@ working; the game draws the HD image in the place of the classic one):
     ``*_alpha.pcx``) are upscaled as masks;
   * the terrain textures (Data/Textures/<theme>/*.bmp, *.tga), upscaled as tiles (wrapping at the edges);
   * the frames of the sprite animations under Flics (buildings, trees, scenery, animals, water, bridges, landmarks, homes,
-    flowers, tees), with palette index 255 transparent as in the port.
+    flowers, tees, golfers, celebrities, staff), with palette index 255 transparent as in the port.
 
-Left out (the game smooths them instead): the golfer, celebrity and staff clips (Flics/Male, Female, Celebs, Employee) and the
-body sheets (Bodies), which the game recolours per person at run time, and the sprite shadows.
+Left out (the game smooths them instead): the body sheets (Bodies) and the sprite shadows.
 
 Upscalers:
   --method realesrgan  runs realesrgan-ncnn-vulkan (https://github.com/xinntao/Real-ESRGAN-ncnn-vulkan/releases, BSD-3-Clause;
@@ -60,9 +59,6 @@ EXTRA_KEYS = {
     "interface/choosedesertbuttons.pcx": [(0xFF, 0x00, 0x00)],
     "interface/choosetropicalbuttons.pcx": [(0xFF, 0x00, 0x00)],
 }
-
-# Sprite folders the game recolours per person: not upscaled.
-PEOPLE_DIRS = ("flics/male/", "flics/female/", "flics/celebs/", "flics/employee/")
 
 PAD = 8  # context pixels around each image for the upscaler (cropped off again)
 
@@ -529,8 +525,6 @@ def collect(game, kinds, only):
             rel = rel_of(game, path)
             low = rel.lower()
             if not low.endswith(".flc") or low.endswith("shadow.flc") or not match(rel):
-                continue
-            if any(low.startswith(p) for p in PEOPLE_DIRS):
                 continue
             try:
                 with open(path, "rb") as f:

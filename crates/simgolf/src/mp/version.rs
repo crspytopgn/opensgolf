@@ -3,6 +3,7 @@
 //! rival-courses result carries [`PROTOCOL`] and the game's version, which the leaderboard Worker checks.
 
 use serde::{Deserialize, Serialize};
+use sg_core::packs::Version;
 
 /// The version of what goes over the network: the Worker's routes and, later, the shared club's messages. Raised on any
 /// change a game of the old version could misread; the Worker refuses others.
@@ -87,6 +88,25 @@ impl Compat {
         v
     }
 
+    /// Whether this game differs from `club` only in being a later release of it, with packs no older: the same rules, so it
+    /// can take the club on (club.js isUpdate has the last word: nobody may be playing it).
+    pub fn updates(&self, club: &Compat) -> bool {
+        let not_older = |ours: &str, theirs: &str| match (Version::parse(ours), Version::parse(theirs)) {
+            (Ok(a), Ok(b)) => a >= b,
+            _ => ours == theirs,
+        };
+        let pack = |p: &str| p.split_once('@').map(|(id, v)| (id.to_string(), v.to_string())).unwrap_or((p.to_string(), String::new()));
+        self != club
+            && self.log >= club.log
+            && not_older(&self.version, &club.version)
+            && self.packs.len() == club.packs.len()
+            && self.packs.iter().zip(&club.packs).all(|(a, b)| {
+                let ((a, va), (b, vb)) = (pack(a), pack(b));
+                a == b && not_older(&va, &vb)
+            })
+            && *self == Compat { version: self.version.clone(), log: self.log, packs: self.packs.clone(), ..club.clone() }
+    }
+
     /// A short hash of the whole record, for the club list (games that can't join are shown greyed out without
     /// fetching every club's record).
     pub fn key(&self) -> u64 {
@@ -101,6 +121,23 @@ mod tests {
 
     fn base() -> Compat {
         Compat::new(true, false, 74, 0b101, vec!["b@1.0.0".into(), "a@2.1.0".into(), "a@2.1.0".into()])
+    }
+
+    #[test]
+    fn a_later_release_updates_a_club() {
+        let game = |version: &str, packs: &[&str]| Compat {
+            version: version.into(),
+            packs: packs.iter().map(|p| p.to_string()).collect(),
+            ..base()
+        };
+        assert!(game("0.9.10", &["a@1.0.0"]).updates(&game("0.9.9", &["a@1.0.0"])));
+        assert!(game("1.0.0", &["a@1.0.1"]).updates(&game("1.0.0", &["a@1.0.0"])));
+        assert!(!base().updates(&base()), "the same game");
+        assert!(!game("0.9.9", &[]).updates(&game("0.9.10", &[])));
+        assert!(!game("1.0.0", &["a@1.0.0"]).updates(&game("0.9.9", &["a@1.0.1"])));
+        assert!(!game("1.0.0", &["a@1.0.0"]).updates(&game("0.9.9", &["b@1.0.0"])));
+        assert!(!game("1.0.0", &["a@1.0.0"]).updates(&game("0.9.9", &[])));
+        assert!(!Compat { fix_bugs: false, ..game("1.0.0", &[]) }.updates(&game("0.9.9", &[])), "other rules");
     }
 
     #[test]

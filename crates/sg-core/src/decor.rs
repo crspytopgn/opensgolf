@@ -275,6 +275,9 @@ pub fn scenic_spot(t: u8, theme: u8, property: usize, a: i32, b: i32) -> Vec<Dra
     if t >= 20 {
         return Vec::new();
     }
+    if t != 17 && crate::data::world_at(property).is_some_and(|w| w.scenery) {
+        return world_spot(t, theme, a, b, view);
+    }
     match (crate::land::class_in(t, theme), t) {
         (4, 4) if property == crate::land::P_IRELAND => vec![d(0x100, 0x81)],
         (4, 4) if desert => vec![if (a + b) & 3 != 0 { d(0x127, 0xa0) } else { d(0x128, 0xa1) }],
@@ -299,6 +302,32 @@ pub fn scenic_spot(t: u8, theme: u8, property: usize, a: i32, b: i32) -> Vec<Dra
     }
 }
 
+/// The scenery of a scenic tile at a property whose pack has its own (data.rs `World::scenery`): its special sight
+/// (`world_sight`), its scenic trees where the original has one, and its plant elsewhere, so that none of the original places' roses
+/// and grasses turn up there.
+fn world_spot(t: u8, theme: u8, a: i32, b: i32, view: i32) -> Vec<Draw> {
+    let d = |sprite: u16, pal: u8| Draw { sprite, frame: None, view, pal, da: 0.0, db: 0.0 };
+    let flowers = d(0xfc, 0x59);
+    match (crate::land::class_in(t, theme), t) {
+        _ if world_sight(t, a, b) => vec![d(WORLD_SCENERY, 0x69)],
+        (13, 16) | (17, _) | (18.., _) => Vec::new(),
+        (4, 10) => vec![flowers, Draw { frame: Some(0), ..d(0xfd, 0x5f) }],
+        (13, 14) => vec![flowers, d(0x12f, 0xb4)],
+        (13, 13) => vec![flowers, d(0xfd, 0x5f)],
+        _ => vec![d(WORLD_PLANT, 0x58)],
+    }
+}
+
+/// Whether a world's scenic tile shows its special sight, not its plant or a tree: rough and rocks do, and every other tile
+/// of the ground between (deep rough, mounds, waste bunkers, brush).
+pub fn world_sight(t: u8, a: i32, b: i32) -> bool {
+    matches!(t, 4 | 12) || matches!(t, 5 | 6 | 8 | 11) && (a + b) & 1 == 0
+}
+
+/// The pictures of a world's own scenery (`world_spot`): ids past the exe's.
+pub const WORLD_SCENERY: u16 = 0x3f0;
+pub const WORLD_PLANT: u16 = 0x3f1;
+
 /// The gorse on a brush tile of a Links course that has no scenic spot (0x4114e9), and its size: full on one tile in three
 /// by position, three quarters on the others.
 pub fn gorse(a: i32, b: i32) -> (Draw, f32) {
@@ -314,7 +343,7 @@ pub fn lies_flat(sprite: u16) -> bool {
 
 /// Whether a tile's scenery is a plant, which the clear view hides with the trees (not rocks, bones, gold or the statue).
 pub fn is_plant(sprite: u16) -> bool {
-    matches!(sprite, 0xf9..=0xff | 0x101 | 0x12a | 0x12d | 0x12f..=0x135)
+    matches!(sprite, 0xf9..=0xff | 0x101 | 0x12a | 0x12d | 0x12f..=0x135 | WORLD_PLANT)
 }
 
 /// The palette id of a weedy flower bed (0x41266b). Its palette object is never loaded (see `palette_file`), so the bed is
@@ -496,6 +525,8 @@ pub fn sprite_file(id: u16, theme: u8) -> Option<&'static str> {
         0xfd => Some("Scenic/Scenic_Tree"),
         0xfe => Some("Scenic/Scenic_OGrass"),
         0xff => Some("Scenic/VineYard"),
+        WORLD_SCENERY => Some("Scenic/World_Scenery"),
+        WORLD_PLANT => Some("Scenic/World_Plant"),
         0x100 => Some("Landmarks/Gold"),
         0x101 => Some("Flowers/rosebush"),
         0x102 => Some("Scenic/Rock Form"),
@@ -896,6 +927,19 @@ mod tests {
     }
 
     #[test]
+    fn open_sea_has_water_all_round() {
+        let mut c = crate::course::Course::default();
+        c.ty.fill(6);
+        for a in 0..5 {
+            for b in 0..5 {
+                c.ty[crate::course::idx(a, b)] = crate::course::t::WATER;
+            }
+        }
+        assert!(at_sea(&c, 0, 0) && at_sea(&c, 3, 3), "open water, the map's edge included");
+        assert!(!at_sea(&c, 4, 2) && !at_sea(&c, 5, 2), "a shore, and the land");
+    }
+
+    #[test]
     fn waterfall_into_lower_pool() {
         let mut c = crate::course::Course::default();
         let (lo, hi) = (crate::course::idx(10, 10), crate::course::idx(10, 9));
@@ -1141,6 +1185,13 @@ pub fn waterfalls(c: &crate::course::Course, a: i32, b: i32, rot: i32, zoom: i32
         }
     }
     out
+}
+
+/// Whether tile (a, b) lies out at sea: water, with nothing but water (or the map's edge) round it. An island's sea is land the
+/// generator gave up, its hills left under it, so falls and bank rocks stood on their steps in the open water.
+pub fn at_sea(c: &crate::course::Course, a: i32, b: i32) -> bool {
+    use crate::course::{inside, t};
+    c.ty_at(a, b) == t::WATER && (0..8).all(|d| !inside(a + DX[d], b + DY[d]) || c.ty_at(a + DX[d], b + DY[d]) == t::WATER)
 }
 
 /// The tile across the step a fall at (a, b) in `view` pours over, at the exe's view `rot` (see [`waterfalls`]): the higher

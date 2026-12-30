@@ -613,6 +613,7 @@ impl App {
     pub fn scenario_tick(&mut self, tick: u32) {
         // a pack's panel asked for while another screen was up (mods_ui.rs)
         self.mod_panel_waiting();
+        self.medal_tick(tick);
         let date = self.club.cal.date(tick);
         let year_end = self.club.cal.new_year(tick);
         // each game day, for the scripts that want it

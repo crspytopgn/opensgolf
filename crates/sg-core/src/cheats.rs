@@ -65,6 +65,11 @@ pub fn vip_possible(club: &Club) -> bool {
     }
 }
 
+/// Whether a world event (sg_core::happenings) can be asked for now: holes are open and no tournament is on.
+pub fn event_possible(club: &Club) -> bool {
+    club.par(1) != 0 && club.game & game::TOURNAMENT == 0
+}
+
 /// Force a VIP visit now: the next pair to tee off brings a visitor. Returns false (nothing changed) when none can come.
 pub fn force_vip(club: &mut Club) -> bool {
     if !vip_possible(club) {

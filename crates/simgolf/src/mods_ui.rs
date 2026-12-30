@@ -95,9 +95,16 @@ impl App {
                 self.content.found.packs.iter().any(|p| {
                     p.manifest.id == **id
                         && matches!(p.manifest.kind, sg_core::packs::Kind::Mod | sg_core::packs::Kind::Base)
-                        && p.source.files().iter().any(|f| {
-                            let f = f.to_lowercase();
-                            (f.starts_with("data/") && f.ends_with(".toml")) || (f.starts_with("scripts/") && f.ends_with(".rhai"))
+                        && p.parts().iter().any(|part| {
+                            part.source.files().iter().any(|f| {
+                                let f = f.to_lowercase();
+                                // a world's own property changes no other course
+                                if f == "data/properties.toml" && part.world.is_some() {
+                                    let text = part.source.read(&f).and_then(|d| String::from_utf8(d).ok());
+                                    return !text.is_some_and(|t| sg_core::data::only_adds_properties(&t));
+                                }
+                                (f.starts_with("data/") && f.ends_with(".toml")) || (f.starts_with("scripts/") && f.ends_with(".rhai"))
+                            })
                         })
                 })
             })
@@ -149,8 +156,13 @@ impl App {
         self.mods.world = w.unwrap_or_default();
     }
 
-    /// After a game is loaded: a note on the pack objects whose packs are not on.
+    /// After a game is loaded: a note when its property's own world is not on, and one on the pack objects whose packs are not.
     pub(crate) fn tell_missing_mods(&mut self) {
+        let property = self.land.as_ref().map_or(0, |l| l.slot.property);
+        if property >= 16 && sg_core::data::world_at(property).is_none() {
+            println!("the world of property {property} is not on");
+            self.scen.messages.push_back(tr("STR_WORLD_MISSING").into());
+        }
         let missing = self.mods.world.missing(&self.mods.catalog);
         if missing.is_empty() {
             return;
@@ -517,7 +529,7 @@ impl App {
                     if let Some(b) = big {
                         self.pack_art.insert(self.sprites.len(), b);
                     }
-                    self.sprites.push(GlSprite { s, tex: vec![None; n] });
+                    self.sprites.push(GlSprite { s, tex: vec![None; n], world: false });
                     Some(self.sprites.len() - 1)
                 }
                 Err(e) => {

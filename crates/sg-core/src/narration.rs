@@ -69,6 +69,8 @@ impl Club {
             0x34 => "STR_NARR_34_PRO_SHOP",
             0x35 => "STR_NARR_35_PUTTING_GREEN",
             0x36 => "STR_NARR_36_NEW_CLUB",
+            crate::facilities::THOUGHT_ACADEMY => "STR_NARR_GOLF_ACADEMY",
+            crate::facilities::THOUGHT_MINI_GOLF => "STR_NARR_MINI_GOLF",
             0x37 => "STR_NARR_37_DRAW",
             0x38 => "STR_NARR_38_FADE",
             0x39 => "STR_NARR_39_HIGH",

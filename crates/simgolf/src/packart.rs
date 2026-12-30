@@ -129,6 +129,23 @@ impl App {
                 s
             }
             Some(Ok((small, sheet))) => {
+                // what glows by itself after dark (docs/MODDING.md): NAME.glow.png at the original's size (whatever
+                // the pack's scale), a row for each view, with one column or one for each frame
+                let glow = sg_core::vfs::art(path).and_then(|a| {
+                    let stem = a.rel.strip_suffix(".flc").unwrap_or(&a.rel).to_string();
+                    sg_core::vfs::layer_file(a.layer, &format!("{stem}.glow.png"))
+                });
+                if let Some(img) = glow.and_then(|d| sg_core::png::decode_image(&d)) {
+                    let columns = [1, small.frames_per_view.max(1)];
+                    if img.h as i32 == small.h as i32 * small.views && columns.iter().any(|&c| img.w as i32 == small.w as i32 * c) {
+                        self.pack_glow.insert(self.sprites.len(), img);
+                    } else {
+                        crate::bugreport::warn(&format!(
+                            "content pack: {}: the glow picture is not the sheet's size, nor one column of it",
+                            path.display()
+                        ));
+                    }
+                }
                 if sheet.scale > 1 || sheet.people {
                     self.pack_art.insert(self.sprites.len(), sheet);
                 }
@@ -137,16 +154,32 @@ impl App {
         }
     }
 
-    /// True when sprite `si` is drawn from a high-resolution sheet (the Enhanced effects that redraw the classic frames
-    /// leave it alone, as they do in HD).
-    pub(crate) fn pack_hires(&self, si: usize) -> bool {
-        self.pack_art.get(&si).is_some_and(|s| s.scale > 1)
+    /// Frame `i` of sprite `si` as it is drawn, for the Enhanced effects that make a new picture of it, and how many times
+    /// the original's size it is: from its high-resolution sheet or the player's HD graphics when it has one, else the
+    /// classic frame.
+    pub(crate) fn drawn_frame(&self, si: usize, i: usize) -> (std::borrow::Cow<'_, Rgba>, u32) {
+        match self.pack_art.get(&si).filter(|s| s.scale > 1).and_then(|s| Some((s.frame(i)?, s.scale))) {
+            Some((img, scale)) => (std::borrow::Cow::Owned(img), scale),
+            None => match self.hd.drawn(si, i) {
+                Some((img, scale)) => (std::borrow::Cow::Owned(img), scale),
+                None => (self.sprites[si].s.frame(i), 1),
+            },
+        }
     }
 
     /// Frame `i` of sprite `si` from its high-resolution sheet.
     pub(crate) fn pack_sprite_texture(&mut self, g: &mut Gfx, si: usize, i: usize) -> Option<TextureId> {
         let img = self.pack_art.get(&si).filter(|s| s.scale > 1)?.frame(i)?;
         Some(texture(g, &img))
+    }
+
+    /// A picture made from [`App::drawn_frame`] as a texture, drawn as that one is.
+    pub(crate) fn made_texture(g: &mut Gfx, img: &Rgba, scale: u32) -> TextureId {
+        if scale > 1 {
+            texture(g, img)
+        } else {
+            g.texture(img, false)
+        }
     }
 
     /// A person's frame from a pack's sheet in the colours of an outfit, cached with the classic ones.

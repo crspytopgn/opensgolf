@@ -274,6 +274,7 @@ impl App {
                 .stamps
                 .iter()
                 .map(|s| if s.version.is_empty() { s.id.clone() } else { format!("{} {}", s.id, s.version) })
+                .chain(self.content.loaded.iter().filter(|id| crate::expansion::only_pictures(id)).cloned())
                 .collect()
         };
         let hd = if self.hd.enabled {

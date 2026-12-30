@@ -116,10 +116,21 @@ const SOFT_SHADE: f32 = 0.7;
 
 /// The outline shell of `v`: each point `width` out along its normal, in a dark shade of its own colour, unlit.
 pub fn outline(v: &[Vert], width: f32, out: &mut Vec<Vert>) {
+    shell(v, |_| width, out);
+}
+
+/// The same for a thing so large that its near end is much nearer to the `eye` than its middle: each point's line is as
+/// thick as its own distance asks (`width`).
+pub fn outline_from(v: &[Vert], eye: [f32; 3], least: f32, out: &mut Vec<Vert>) {
+    let far = |p: &Vert| (0..3).map(|i| (p.pos[i] - eye[i]).powi(2)).sum::<f32>().sqrt();
+    shell(v, |p| width(far(p), least), out);
+}
+
+fn shell(v: &[Vert], width: impl Fn(&Vert) -> f32, out: &mut Vec<Vert>) {
     out.reserve(v.len());
     for p in v {
         let mut q = *p;
-        let n = p.normal;
+        let (n, width) = (p.normal, width(p));
         q.pos = [p.pos[0] + n[0] * width, p.pos[1] + n[1] * width, p.pos[2] + n[2] * width];
         // a dark shade of the colour itself, as a painter's line is, not black ink
         q.color = [p.color[0] * 0.42 + 0.02, p.color[1] * 0.4 + 0.02, p.color[2] * 0.44 + 0.03, 1.0];

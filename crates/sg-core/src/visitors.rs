@@ -112,7 +112,7 @@ fn d_age() -> u8 {
 }
 
 /// The age band bits of a person's flag byte (+0x21) nearest to `age` (stories.rs `Club::age`: 20, 30 and 45 years by bit).
-fn age_bits(age: u8) -> u8 {
+pub(crate) fn age_bits(age: u8) -> u8 {
     (0..8u8).min_by_key(|&b| (20 * (b & 1) as i32 + 15 * (b & 2) as i32 + 45 * (b >> 2) as i32 - age as i32).abs()).unwrap_or(1)
 }
 

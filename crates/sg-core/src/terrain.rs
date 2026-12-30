@@ -1470,6 +1470,21 @@ pub fn build_tile_triangles(t: &Terrain, tx: i32, ty: i32, out: &mut Vec<TileTri
     // (`own_tile_normals`).
     let normals = vertex_normals(t, tx, ty);
     let tall = exe_high_for(t.w) > EXE_HIGH;
+    if tall && shore == 0 && var == [0; 8] {
+        let (nx, ny) = steep_repeat(t, tx, ty);
+        if nx * ny > 1 {
+            repeat_picture(
+                t,
+                (tx, ty),
+                (nx, ny),
+                &hgt,
+                &normals,
+                TileTri { tex_type, set: use_set, variation: 0, shore, v: tris_all[0].0 },
+                out,
+            );
+            return;
+        }
+    }
     for (tri, ix, r) in tris_all {
         let tex_type =
             if grass_edge[EDGE_OF_REC[r]] { texture_type_for(ttype, vbyte, TT_WATER_SHALLOW_DESERT as i32, 0) } else { tex_type };
@@ -1486,6 +1501,92 @@ pub fn build_tile_triangles(t: &Terrain, tx: i32, ty: i32, out: &mut Vec<TileTri
         }
         out.push(tt);
     }
+}
+
+/// The steepest face the original's heights can make: 10 levels up in one tile, its picture drawn out to 1.8 times its length.
+const EXE_STRETCH: f32 = 1.81;
+
+/// How many times a plain tile's picture goes across it, west to east and north to south: once, as Terrain.dll draws it, up to
+/// the steepest face of the original. On a Giant map a tile can climb much further, and one picture drawn over all of it would
+/// be long streaks; there it repeats, so that the ground keeps the grain it has everywhere else.
+pub fn steep_repeat(t: &Terrain, tx: i32, ty: i32) -> (i32, i32) {
+    if exe_high_for(t.w) <= EXE_HIGH || !matches!(t.type_at(tx, ty), 2..=6 | 8 | 11..=16) {
+        return (1, 1);
+    }
+    let l = t.tile_levels(tx, ty).map(|v| v as f32 * HEIGHT_STEP / TILE_SIZE);
+    let times = |a: f32, b: f32| {
+        let long = (1.0 + a.abs().max(b.abs()).powi(2)).sqrt();
+        if long > EXE_STRETCH {
+            long.round() as i32
+        } else {
+            1
+        }
+    };
+    (times(l[1] - l[0], l[3] - l[2]), times(l[2] - l[0], l[3] - l[1]))
+}
+
+/// A steep plain tile with its picture `times` across it: cells of half a picture, two triangles each, on the same surface.
+fn repeat_picture(
+    t: &Terrain,
+    (tx, ty): (i32, i32),
+    times: (i32, i32),
+    hgt: &[[f32; 3]; 3],
+    normals: &[[[f32; 3]; 3]; 3],
+    like: TileTri,
+    out: &mut Vec<TileTri>,
+) {
+    let (nx, ny) = (times.0 * 2, times.1 * 2);
+    let (ox, oz) = (tx as f32 * TILE_SIZE - t.w as f32 * TILE_SIZE * 0.5, ty as f32 * TILE_SIZE - t.h as f32 * TILE_SIZE * 0.5);
+    // cell (i, j)'s corner (a, b) of it
+    let vtx = |i: i32, j: i32, a: i32, b: i32| {
+        let (fx, fy) = ((i + a) as f32 / nx as f32, (j + b) as f32 / ny as f32);
+        let (k, r) = (((fx * 2.0) as usize).min(1), ((fy * 2.0) as usize).min(1));
+        let (u, v) = (fx * 2.0 - k as f32, fy * 2.0 - r as f32);
+        let mix = |p: &dyn Fn(usize, usize) -> f32| {
+            (p(r, k) * (1.0 - u) + p(r, k + 1) * u) * (1.0 - v) + (p(r + 1, k) * (1.0 - u) + p(r + 1, k + 1) * u) * v
+        };
+        let y = mix(&|r, k| hgt[r][k]);
+        let n: [f32; 3] = std::array::from_fn(|c| mix(&|r, k| normals[r][k][c]));
+        let l = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt().max(1e-6);
+        let near = t.peak_at(tx as f32 + fx, ty as f32 + fy);
+        let (nx, ny, nz) = soften_tall(near.max(y / HEIGHT_STEP), n.map(|c| c / l));
+        let (u, v) = ((i % 2 + a) as f32 * 0.5, (j % 2 + b) as f32 * 0.5);
+        Vertex { x: ox + fx * TILE_SIZE, y, z: oz + fy * TILE_SIZE, u, v, nx, ny, nz }
+    };
+    for j in 0..ny {
+        for i in 0..nx {
+            let c = [vtx(i, j, 0, 0), vtx(i, j, 1, 0), vtx(i, j, 0, 1), vtx(i, j, 1, 1)];
+            out.push(TileTri { v: [c[0], c[2], c[3]], ..like });
+            out.push(TileTri { v: [c[0], c[3], c[1]], ..like });
+        }
+    }
+}
+
+/// How a retaining wall's or the property's cliff's one picture goes down a face taller than the original's `most` (map units):
+/// pieces from the top, each (the share of the way down where it starts and ends, the picture's v there). The picture's own top
+/// and foot (its grass) stay at the ends, and the stone or planks between them (`body`, v from and to) go over the rest again
+/// and again, there and back, so that no joint shows. One whole picture up to `most`, as Terrain.dll draws it.
+pub fn face_pieces(tall: f32, most: f32, body: (f32, f32)) -> Vec<(f32, f32, f32, f32)> {
+    if tall <= most {
+        return vec![(0.0, 1.0, 0.0, 1.0)];
+    }
+    // an even number of turns, to come back to where the foot follows on: as many as leave the picture nearest its own size
+    let long = |n: i32| 1.0 + n as f32 * (body.1 - body.0);
+    let off = |n: i32| (tall / TILE_SIZE / long(n)).ln().abs();
+    let n = (0..).step_by(2).find(|&n| off(n) <= off(n + 2)).unwrap_or(0);
+    let (mut at, mut out) = (0.0, Vec::new());
+    let mut piece = |from: f32, to: f32| {
+        let end = at + (to - from).abs() / long(n);
+        out.push((at, end, from, to));
+        at = end;
+    };
+    piece(0.0, body.1);
+    for i in 0..n {
+        let (from, to) = if i % 2 == 0 { (body.1, body.0) } else { body };
+        piece(from, to);
+    }
+    piece(body.1, 1.0);
+    out
 }
 
 /// The shading of a tall hill on a Giant map: the light comes from a fixed direction, so a tall hill's far side went
@@ -1587,6 +1688,53 @@ mod tests {
         }
         assert_eq!(o.corner_at(25, 25), 10);
         assert_eq!(o.corner_at(28, 25), 0);
+    }
+
+    #[test]
+    fn a_steep_face_repeats_its_picture_only_past_the_originals_heights() {
+        let tri = |w: i32, up: i32| {
+            let mut t = flat(w);
+            let n = (w * w) as usize;
+            (t.ty, t.variation, t.set) = (vec![TT_ROUGH; n], vec![0; n], vec![0; n]);
+            for y in 0..=w {
+                for x in 31..=w {
+                    t.corner[(y * (w + 1) + x) as usize] = up as i8;
+                }
+            }
+            let mut v = Vec::new();
+            build_tile_triangles(&t, 30, 30, &mut v);
+            (steep_repeat(&t, 30, 30), v)
+        };
+        // 10 levels in one tile, the original's most: one picture on eight triangles; and always so off the Giant map
+        assert_eq!((tri(crate::mapsize::GIANT, 10).0, tri(crate::mapsize::GIANT, 10).1.len()), ((1, 1), 8));
+        assert_eq!(tri(74, 40).1.len(), 8);
+        let (times, v) = tri(crate::mapsize::GIANT, 40);
+        assert_eq!((times, v.len()), ((6, 1), 6 * 2 * 2 * 2));
+        // it is the same face: from foot to top, and every point on the slope between
+        let x0 = v.iter().flat_map(|t| &t.v).map(|p| p.x).fold(f32::MAX, f32::min);
+        for p in v.iter().flat_map(|t| &t.v) {
+            assert!((p.y - (p.x - x0) / TILE_SIZE * 40.0 * HEIGHT_STEP).abs() < 0.01);
+            assert!((0.0..=1.0).contains(&p.u) && (0.0..=1.0).contains(&p.v));
+        }
+    }
+
+    #[test]
+    fn a_tall_wall_is_covered_once_from_top_to_foot() {
+        assert_eq!(face_pieces(150.0, 150.0, (0.1, 0.8)), vec![(0.0, 1.0, 0.0, 1.0)]);
+        for tall in [165.0, 195.0, 300.0, 750.0] {
+            let p = face_pieces(tall, 150.0, (0.1, 0.8));
+            assert_eq!((p[0].0, p[0].2), (0.0, 0.0));
+            let last = p[p.len() - 1];
+            assert!((last.1 - 1.0).abs() < 1e-5 && last.3 == 1.0);
+            for w in p.windows(2) {
+                assert!((w[0].1 - w[1].0).abs() < 1e-5 && w[0].3 == w[1].2, "{tall}: {w:?}");
+            }
+            // the picture keeps near its own size all the way down
+            for q in &p {
+                let size = (q.1 - q.0) * tall / ((q.3 - q.2).abs() * TILE_SIZE);
+                assert!((0.6..1.7).contains(&size), "{tall}: {q:?} at {size}");
+            }
+        }
     }
 
     #[test]

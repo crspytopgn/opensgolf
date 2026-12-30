@@ -69,6 +69,10 @@ const RBRACE: char = '\u{F8F1}';
 struct Table {
     en: HashMap<&'static str, &'static str>,
     overlay: HashMap<&'static str, &'static str>,
+    /// The text of the world pack whose property the course in play is on, over everything else.
+    world: HashMap<&'static str, &'static str>,
+    /// Every world pack's text: (the property's id, a text file), in load order.
+    worlds: Vec<(String, String)>,
     language: String,
 }
 
@@ -88,14 +92,14 @@ fn table() -> &'static RwLock<Table> {
     static T: OnceLock<RwLock<Table>> = OnceLock::new();
     T.get_or_init(|| {
         let en = parse(EN).into_iter().map(|(k, v)| (k, leak(v))).collect();
-        RwLock::new(Table { en, overlay: HashMap::new(), language: "en".into() })
+        RwLock::new(Table { en, overlay: HashMap::new(), world: HashMap::new(), worlds: Vec::new(), language: "en".into() })
     })
 }
 
 /// The raw table text for a key (escaped braces still marked), or None.
 fn raw(key: &str) -> Option<&'static str> {
     let t = table().read().unwrap_or_else(|e| e.into_inner());
-    t.overlay.get(key).or_else(|| t.en.get(key)).copied()
+    t.world.get(key).or_else(|| t.overlay.get(key)).or_else(|| t.en.get(key)).copied()
 }
 
 /// The text of a key in the player's language: the overlay's, else the English, else the key itself.
@@ -212,10 +216,30 @@ pub fn load_overlay(text: &str) -> usize {
     n
 }
 
+/// The world packs' text (packs.rs): each file with the property it belongs to.
+pub fn set_world_texts(worlds: Vec<(String, String)>) {
+    let mut t = table().write().unwrap_or_else(|e| e.into_inner());
+    t.worlds = worlds;
+    t.world.clear();
+}
+
+/// Puts the text of the world packs of property `id` over the table, and takes any other world's away.
+pub fn set_world(id: Option<&str>) {
+    let mut t = table().write().unwrap_or_else(|e| e.into_inner());
+    t.world.clear();
+    let files: Vec<String> = t.worlds.iter().filter(|(w, _)| Some(w.as_str()) == id).map(|(_, f)| f.clone()).collect();
+    for (k, v) in files.iter().flat_map(|f| parse(f)) {
+        let key = t.en.get_key_value(k).map(|(k, _)| *k).unwrap_or_else(|| leak(k.to_string()));
+        t.world.insert(key, leak(v));
+    }
+}
+
 /// Drops every overlay: English only again.
 pub fn reset() {
     let mut t = table().write().unwrap_or_else(|e| e.into_inner());
     t.overlay.clear();
+    t.world.clear();
+    t.worlds.clear();
     t.language = "en".into();
 }
 

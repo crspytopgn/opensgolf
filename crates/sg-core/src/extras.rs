@@ -135,13 +135,16 @@ pub struct Extras {
     /// Curved ground (sg_core::curves). Saved only when on.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub curves: bool,
+    /// Sandbox: no world events (sg_core::happenings), which only courses on a pack's property have. Saved only when on.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub no_events: bool,
 }
 
 /// The options in the order the Extras box lists them (text keys of their lines). Option 6 has three values (a line with
 /// {VALUE}, `SPEED_KEYS`), the others are ticks; `Extras::option` and `Extras::set_option` read and set them by index.
 /// New options are appended so bits and saves keep working; the page each is shown on (Gameplay, Sandbox or Looks) is
 /// extras_ui.rs `PAGE_LINES`'s.
-pub const OPTION_KEYS: [&str; 25] = [
+pub const OPTION_KEYS: [&str; 26] = [
     "STR_EXTRAS_ROTATE",
     "STR_EXTRAS_CUT_CONTENT",
     "STR_EXTRAS_HARDCORE",
@@ -167,6 +170,7 @@ pub const OPTION_KEYS: [&str; 25] = [
     "STR_EXTRAS_BOUNDS",
     "STR_EXTRAS_COMEBACKS",
     "STR_EXTRAS_CURVES",
+    "STR_EXTRAS_NO_EVENTS",
 ];
 
 /// The option of `OPTION_KEYS` that is Walk-ins.
@@ -180,6 +184,9 @@ pub const COMEBACKS: usize = 23;
 
 /// The option of `OPTION_KEYS` that is Curved ground.
 pub const CURVES: usize = 24;
+
+/// The option of `OPTION_KEYS` that is Sandbox: no world events.
+pub const NO_EVENTS: usize = 25;
 
 /// The option of `OPTION_KEYS` that is Higher staff limits (several values: `STAFF_KEYS`).
 pub const MORE_STAFF: usize = 3;
@@ -264,6 +271,7 @@ impl Extras {
         bounds: false,
         comebacks: false,
         curves: false,
+        no_events: false,
     };
 
     /// The extras of the "OpenSGolf" preset, the game with OpenSGolf's own additions: the looks, higher staff limits,
@@ -309,6 +317,7 @@ impl Extras {
         comebacks: true,
         // it moves the borders a ball is judged by: not part of the preset
         curves: false,
+        no_events: false,
     };
 
     /// Everything off (the original game).
@@ -320,7 +329,7 @@ impl Extras {
     /// calendar speed takes two (bits 6 and 7), so the ticks after it sit one bit further on (8 to 12), Path styles and lamps
     /// takes three (13 to 15), More visitors is bit 16, Sandbox: no new dandelions bit 17, Keep the land offer bit 18,
     /// Second course bit 19 and Multiple tees bit 20, Eyesore demolition bit 21, Move the clubhouse bit 22, the top step
-    /// of Higher staff limits bit 23 and Staff reach grows with the map bit 24, Walk-ins bit 25, Hole boundaries bit 26, Golfers who quit come back bit 27 and Curved ground bit 28. The first six keep the bits they always had.
+    /// of Higher staff limits bit 23 and Staff reach grows with the map bit 24, Walk-ins bit 25, Hole boundaries bit 26, Golfers who quit come back bit 27 Curved ground bit 28 and Sandbox: no world events bit 29. The first six keep the bits they always had.
     pub fn bits(&self) -> u32 {
         self.rotate as u32
             | (self.cut_content as u32) << 1
@@ -348,6 +357,7 @@ impl Extras {
             | (self.bounds as u32) << 26
             | (self.comebacks as u32) << 27
             | (self.curves as u32) << 28
+            | (self.no_events as u32) << 29
     }
 
     pub fn from_bits(b: u32) -> Extras {
@@ -378,6 +388,7 @@ impl Extras {
             bounds: b & 1 << 26 != 0,
             comebacks: b & 1 << 27 != 0,
             curves: b & 1 << 28 != 0,
+            no_events: b & 1 << 29 != 0,
         }
     }
 
@@ -409,6 +420,7 @@ impl Extras {
             BOUNDS => self.bounds as u8,
             COMEBACKS => self.comebacks as u8,
             CURVES => self.curves as u8,
+            NO_EVENTS => self.no_events as u8,
             _ => 0,
         }
     }
@@ -445,6 +457,7 @@ impl Extras {
             BOUNDS => self.bounds = on,
             COMEBACKS => self.comebacks = on,
             CURVES => self.curves = on,
+            NO_EVENTS => self.no_events = on,
             _ => {}
         }
     }

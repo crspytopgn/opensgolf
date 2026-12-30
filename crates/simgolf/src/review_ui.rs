@@ -73,7 +73,7 @@ impl App {
             .objects
             .iter()
             .skip(1)
-            .filter(|o| (6..=14).contains(&o.kind) && o.flags & 0x40 == 0)
+            .filter(|o| sg_core::facilities::needs_path(o.kind) && o.flags & 0x40 == 0)
             .map(|o| sg_core::land::building_name(o.kind).to_string())
             .collect();
         out.push(if buildings.is_empty() {

@@ -14,7 +14,7 @@ id = "my-desert-courses"          # unique, lower case, letters, digits and dash
 name = "Desert Courses"
 version = "1.2.0"                 # semantic version
 kind = "mod"                      # base | mod | translation | scenario
-api = 3                           # the mod API it was made for (section 12; 1 when left out)
+api = 4                           # the mod API it was made for (section 12; 1 when left out)
 authors = ["Your Name"]
 license = "CC-BY-SA-4.0"          # SPDX identifier
 description = "Adds two desert properties and a cactus garden."
@@ -83,7 +83,7 @@ every change there). Packs a profile names that are not installed are left out, 
 **Saved games record their packs** (**done**): a save keeps the packs loaded when it was saved, in load order with their
 versions and kinds, in its own versioned field (`"packs": {"version": 1, "packs": [{"id": "original", "version": "1.0.0",
 "kind": "base"}, ...]}`). Loading a save from *Load Previous Game* while other packs (or other versions) are loaded asks
-first: *switch to the save's packs* (the choices are set to exactly that set, other mods switched off, and the desktop
+first (a pack that only brings worlds is only asked about when the save's own world is not on): *switch to the save's packs* (the choices are set to exactly that set, other mods switched off, and the desktop
 game starts again and loads the save; on Android and in a browser the player restarts or reloads and loads it again),
 *load it with the packs in use*, or *do not load it*. When a pack of the save is not installed, switching is not offered.
 Saves made before the record existed load without the question. (Saves loaded by `--load-game`, Play a Championship and
@@ -324,6 +324,7 @@ One `[pack]` table; unknown keys are an error.
 | `description` | no | One or two sentences; shown when the pack is picked on the Content screen. |
 | `requires` | no | Packs that must be loaded before this one, each `"id"` or `"id OP VERSION[, OP VERSION]"` with OP one of `>=`, `>`, `<=`, `<`, `=`, `!=`, `^` (same first number, at least this version) or `~` (same first two numbers, at least this version). `original >= 1.0` is the built-in base set. |
 | `conflicts` | no | Packs this one cannot be loaded with, in the same form. The check goes both ways. |
+| `world` | no | The id of the property this pack adds: its art, sound and text then count only on a course there (*World packs* below; `api = 4`). |
 | `scale` | no | `1` (the default), `2` or `4`: the pack's pictures and sprite sheets are that many times the original's size (section 11). |
 
 ### Files of a pack
@@ -344,6 +345,11 @@ my-pack/
   lang/en.txt, lang/de.txt      text over the string table (section 4)
   scripts/*.rhai                game scripts (section 6)
   data/objects.toml             new object types, tools, panels and map views (section 12)
+  world/icon.png, emblem.png    a world pack's picture on its property's card and its course emblem (World packs)
+  world/challenge.toml, medals.png    a world pack's challenge and its medals (World packs)
+  world/course.sgs              a world pack's ready-made course (World packs)
+  world/tour.toml               a world pack's stop on the World Tour (World packs)
+  title/base.png, lit.png, ...  a title screen of your own (below)
   scenario.toml, course.sgs     a scenario pack's scenario and the saved game it starts from (section 5)
   README.md                     anything else is ignored
 ```
@@ -353,6 +359,13 @@ regard to case. The folders take these types: `gfx/` PNG, WebP, PCX, TGA, BMP, F
 FLC; `text/` TXT, DTA, CHR, GLF, PRO, SVE; `fonts/` TTF. A file of
 another type is ignored. A PNG replaces the PCX, TGA or BMP of the same name and an OGG the WAV of the same name; a file
 with the original's own name and type wins over a replacement of another type in the same pack.
+
+A title screen of your own goes in `title/` at the top of the pack, 800 x 600 pictures (PNG or WebP) with soft edges:
+`base.png` is the whole screen with the buttons unlit, `lit.png` the buttons lit and the rest clear, `name.png` your
+name, drawn over the logo, and `logo.png` the logo for players on the free graphics. The logo itself comes from the
+player's own copy of the game, so never put it in the pack. The labels and buttons stay where the original has them.
+The pictures may be larger in the same proportions (1600 x 1200 looks sharper on today's screens). So may a world pack's
+`world/icon`, `world/emblem` and `world/medals`, and any of them may be PNG or WebP.
 
 What to know about replacement art and sound:
 
@@ -613,6 +626,277 @@ it grows with the tract's area. A scenario plays at the Original size unless its
 For engine developers: the size is `sg_core::mapsize::n()` (set by `mapsize::set` when a game starts or loads; tests use
 `mapsize::scoped`), and the per-tile arrays of `land::Land` and `course::Course` are n x n with (n + 1) x (n + 1) corners.
 
+#### World packs
+
+A pack can bring a new place to build: a property of its own, with its own art, that leaves every other course as it was.
+When a pack adds one, the world map of Start New Game (and of F6) gets a button below the globe. It turns the globe to its
+other side, where the new properties have the same cards, prices and pins as the original sixteen (a click on the globe
+turns it too). There is room for sixteen.
+
+pack.toml names the property, and data/properties.toml adds it:
+
+```toml
+[pack]
+id = "maple-valley"
+name = "Maple Valley"
+version = "1.0.0"
+kind = "mod"
+api = 4
+world = "maple-valley"            # the id of the property below
+```
+
+```toml
+[[property]]
+id = "maple-valley"
+index = 30                        # 16 to 31, yours for good: saved games know the property by it
+name = "Maple Valley"             # the card's first line
+course = "Old Mill"               # the course's own name
+bonus = "Free Pagoda"             # the card's second line; make it true with the keys below
+map_x = 350                       # the pin, on the globe's other side (Europe and Africa to Australia), in the pixels of
+map_y = 230                       #   the original's 800 x 600 world map (tools/world_map/pin.py works it out)
+theme = "parkland"                # the rules, sounds and file names the place is built on
+coast = "inland"
+relief = "rolling"
+rain = 25                         # optional: percent of days with rain
+snow = 20                         # optional: percent of years with snow in early March (0: no morning frost and no autumn colours either)
+landmarks = ["pagoda", "barn"]    # optional: these stand near the clubhouse from the start
+building = "snack-bar"            # optional: a building beside the clubhouse from the start
+scattered = ["stonehenge"]        # optional: 8 less the difficulty of these strewn over the land, taking turns, some with a path and benches round them
+shore = ["lighthouse"]            # optional, with coast = "coast": two of these by the sea
+spots = 16                        # optional: this many spots of the world's own scenery lie about (needs scenery)
+good_times = true                 # optional: one golfer of every pair arrives in a better mood
+scenery = true                    # optional: the pack draws its own scenic spots (below)
+ponds = 3                         # optional: at least this many ponds, whatever the lie of the land (on the original's map; a larger one gets more, by its area)
+wetlands = 2                      # optional: the same for wetlands (a world may draw them as something else, such as a lava field)
+molten = true                     # optional: orange ground is molten rock, which glows after dark (Enhanced graphics)
+frozen = true                     # optional: winter never ends: lakes of ice, snow instead of rain, no seasons' colours (Enhanced graphics)
+airless = true                    # optional: no air: a black sky with stars by day too, no wind, clouds, rain or haze, and no ducks or butterflies (Enhanced graphics)
+bare_peaks = true                 # optional: no snow on a Giant map's mountains, only bare rock ("Rock and snow on high ground")
+foggy = true                      # optional: fog lies over it most dry mornings and evenings (Enhanced graphics, Time of day)
+americas = true                   # optional: it lies in the Americas: the globe turns there while its card is pointed at, with the pin on that side
+facilities = true                 # optional: the golf academy and the mini golf can be built there; the pack draws them (see below)
+
+[property.land]                   # optional: what the land is made of, by terrain id; what is left out stays the theme's
+streaks = ["tree", "rocks"]       # the long streaks over the whole map, each in turn
+creek = "waste-bunker"            # the creek's bed: "water", or dry ground
+banks = ["rocks", "brush"]        # patches beside the creek
+low = "palm-tree"                 # the patches on low ground
+high = "rocks"                    # and on high ground
+```
+
+* With `world` set, everything under `gfx/`, `sfx/`, `music/`, `text/` and `fonts/` and the pack's `lang/` files count only
+  while a course on that property is open. Name the files as the theme's own are named. `lang/en.txt` is the place to rename
+  what you redraw (`STR_LANDMARK_BARN`, `STR_TILE_PALM_TREE`, ...).
+* `scenery = true`: scenic spots, which golfers admire, show `Flics/Scenic/World_Scenery` (the world's special sight: on rough,
+  rocks and half of the other ground) and `Flics/Scenic/World_Plant` (a plant of the place) in place of the original's roses
+  and grasses. Four views, one frame, about 60 pixels wide, each with its `Shadow`. Name them in `lang/en.txt`:
+  `STR_THOUGHT_FEATURE_WORLD_SCENERY` and `STR_THOUGHT_FEATURE_WORLD_PLANT`.
+* `Interface/ParkLandTerrainButtons.png` and `Interface/parklands layout.png` (or the other themes') are the buttons of the
+  terrain and building panels.
+* `world/icon.png` is the round picture in the card's ring (46 x 46, clear outside the circle; the game makes the dark one
+  of a property you cannot afford). `world/emblem.png` is the course's emblem on the badge, in messages and in the list of
+  saved games (80 x 80). Without them the theme's picture and no emblem show.
+* `world/challenge.toml` gives the property a goal, with a medal for the year it is reached in. A page shows it when a new
+  game starts there, Information > *World Challenge* opens it again with how far the course is, and the best medal won
+  hangs on the property's card. A sandbox game, or one that used cheats, wins none.
+
+  ```toml
+  [challenge]
+  name = "The Midnight Open"
+  goal = "Host an SGA tournament on at least nine holes, and have your own pro win it."
+  brief = "Said on the page when the game starts."
+  win = "Said when the medal is won."
+  gold = 5      # the last year on the property for gold, then for silver; any later year is bronze
+  silver = 8
+
+  [needs]       # all of them at the same moment
+  holes = 9
+  won = 1
+
+  [difficult]   # optional, as are [easy] and [impossible]: what that difficulty asks instead (the above is Moderate's)
+  goal = "Host an SGA tournament on at least twelve holes, and have your own pro win it."
+  needs = { holes = 12, won = 1 }
+  ```
+
+  `[needs]` takes `holes`, `par`, `yards`, `longest` (one hole's yards), `par5s`, `good_par5s`,
+  `very_good_par5s`, `outstanding_par5s` (by Hole Stats' word for their fun, or better), `downhill`,
+  `carries` (holes across water, wetlands, a stream or rocks), `top_holes` (Top 100 holes), `fun`, `skill`, `members`, `profit`
+  (since the club came there), `flowers`, `trees` (garden trees), `landmarks` (different ones), `homes`, `celebrities` (homes
+  sold to them), `held` and `won` (tournaments) and `buildings = ["marina"]`. The page names them with the `STR_MEDAL_NEED_*`
+  texts, which the pack's own `lang/en.txt` may reword. A difficulty's own part may give a `brief` too. The best medal is the
+  one that scores most, as in the original's Top 10: bronze 1, silver 2, gold 3, times 1 on Easy up to 4 on Impossible.
+* `world/medals.png` is the challenge's medals (450 x 252): gold, silver and bronze side by side, 150 x 210 each, and in the
+  row below the same three at 30 x 42.
+* `world/course.sgs` is a finished course on the property, to play straight away. Buying the property for a new game then
+  asks: the ready-made course, or the empty land. The course comes with its holes, buildings, staff and acres at the card's
+  price; the rest of the game (people, cash, difficulty, extras) is the player's own new game. Such a game wins no medal of
+  the property's challenge. Play a Championship lists the course too, after the player's own. The file is an ordinary saved
+  game made on that property, at the original's map size, with its holes open and outside a tournament.
+  Those of OpenSGolf's own worlds were made by a script: it routes nine holes on the land the game draws, has
+  the game build them, plays two years on the best few, puts sand or water in the way on holes their golfers find too easy, plays them again and
+  keeps the course its golfers like best, without the people and packs
+  a player's own save holds (a save with people in it works as well).
+* Sound: `sfx/Sounds/GolfAmbience122.ogg` is the background loop during play (about -30 LUFS), `sfx/Sounds/Effects/Moose 2.ogg`
+  and `Seriama Amazon.ogg` the calls of the elk and the crane, `music/Sounds/Buy3Short.ogg` the tune of "We're off to ...!"
+  and of a story's happy ending, `Buy1Short.ogg` and `Buy4Short.ogg` a story's chapters (about -14 LUFS). Tunes under
+  `music/Sounds/Music/Misc_Music/` (any names) are the M key's there, instead of the game's. Those are a Parkland world's names;
+  another theme's are its own (`Music/Desert_Music/`, `World/Bagpipe.ogg`, ...).
+* Landmarks: `sundial`, `barn`, `cannon`, `stonehenge`, `water-mill`, `rock-face`, `statue`, `lighthouse`, `buddha`,
+  `windmill`, `historic-statue`, `easter-island`, `pagoda`, `hatteras`, `oriental-house`, `tarpit`. Buildings:
+  `putting-green`, `snack-bar`, `pro-shop`, `swim-club`, `driving-range`, `cart-garage`, `marina`, `resort-hotel`, `airstrip`.
+* `facilities = true` offers two buildings of the port's own after the original's, the mini golf from the 13th hole and the
+  golf academy from the 14th (docs/PLAYING.md, "Golf academy and mini golf"). The pack draws them, in `gfx/Flics/Bldgs/World/`:
+  `academyL1`, `academyL2` (upgraded), `minigolfL1` and `minigolfL2`, each as a sheet and its `.json` with four views, a
+  `Shadow` and, if anything is lit at night, a `.glow.png`; `NAME_base` is the flat ground under it and `NAME_anim` what moves
+  on it (one row a view). A lot is 3 x 3 tiles, 4 x 4 upgraded, with the sheet's anchor at its middle. In the first view the
+  academy's practice mats lie along the lot's lower right side, where the golfers stand; the mini golf's holes are at the
+  middle of each side. `gfx/Interface/world layout.png` (150 x 400) is their pictures on the Buildings panel, 75 x 100 each: the mini
+  golf on the left, the academy on the right, and downwards the grey one, the grey upgraded one, the colour one and the colour
+  upgraded one.
+* `[[property.event]]` adds a world event, something that happens now and then on that property's courses only: see below.
+* A game saved there opens without the pack too, as an ordinary course of the theme, and gets its art back with the pack.
+* A world pack whose only data file is a properties.toml that adds a property does not close multiplayer.
+* Numbers 16 to 29 are kept for OpenSGolf's own worlds; take 30 or 31 for yours, and tell us if you publish one.
+
+**Several worlds in one pack.** A pack may bring many worlds: each is a folder `worlds/<property id>/` in it, laid out as a
+world pack of its own (`data/properties.toml`, `gfx/`, `lang/`, `world/` and so on; a pack.toml there is not read). The pack's
+own pack.toml then has no `world`, and what lies at its top (`gfx/`, `music/`, `lang/`, ...) counts on every course. In a
+.zip, `same-files.txt` may list files that are the same as another one instead of holding them again: a line for each, its
+name, a tab and the name of the file it is the same as. A picture that is another one in other colours may be a recipe there,
+which crates/sg-core/src/recolour.rs describes.
+
+#### World events
+
+An eruption, a stampede, a parade: any number up to 16 on a property, each an entry after the property's own lines.
+
+```toml
+[[property.event]]
+id = "moose-parade"
+name = "Moose Parade"
+start = "The moose are coming down the fairway!"   # the ticker, as it starts
+end = "The moose have gone home."                  # optional
+say = ["That moose has a better hat than I do."]   # optional: up to 8 things golfers say of it
+good = true               # it lifts the mood (false: lowers it) of `moved` in a hundred of those who see it
+moved = 60
+months = [8, 10]          # the months it may start in, 3 (March) to 10 (October)
+chance = 60               # in how many years of a hundred it comes
+ticks = 900               # how long at least (a month has 1024 ticks); it goes on until its creatures have left
+turnout = 100             # how many in a hundred of the usual golfers still come meanwhile
+hold = 0                  # ticks all play waits at its start
+takings = 100             # money from each golfer on the course; `bill` is what clearing up costs (both in hundreds)
+tint = [150, 32, 8]       # the course's light, and how much of it (0 to 100)
+tint_strength = 20
+shake = 2.0               # the ground shakes, by so many pixels
+sound = "Events/Moose.wav"    # under sfx/Sounds, at the start and then every `sound_every` ticks
+sound_every = 110
+
+[[property.event.herd]]   # creatures that cross the course from edge to edge, round water and buildings
+sprite = "Events/Moose"   # gfx/Flics/Events/Moose.png and .json, MooseShadow.png and .json; or a sprite the game has
+count = 9                 # in a line, `gap` tiles apart; `lines` lines, each a way of its own; `spread` tiles to the sides
+lines = 2
+gap = 1.5
+spread = 0.9
+speed = 22                # 1024 a tile, a tick
+anim = 2                  # ticks a frame
+stride = 1                # frames on each time: 2 or more makes a run of a walk with many frames
+# delay = 60 (ticks), follows = true (takes the way of the herd before it), through = true (straight on, as a ghost does),
+# startles = false (golfers don't wait for it), scale = 1.0, lift = 0.0 (pixels over the ground)
+
+[[property.event.flight]] # the same in the sky: sprite, count, height (pixels), speed, anim, gap, delay, scale
+
+[[property.event.fall]]   # things that fall all over the course; the sheet's views are different things
+sprite = "Events/Leaves"
+amount = 8.0              # at a time on a hundred tiles
+height = 200              # pixels
+speed = 2.0               # pixels a tick; below 0: it rises; 0: it stays there for one run of its frames (a firework)
+drift = [1.0, -0.5]       # tiles it is carried on its way
+sway = 18.0
+anim = 2
+rest = 50                 # ticks it lies on the ground
+# lands = "Events/Splash" (plays once where it lands), sound = "Events/Thud.wav" (as it does), scale = 1.0
+
+[[property.event.stand]]  # stands at a landmark (its id) or at the "clubhouse" while the event lasts
+sprite = "Events/Smoke"
+at = "windmill"
+lift = 90.0
+```
+
+Herds keep off water, buildings and landmarks, draw together where the way is narrow, and fade in and out at its ends, among
+trees where there are some. On larger courses they cross a part of the land only, so an event lasts about as long on
+every size; when a herd makes it last longer than `ticks`, the sound's `sound_every` is stretched by as much.
+
+At most one event comes a year, never during a tournament; a course's first year always has one. Players can turn them off on
+the Extras box's Sandbox page, and the Cheats box starts one at once. A sprite under `Events/` replaces nothing of the
+original, so its .json must give its layout. A sheet has 4 or 8 views, the first one facing the lower left. To look at one:
+`SG_EVENT=moose-parade,200` starts it as if 200 ticks ago, and `SG_EVENT_SEED` picks other ways across the course.
+
+Test hooks: `--property maple-valley` starts a game there (`SG_SLOT=n`, 0 to 15, with the acres and price of that place in the
+deal), `--screen property` with `SG_CLICK=396,500` shows the globe's other
+side, and `SG_LAND=maple-valley` with `--load-game FILE` opens a finished course as if it stood there.
+
+**Its people.** `world/golfers.toml` gives the property regulars, up to six men and six women, and one star pro. They join
+when a new game starts there and stay in its saved games, which open without the pack. Regulars turn up more often than
+others; with a file `world/stories/<id>.txt` (a title line that starts with a space, then four scenes: an opening line and
+three replies that start with a space, best first) one has a story of their own. The star challenges the player's pro once
+nine holes are open and the second year has begun, returns for another match, and plays in every tournament.
+
+```toml
+[[golfer]]
+id = "hana"                 # also the picture, world/heads/hana.png or .webp: 140 x 420 or up to 4 times
+                            # that, three faces: happy, neutral, upset; clear or magenta round them
+name = "Hana Mori"          # name and job: 15 letters at most
+job = "Tea Master"
+female = true
+age = 42                    # also: married, traits (0..31), class (1 Length + 2 Accuracy + 4 Imagination)
+body = 1                    # 0..3; skin 0..3, hair 0..5, shirt, pants and hat 0..9
+bio = "..."
+[golfer.sayings]            # signature, good, easy, hard, very-hard, bad, worse, close-call, tree, water, scenic, ugly,
+good = "..."                # animal, wait, thirsty, drink, hungry, food, tired, bench
+
+[rival]                     # the same keys, and:
+skills = [5, 5, 4, 5, 4, 4, 3, 4, 5, 4]   # the ten skills, 0..10
+challenge = "PLAYER, ..."   # PLAYER is the player's pro
+again = "..."               # the next challenge while unbeaten
+rematch = "..."             # and once beaten
+wins = "..."
+loses = "..."
+```
+
+**Its celebrities.** `world/celebrities.toml` gives the property up to four celebrities of its own, who buy vacation homes there
+beside the game's: every second visitor to a home site is one of them until each has a home, and they ask of it what the others ask. They join when a
+new game starts there and stay in its saved games; without the pack one of the game's own figures stands in for them.
+
+```toml
+[[celebrity]]
+name = "Sir Digby Sands"
+title = "explorer"          # "International explorer Sir Digby Sands has purchased a vacation home ..."
+figure = "Explorer_M"       # gfx/Flics/Celebs/Explorer_M_SQ, _Walk and _Char (.png, .json, and the same with Shadow)
+sound = "Celebs/Explorer.wav"   # heard with the signature action: sfx/Sounds/Celebs/Explorer.ogg (or .wav)
+kind = 7                    # who stands in, as in celebrities.dta: 0 action star ... 10 athlete; and that figure's
+skin = 0                    # skin 0..3, hair, shirt and pants 0..9
+```
+
+`_SQ` is the figure standing (25 to 27 pixels tall without a hat, as the original's), `_Walk` one stride (16 frames cross half a tile, so each foot goes back 25 world units while it stands, or it slides) and `_Char` the signature action, which starts and
+ends as `_SQ` starts. Each has 8 views and shows a frame every 87 ms. To see them: `--edit "y:X,Y"` sells a home at once.
+
+**Its stop on the World Tour.** With a star (`[rival]` above), a course (`world/course.sgs`) and `world/tour.toml` a world is on
+the World Tour of the title screen, which shows once two worlds are: a saved pro plays the stars in turn, each on their own
+course, and wins the trophy by beating them all.
+
+```toml
+stop = 1                    # the place on the route, 1 to 16; two at one stop follow in the order of their properties
+welcome = "..."             # before the first match; PLAYER is the player's pro
+again = "..."               # before another try
+wins = "..."                # the star's words when they win
+loses = "..."               # and when they are beaten
+```
+
+The page counts the stops there are, so a second pack can carry the tour on: Far-Flung Fairways has 1 to 10, and a further pack
+goes on from 11. A trophy already won stays won when more stars come.
+
+The star keeps their own strengths, but how much skill they bring is the stop's: 20 points at the first and 2, 3, 4 or 5 more at
+each further one, by difficulty (the original's famous golfers climb by 5). The stake is the stop times §2,000 a hole.
+
 ### For engine developers
 
 The loaders and their tests are in crates/sg-core/src: `packs.rs` (pack.toml, discovery, load order, loading), `vfs.rs`
@@ -708,6 +992,9 @@ All keys are optional (`frames` is frames per view; a two-frame flag instead of 
 
 * **Shadows** stay separate sheets with the same layout: `TreeMapleLargeShadow.png` for `TreeMapleLargeShadow.flc`, drawn
   in black with the alpha as the shadow's strength (about 40 to 50%).
+* **Light after dark** (Enhanced graphics): `<name>.glow.png` at the original's size, a row for each view with one column or a column for each frame, holds what is lit
+  by itself at night (windows, lanterns, fire) in its colours, with the alpha as its strength. A sheet with one is not
+  searched for windows. OpenSGolf after 0.9.28.
 * **Colour variants** (trees and flowers drawn with a `*Pal*.pcx`, golfers' and celebrities' clothes): draw the sprite in
   the colours of the original (the kit's reference shows them). For each pixel the game finds the nearest colour of the
   original sprite's palette and moves the pixel by that colour's change in the variant, so one sheet gives every variant.
@@ -744,8 +1031,10 @@ How it works: `sg_core::vfs` keeps a high-resolution pack's PNGs apart from the 
 (`vfs::art`); the loaders (`ui::load_pcx`, `load_pcx_alpha`, `split_overlay`, the terrain textures and the sprite loader,
 crates/simgolf/src/packart.rs) ask for them first and make the texture at the pack's resolution while reporting the
 original's size, as the HD mode does. Every other read gets the picture scaled down (cached). Sheets are cut, scaled and
-recoloured by `sg_core::hires`; a sprite drawn from a high-resolution sheet is left alone by the Enhanced effects that
-redraw the classic frames (seasons, lit windows, soft shadows), as in HD.
+recoloured by `sg_core::hires`. A sheet is opened when its sprite is first drawn, so a large pack costs memory only for what
+is on the course, and a .zip pack is read from the disk as it goes. The Enhanced effects that redraw the classic frames
+(sunlight, seasons, lit windows, soft shadows) redraw a high-resolution sheet's in the same way; they leave the HD mode's
+upscales alone.
 
 ## 12. New objects, tools, panels and map views
 
@@ -872,7 +1161,7 @@ show_panel("association", #{
 ### Mod API version
 
 `api = 3` in the `[pack]` table of pack.toml says which mod API the pack was made for (1 when it is not given: packs made
-up to 0.9.3; 2 from 0.9.4; 3 from 0.9.15, which reads `pronames.dta`). The number goes up when a release changes what packs see in a way that can break them. A pack made for a
+up to 0.9.3; 2 from 0.9.4; 3 from 0.9.15, which reads `pronames.dta`; 4 from the release after 0.9.28, which knows `world`). The number goes up when a release changes what packs see in a way that can break them. A pack made for a
 newer API than the game's is not loaded, and the Content screen says the game needs updating. Old packs are not kept
 working by the game: when one has a problem, the message adds that it was made for an older OpenSGolf, so its maker knows
 to update it.
@@ -883,7 +1172,8 @@ Building, taking back, tool clicks and panel buttons are player actions like the
 log, so a replay or a loaded game goes on the same way, and every pack has its own random numbers. Multiplayer (rivals,
 leagues, shared clubs) is not offered while a pack with objects, scripts or data files (`data/*.toml`: prices, wages,
 starting money and the rest change the game for one player only) is on; it says so and points at Preferences > Content.
-Packs that only change art, sound, music or text are fine.
+Packs that only change art, sound, music or text are fine. A pack that only brings worlds is fine too, and players of a
+shared club need it, in the same version, only when the club is on one of its worlds.
 
 ### Making a pack in private, then publishing it
 

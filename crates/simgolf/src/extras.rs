@@ -227,8 +227,8 @@ pub struct Settings {
     #[serde(default)]
     pub high_ground: bool,
     /// The sky behind the course with Classic graphics too, where the original leaves black beyond the land (render.rs
-    /// `draw_beyond_background`; Enhanced graphics draws its own). Off by default. Shown with `land_beyond` as the Play
-    /// page's "Beyond your land" line (extras_ui.rs `ExtrasLine::Beyond`).
+    /// `draw_beyond_background`; Enhanced graphics draws its own). Off by default. Shown with `land_beyond` as the Looks
+    /// page's "Outside your land" line (extras_ui.rs `ExtrasLine::Beyond`).
     #[serde(default)]
     pub sky_beyond: bool,
     /// The land the property does not own, drawn blurred instead of left black, and land going on past the map's edge into
@@ -799,7 +799,7 @@ pub fn shore_corners() -> bool {
 pub fn high_ground() -> bool {
     settings().high_ground
 }
-/// Whether the sky shows beyond the land with Classic graphics (the Beyond your land line's Sky, or its Blurred land).
+/// Whether the sky shows beyond the land with Classic graphics (the Outside your land line's Sky, or its Blurred land).
 pub fn sky_beyond() -> bool {
     settings().sky_beyond || settings().land_beyond
 }
@@ -1021,6 +1021,12 @@ pub struct Kept {
     /// The design lab's marks (challenges.rs), by hole number.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub lab: BTreeMap<u8, crate::challenges::LabMark>,
+    /// The challenge of a world pack's property (medals.rs), on such a property only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub medal: Option<crate::medals::Kept>,
+    /// The game started on a world pack's ready-made course (ready_ui.rs), so it wins no medal.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub ready: bool,
 }
 
 /// A round a golfer played here: when it ended, the holes played, strokes, their par and what the golfer spent.
@@ -1050,6 +1056,8 @@ impl Kept {
             && self.rounds.is_empty()
             && self.records.is_none()
             && self.lab.is_empty()
+            && self.medal.is_none()
+            && !self.ready
     }
 
     pub fn push_message(&mut self, m: Message) {
@@ -1122,6 +1130,8 @@ pub struct State {
     pub review_off: usize,
     /// The Challenges page's first row shown (challenges.rs).
     pub challenges_off: usize,
+    /// The World Challenge page (medals.rs).
+    pub medals: crate::medals::State,
     /// The --screen test hook's extras screen, opened once the game has run (main.rs).
     pub test_open: Option<String>,
     /// The screen has been touched (touch.rs): no pointer to hover with, so no name tags.
@@ -1381,13 +1391,19 @@ impl crate::app::App {
                     return;
                 }
                 // a building off the paths, or (a course without one) the clubhouse standing in for a snack bar
-                let Some(o) =
-                    self.course.objects.iter().skip(1).find(|o| (6..=14).contains(&o.kind)).or(self.course.objects.first()).copied()
+                let Some(o) = self
+                    .course
+                    .objects
+                    .iter()
+                    .skip(1)
+                    .find(|o| sg_core::facilities::needs_path(o.kind))
+                    .or(self.course.objects.first())
+                    .copied()
                 else {
                     return;
                 };
                 self.xs.next_place = Some((o.a * 1024 + 1024, o.b * 1024 + 1024));
-                let name = sg_core::land::building_name(if (6..=14).contains(&o.kind) { o.kind } else { 7 });
+                let name = sg_core::land::building_name(if sg_core::facilities::needs_path(o.kind) { o.kind } else { 7 });
                 self.show_toast(&sg_core::lang::trf("STR_TOAST_NOT_OPERATIONAL", &[("BUILDING", &name)]));
             }
             "people" if first.is_some() => {

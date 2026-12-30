@@ -457,6 +457,9 @@ pub fn decode_image(d: &[u8]) -> Option<Rgba> {
     if d.len() >= 12 && &d[..4] == b"RIFF" && &d[8..12] == b"WEBP" {
         return decode_webp(d);
     }
+    if crate::recolour::is_made(d) {
+        return crate::recolour::decode(d);
+    }
     decode_png(d)
 }
 

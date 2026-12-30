@@ -91,8 +91,9 @@ docs/MODDING.md section 11), and the HD pack's upscale of the original is not. E
 |---|---|---|
 | Interface, info screens, heads, theme tiles | original PCX | pack PNG at ×scale, same on-screen size |
 | Terrain textures | original BMP/TGA, mipmapped | pack PNG at ×scale, mipmapped |
-| Buildings, trees, scenery, animals, water, bridges, flowers... | original FLC frames | pack frames at ×scale, mipmapped; colour variants recoloured from the pack's frames |
-| Golfers, celebrities, staff, bodies, sprite shadows | original, bilinear | original, bilinear (not upscaled, see below) |
+| Buildings, trees, scenery, animals, water, bridges, flowers, staff... | original FLC frames | pack frames at ×scale, mipmapped; colour variants recoloured from the pack's frames |
+| Golfers and celebrities | original, bilinear | pack frames at ×scale in each person's colours, mipmapped |
+| Body sheets, sprite shadows | original, bilinear | original, bilinear (not upscaled) |
 | Anti-aliasing | none | 4× MSAA (when the renderer can resolve multisampled targets) |
 | Texture filtering | bilinear | trilinear (mipmaps) for pack textures |
 
@@ -102,10 +103,17 @@ texture at the pack's resolution but reports the original size, so all drawing c
 units (texture coordinates are relative). Anything the pack lacks, or whose size does not match, loads the classic way.
 The code is in `crates/simgolf/src/hd.rs`.
 
+## With Enhanced graphics
+
+Both can be on: what Enhanced graphics make from the art (trees and buildings in the sun of the hour, the seasons' colours, lit
+windows, soft shadows) is made from the HD frames, or laid over them.
+
 ## Limitations
 
-- People (golfers, celebrities, staff) and the body sheets are recoloured per person from palettes at run time, so they
-  are not upscaled. They are drawn from the classic art with smooth filtering.
+- People are recoloured per person from palettes at run time, from one upscale in the file's own colours: each pixel is
+  given to the shirt, the trousers, the skin... it is nearest to, and takes that part's new colours there
+  (`sprites::recolour_big`). A golfer holding an umbrella is drawn from the classic art. A pack made before people were part
+  of it goes on working; Preferences then offers *Add golfers and staff to HD graphics...*, which makes only those.
 - The hole signposts, portraits and accomplishment snapshots stay classic.
 - A file loaded both with and without its key colour shows the pack's colours under the key (the classic magenta would
   show there instead). Some files contain both 255,0,255 and 248,0,248, and the pack treats both as transparent.

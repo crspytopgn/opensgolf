@@ -16,7 +16,15 @@ have them, or its own free graphics and sound if you don't. It runs on Windows, 
 <sub>Screenshot taken with the original SimGolf files (not included). More pictures on the
 [website](https://crspytopgn.github.io/opensgolf/).</sub>
 
-**New in 0.9: multiplayer (beta).** Weekly challenges, neighbours leagues and shared clubs where up to 4 people run one
+**New in 1.0, released on New Year's Eve 2026: Far-Flung Fairways, the free expansion.** Ten new worlds from the Swiss Alps to Kyoto, each with its own land,
+buildings, animals, golfers, music, challenge and course, and a World Tour to win. Get it with one click on the title menu.
+It is free; if you would like to give something back, [donate as much as you want](https://buymeacoffee.com/crspytopgn).
+
+![Four of the ten new worlds: Kyoto, Alice Springs, the Nile Valley and the Swiss Alps, with the free graphics](docs/images/expansion-worlds.jpg)
+
+**New here?** [Start with this short guide](docs/NEW_HERE.md). Something not working? See the [known issues](docs/KNOWN_ISSUES.md).
+
+**Multiplayer (beta).** Weekly challenges, neighbours leagues and shared clubs where up to 4 people run one
 course together. [How to play together](#multiplayer-beta).
 
 **🏆 This week's challenge:** everyone gets the same land and the same start, and one score to beat. A new challenge
@@ -304,7 +312,8 @@ builds (Flathub, F-Droid) do not include it. See [docs/PLAYING.md](docs/PLAYING.
 [![Support me on Ko-fi](https://img.shields.io/badge/Ko--fi-FF5E5B?style=for-the-badge&logo=kofi&logoColor=white)](https://ko-fi.com/crspytopgn)
 [![Sponsor on GitHub](https://img.shields.io/badge/Sponsor%20on%20GitHub-EA4AAA?style=for-the-badge&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/crspytopgn)
 
-Thank you to everyone who reports bugs, tests on their devices, draws art for the free set and shares the game, and to
+**Thank you** to puddin11, Sqwilly730 and Zjcompt for their code, to atanasiom and jakko13, who sent in more bug reports than
+anyone else, and to everyone who reports bugs, tests on their devices, draws art for the free set and shares the game, and to
 Sid Meier, Firaxis and the original SimGolf team for a game people still love twenty years on.
 
 ---

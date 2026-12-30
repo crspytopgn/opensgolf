@@ -181,6 +181,12 @@ pub struct Course {
     /// Highest upgrade level + 1 per object kind (0x5a8c38), and the same over operational objects (0x543ca0).
     pub level: [i32; 20],
     pub oper: [i32; 20],
+    /// The same two for the port's own kinds, 20 and 21 (crate::facilities); read all of them with `level_of` and `oper_of`.
+    /// Saved only where there are any, so that other saves stay as they were.
+    #[serde(default, skip_serializing_if = "no_levels")]
+    pub more_level: [i32; 2],
+    #[serde(default, skip_serializing_if = "no_levels")]
+    pub more_oper: [i32; 2],
     /// Landing counter per tile (0x53ea24).
     pub landing: Vec<i8>,
     /// Weed growth per tile (0x578804).
@@ -194,6 +200,10 @@ pub struct Course {
     /// Set from the club's extras each tick; saved only when on.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub curved: bool,
+}
+
+fn no_levels(l: &[i32; 2]) -> bool {
+    *l == [0; 2]
 }
 
 impl Default for Course {
@@ -214,6 +224,8 @@ impl Default for Course {
             property: 0,
             level: [0; 20],
             oper: [0; 20],
+            more_level: [0; 2],
+            more_oper: [0; 2],
             landing: vec![0; nn()],
             growth: vec![0; nn()],
             happy: vec![0; nn()],
@@ -303,12 +315,14 @@ impl Course {
         let joined = land.joined_objects();
         self.level = [0; 20];
         self.oper = [0; 20];
+        self.more_level = [0; 2];
+        self.more_oper = [0; 2];
         for (i, o) in self.objects.iter_mut().enumerate() {
             if o.kind < 0 {
                 continue;
             }
-            // Operational: joined to the clubhouse by path (kinds 0..5 and 17.. always count).
-            if all_joined || o.kind <= 5 || o.kind >= 17 || joined.get(i).copied().unwrap_or(false) {
+            // Operational: joined to the clubhouse by path (kinds 0..5 and 17..19 always count).
+            if all_joined || o.kind <= 5 || (17..20).contains(&o.kind) || joined.get(i).copied().unwrap_or(false) {
                 o.flags |= 0x40;
             } else {
                 o.flags &= !0x40;
@@ -321,6 +335,12 @@ impl Course {
                 if o.flags & 0x40 != 0 {
                     self.oper[k] = self.oper[k].max((o.sub + 1).min(99));
                 }
+            } else if crate::facilities::is_facility(o.kind) {
+                let k = o.kind as usize - crate::facilities::ORIGINAL_KINDS;
+                self.more_level[k] = self.more_level[k].max(o.sub + 1);
+                if o.flags & 0x40 != 0 {
+                    self.more_oper[k] = self.more_oper[k].max(o.sub + 1);
+                }
             }
         }
         if self.level[7] != 0 {
@@ -329,6 +349,15 @@ impl Course {
             self.oper[7] = 0;
         }
         self.refresh();
+    }
+
+    /// The highest level (upgrade + 1) standing of a kind, 0 for none; `oper_of` over those joined to the clubhouse.
+    pub fn level_of(&self, kind: i32) -> i32 {
+        self.level.iter().chain(&self.more_level).nth(kind.max(0) as usize).copied().unwrap_or(0)
+    }
+
+    pub fn oper_of(&self, kind: i32) -> i32 {
+        self.oper.iter().chain(&self.more_oper).nth(kind.max(0) as usize).copied().unwrap_or(0)
     }
 
     pub fn ty_at(&self, a: i32, b: i32) -> u8 {
@@ -391,6 +420,15 @@ impl Course {
             self.ty[i as usize]
         } else {
             t::OUT
+        }
+    }
+
+    /// The ground a resting ball is played off: `lie_flat`, but a ball that lies where the curved shore gives a land tile's
+    /// edge to the water is played off that tile's ground. No ball is ever played from under water (it is dropped first).
+    pub fn lie_played(&self, x: i32, y: i32) -> u8 {
+        match self.lie_flat(x, y) {
+            t::WATER if self.curved => self.tile_type(x, y),
+            ty => ty,
         }
     }
 
@@ -597,7 +635,7 @@ impl Course {
     pub fn object_edge(&self, kind: i32) -> i32 {
         let e = crate::data::buildings().get(kind as usize).map(|b| b.1).unwrap_or(1);
         if kind > 5 && kind != 7 {
-            e - 1 + self.level.get(kind as usize).copied().unwrap_or(0)
+            e - 1 + self.level_of(kind)
         } else {
             e
         }

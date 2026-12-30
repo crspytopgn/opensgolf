@@ -1,7 +1,8 @@
 //! Enhanced graphics' fireworks (docs/ENHANCED.md, "Fireworks"; the port's own, off by default): the club's big moments
 //! celebrated over the course. A hole-in-one sends a few rockets up over that green and showers it with confetti; the end
 //! of a tournament lights up the sky over the last green, for longer and in more colours when the player's pro won; the
-//! end of the club's year sets off a display over the clubhouse.
+//! end of the club's year sets off a display over the clubhouse. On the real 31 December and 1 January (today.rs) a course
+//! opens with a short display over its clubhouse and a "Happy New Year!".
 //!
 //! Only the look: nothing in the simulation knows about them. Everything is drawn here (glowing dots and small coloured
 //! paper pieces), placed in the world and projected like the fireflies (fx_night.rs), so a show stays over its green as
@@ -21,6 +22,8 @@ pub enum Moment {
     Tournament { won: bool },
     /// The end of the club's year.
     YearEnd,
+    /// The real New Year, as a course is opened.
+    NewYear,
 }
 
 /// A show going on: where (world x, z), when it began (the effects' clock), its moment and its own hash.
@@ -38,6 +41,10 @@ pub struct Show {
 pub struct FireworksState {
     shows: Vec<Show>,
     count: u32,
+    /// A course was just opened at New Year: its show starts with the first frame drawn.
+    new_year: bool,
+    /// That show waited for a message (a new course's welcome) to go first.
+    waited: bool,
     /// The test hook's show was started (SG_FX_FIREWORKS).
     hooked: bool,
 }
@@ -78,6 +85,16 @@ pub fn rockets(m: Moment) -> (u32, f32) {
         Moment::Tournament { won: false } => (10, 0.8),
         Moment::Tournament { won: true } => (24, 0.55),
         Moment::YearEnd => (16, 0.65),
+        Moment::NewYear => (22, 0.38),
+    }
+}
+
+/// How large a moment's bursts are, against the others': the New Year's are the only ones a player opens a course to.
+fn size(m: Moment) -> f32 {
+    if m == Moment::NewYear {
+        1.5
+    } else {
+        1.0
     }
 }
 
@@ -153,16 +170,82 @@ impl App {
         }
     }
 
+    /// A course was opened, a new one or a saved one: the last one's shows are over, and at New Year this one's is due.
+    pub(crate) fn fx_fireworks_opened(&mut self) {
+        let s = crate::fx::settings();
+        let due = s.enabled && s.fireworks && crate::today::month_day().is_some_and(crate::today::new_year);
+        let f = &mut self.fx.fireworks;
+        f.shows.clear();
+        f.new_year = due;
+        f.waited = false;
+    }
+
+    /// No New Year show for the course just opened (the quick save loaded again, in the middle of play).
+    pub(crate) fn fx_fireworks_not_due(&mut self) {
+        self.fx.fireworks.new_year = false;
+    }
+
+    /// The New Year show, when one is due: over the clubhouse, the camera brought to it when it is out of sight (a loaded
+    /// game keeps no camera of its own). It waits for a message to go, as a new course's welcome would cover the bursts, and
+    /// then leaves the camera where the player has it. Not in the course editor, nor in a replay.
+    fn fx_fireworks_new_year(&mut self) {
+        // (the welcome comes at game tick 0x20)
+        if self.fx.fireworks.new_year && (self.ticker.showing || self.game_tick <= 0x20) {
+            self.fx.fireworks.waited = true;
+            return;
+        }
+        if !std::mem::take(&mut self.fx.fireworks.new_year) || self.editor.is_some() || self.rec.replay.is_some() {
+            return;
+        }
+        self.fx_fireworks_clubhouse(Moment::NewYear);
+        if self.fx.fireworks.waited {
+            return;
+        }
+        let Some(&Show { x, z, .. }) = self.fx.fireworks.shows.last() else { return };
+        let (px, py) = self.fx_fireworks_screen([x, self.terrain.height_at(x, z), z]);
+        let (px, py) = (px / self.draw_w, py / self.draw_h);
+        // room above it for the bursts
+        if !(0.2..0.8).contains(&px) || !(0.4..0.85).contains(&py) {
+            self.cam_x = x;
+            self.cam_z = z;
+        }
+    }
+
+    /// Where a point of the course is on the screen (pixels from the top left).
+    fn fx_fireworks_screen(&self, [x, y, z]: [f32; 3]) -> (f32, f32) {
+        let m = self.mv;
+        let upp = self.upp.max(1e-6);
+        let ex = m[0] * x + m[4] * y + m[8] * z + m[12];
+        let ey = m[1] * x + m[5] * y + m[9] * z + m[13];
+        (ex / upp + self.draw_w * 0.5, self.draw_h * 0.5 - ey / upp)
+    }
+
+    /// "Happy New Year!" under the clubhouse and its bursts while the New Year show goes on (render.rs `draw_hud`), fading in and out.
+    pub(crate) fn draw_new_year(&self, g: &mut Gfx, s: &crate::ui::Screen) {
+        let now = self.fx.time;
+        let Some(show) = self.fx.fireworks.shows.iter().find(|s| s.moment == Moment::NewYear) else { return };
+        let (t, end) = (now - show.start, length(Moment::NewYear));
+        let a = smoothstep(0.6, 1.6, t) * (1.0 - smoothstep(end - 1.5, end, t));
+        if a <= 0.0 {
+            return;
+        }
+        let f = crate::ui::Fnt { face: crate::ui::Face::Klepto, px: 44.0 };
+        let text = sg_core::lang::tr("STR_HAPPY_NEW_YEAR");
+        s.put_centered_fit(g, f, 402.0, 383.0, 760.0, text, [0.05, 0.05, 0.2, 0.7 * a]);
+        s.put_centered_fit(g, f, 400.0, 380.0, 760.0, text, [1.0, 0.9, 0.5, a]);
+    }
+
     /// Whether a show is going on (fx_light.rs `fx_overlay` draws only then).
     pub(crate) fn fx_fireworks_on(&mut self) -> bool {
         self.fx_fireworks_hook();
+        self.fx_fireworks_new_year();
         let now = self.fx.time;
         self.fx.fireworks.shows.retain(|s| now - s.start < length(s.moment));
         !self.fx.fireworks.shows.is_empty()
     }
 
-    /// The test hook: SG_FX_FIREWORKS=ace|tournament|win|year starts that show once, SG_FX_FIREWORKS_AT=seconds into it
-    /// (for a still), over the first hole's pin (the clubhouse for the year's end).
+    /// The test hook: SG_FX_FIREWORKS=ace|tournament|win|year|newyear starts that show once, SG_FX_FIREWORKS_AT=seconds into it
+    /// (for a still), over the first hole's pin (the clubhouse for the year's end and the New Year).
     fn fx_fireworks_hook(&mut self) {
         if self.fx.fireworks.hooked {
             return;
@@ -178,6 +261,7 @@ impl App {
             }
             "tournament" => self.fx_fireworks_tournament(false),
             "win" => self.fx_fireworks_tournament(true),
+            "newyear" => self.fx_fireworks_clubhouse(Moment::NewYear),
             _ => self.fx_fireworks_clubhouse(Moment::YearEnd),
         }
         if let Some(s) = self.fx.fireworks.shows.get_mut(n) {
@@ -197,19 +281,11 @@ impl App {
             return;
         }
         let (w, h) = (self.draw_w, self.draw_h);
-        let m = self.mv;
-        let upp = self.upp.max(1e-6);
         let vscale = crate::ui::view_scale(w, h);
         let now = self.fx.time;
         let (sx, sy) = (2.0 / w, 2.0 / h);
-        // world to pixels (from the top left)
-        let screen = |x: f32, y: f32, z: f32| -> (f32, f32) {
-            let ex = m[0] * x + m[4] * y + m[8] * z + m[12];
-            let ey = m[1] * x + m[5] * y + m[9] * z + m[13];
-            (ex / upp + w * 0.5, h * 0.5 - ey / upp)
-        };
         // a world length in pixels (the zoom)
-        let px_per = 1.0 / upp;
+        let px_per = 1.0 / self.upp.max(1e-6);
         let mut glow: Vec<Vert> = Vec::new();
         let mut paper: Vec<Vert> = Vec::new();
         let blob = |v: &mut Vec<Vert>, x: f32, y: f32, r: f32, c: [f32; 4]| {
@@ -229,6 +305,8 @@ impl App {
             let t = now - s.start;
             let ground = self.terrain.height_at(s.x, s.z);
             let (n, gap) = rockets(s.moment);
+            let big = size(s.moment);
+            let dot_px = dot_px * big;
             for i in 0..n {
                 let r = |k: u32| unit(hash(&[s.seed, i, k]));
                 let launch = i as f32 * gap + 0.35 * gap * r(0);
@@ -237,7 +315,7 @@ impl App {
                     continue;
                 }
                 // where it bursts: up to two tiles off the show's spot, three to five tiles up
-                let (ox, oz) = ((r(1) - 0.5) * 3.0 * TILE_SIZE, (r(2) - 0.5) * 3.0 * TILE_SIZE);
+                let (ox, oz) = ((r(1) - 0.5) * 3.0 * big * TILE_SIZE, (r(2) - 0.5) * 3.0 * big * TILE_SIZE);
                 let top = ground + (3.0 + 2.0 * r(3)) * TILE_SIZE;
                 let col = COLOURS[(r(4) * COLOURS.len() as f32) as usize % COLOURS.len()];
                 // now and then a second colour mixed in
@@ -247,14 +325,14 @@ impl App {
                     // climbing, slowing near the top, with a short trail of sparks
                     let e = lt / CLIMB;
                     let y = ground + (top - ground) * (1.0 - (1.0 - e) * (1.0 - e));
-                    let (px, py) = screen(bx, y, bz);
+                    let (px, py) = self.fx_fireworks_screen([bx, y, bz]);
                     blob(&mut glow, px, py, dot_px * 2.6, [1.0, 0.85, 0.55, 0.30]);
                     blob(&mut glow, px, py, dot_px, [1.0, 0.95, 0.80, 0.95]);
                     for k in 1..6 {
                         let e2 = (lt - k as f32 * 0.05).max(0.0) / CLIMB;
                         let y2 = ground + (top - ground) * (1.0 - (1.0 - e2) * (1.0 - e2));
                         let jitter = (r(10 + k) - 0.5) * 0.12 * TILE_SIZE;
-                        let (qx, qy) = screen(bx + jitter, y2, bz);
+                        let (qx, qy) = self.fx_fireworks_screen([bx + jitter, y2, bz]);
                         blob(&mut glow, qx, qy, dot_px * 0.7, [1.0, 0.75, 0.40, 0.5 * (1.0 - k as f32 / 6.0)]);
                     }
                     continue;
@@ -263,12 +341,12 @@ impl App {
                 let bt = lt - CLIMB;
                 let fade = 1.0 - smoothstep(0.45 * BURST, BURST, bt);
                 let flash = 1.0 - smoothstep(0.0, 0.25, bt);
-                let (fx, fy) = screen(bx, top, bz);
+                let (fx, fy) = self.fx_fireworks_screen([bx, top, bz]);
                 if flash > 0.0 {
                     blob(&mut glow, fx, fy, 5.0 * TILE_SIZE * px_per * 0.35, [col[0], col[1], col[2], 0.25 * flash]);
                 }
                 let sparks = 36 + (r(7) * 24.0) as u32;
-                let reach = (1.2 + 0.9 * r(8)) * TILE_SIZE;
+                let reach = (1.2 + 0.9 * r(8)) * big * TILE_SIZE;
                 let at = |tt: f32, d: [f32; 3], sp: f32| -> [f32; 3] {
                     // thrown out fast and slowed by the air, falling more and more
                     let out = reach * sp * (1.0 - (-3.0 * tt).exp());
@@ -282,7 +360,7 @@ impl App {
                     for (k, lag) in [0.0f32, 0.07, 0.14].iter().enumerate() {
                         let tt = (bt - lag).max(0.0);
                         let p = at(tt, d, sp);
-                        let (px, py) = screen(p[0], p[1], p[2]);
+                        let (px, py) = self.fx_fireworks_screen([p[0], p[1], p[2]]);
                         if px < -40.0 || py < -40.0 || px > w + 40.0 || py > h + 40.0 {
                             continue;
                         }
@@ -316,7 +394,7 @@ impl App {
                         if ct < 0.5 { peak } else { (peak - (ct - 0.5) * (0.32 + 0.18 * r(5)) * TILE_SIZE).max(ground + 0.05 * TILE_SIZE) };
                     let out = spread * (ct / 0.8).min(1.0);
                     let sway = (ct * (2.0 + 2.0 * r(6)) + r(7) * TAU).sin() * 0.25 * TILE_SIZE;
-                    let (px, py) = screen(s.x + a.cos() * out + sway, y, s.z + a.sin() * out);
+                    let (px, py) = self.fx_fireworks_screen([s.x + a.cos() * out + sway, y, s.z + a.sin() * out]);
                     let landed = y <= ground + 0.06 * TILE_SIZE;
                     let al = 1.0 - smoothstep(life - 0.8, life, ct);
                     let c = COLOURS[(r(8) * COLOURS.len() as f32) as usize % COLOURS.len()];
@@ -354,7 +432,7 @@ mod tests {
         assert!(n(Moment::YearEnd) > n(Moment::Tournament { won: false }));
         assert!(n(Moment::Tournament { won: false }) > n(Moment::Ace));
         // every show ends, within half a minute
-        for m in [Moment::Ace, Moment::Tournament { won: false }, Moment::Tournament { won: true }, Moment::YearEnd] {
+        for m in [Moment::Ace, Moment::Tournament { won: false }, Moment::Tournament { won: true }, Moment::YearEnd, Moment::NewYear] {
             assert!(length(m) > 3.0 && length(m) < 30.0, "{m:?}");
         }
         assert!(length(Moment::Ace) >= CONFETTI);

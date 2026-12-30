@@ -70,7 +70,7 @@ impl App {
                 shadow: false,
                 frames: vec![Frame::Rgba(img)],
             };
-            self.sprites.push(GlSprite { s, tex: vec![None] });
+            self.sprites.push(GlSprite { s, tex: vec![None], world: false });
             self.sprites.len() - 1
         });
         self.sprite_index.insert(key, r);

@@ -257,7 +257,7 @@ impl App {
                 true
             }
             Action::Build { x, y, kind, design, turn, remove, style } => {
-                self.build_idx = (*kind).clamp(0, 19) as usize;
+                self.build_idx = (*kind).clamp(0, sg_core::land::BUILDINGS.len() as i32 - 1) as usize;
                 self.design = *design;
                 self.turn = *turn;
                 self.path_kind = *style;
@@ -265,7 +265,7 @@ impl App {
                 true
             }
             Action::Row { from, to, kind, design, turn, remove: _, style } => {
-                self.build_idx = (*kind).clamp(0, 19) as usize;
+                self.build_idx = (*kind).clamp(0, sg_core::land::BUILDINGS.len() as i32 - 1) as usize;
                 self.design = *design;
                 self.turn = *turn;
                 self.path_kind = *style;

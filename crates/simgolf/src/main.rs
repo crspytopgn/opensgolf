@@ -49,6 +49,7 @@ mod demolish;
 mod edges;
 mod editor;
 mod enhanced;
+mod expansion;
 mod extras;
 mod extras_ui;
 mod files_ui;
@@ -59,11 +60,14 @@ mod fx;
 mod fx_bake;
 mod fx_ball;
 mod fx_beyond_life;
+mod fx_bunker;
 mod fx_crowd;
 mod fx_dawn;
+mod fx_figure;
 mod fx_fireworks;
 mod fx_glsl;
 mod fx_heat;
+mod fx_hills;
 mod fx_lamplight;
 mod fx_life;
 mod fx_light;
@@ -74,10 +78,12 @@ mod fx_reflect;
 mod fx_relight;
 mod fx_shadow;
 mod fx_shafts;
+mod fx_smoke;
 mod fx_smooth;
 mod fx_stars;
 mod fx_storm;
 mod fx_tracks;
+mod fx_umbrella;
 mod fx_water;
 mod fx_wet;
 mod fx_winter;
@@ -86,6 +92,7 @@ mod gamepad;
 mod gfx;
 mod glass_ui;
 mod graphs;
+mod happenings_ui;
 mod hd;
 mod hd_make;
 mod height_pick;
@@ -103,12 +110,14 @@ mod iso;
 mod keys_ui;
 mod language;
 mod launcher;
+mod medals;
 mod member_panel;
 mod message_ui;
 mod mods_ui;
 #[cfg(feature = "multiplayer")]
 mod mp;
 mod net;
+mod options_ui;
 mod packart;
 mod panels_ui;
 mod paths_lamps;
@@ -130,6 +139,7 @@ mod guide;
 mod prefs_ui;
 mod pro_ui;
 mod profile_ui;
+mod ready_ui;
 mod records;
 mod render;
 mod replay;
@@ -152,7 +162,10 @@ mod tags_ui;
 mod tees;
 mod textsize;
 mod thoughts_ui;
+mod title_pack;
+mod today;
 mod touch;
+mod tour_ui;
 mod tourney_ui;
 mod ui;
 mod undo;
@@ -160,6 +173,7 @@ mod update;
 mod views;
 mod walk;
 mod walk_aim;
+mod walk_beds;
 mod walk_gl;
 mod walk_golfer;
 mod walk_ground;
@@ -544,6 +558,7 @@ fn load_art(app: &mut App, g: &mut Gfx) -> bool {
     let mut rects: Vec<(f32, f32, f32, f32)> = render::MENU_BTN.iter().map(|r| (r.x, r.y, r.w, r.h)).collect();
     rects.push((170.0, 190.0, 480.0, 165.0)); // the logo
     app.title_mo_parts = ui::split_overlay(g, &app.game_path("Interface/TitleMO.pcx"), &rects);
+    app.title_pack = title_pack::TitlePack::load(g);
     app.world_base = world.unwrap_or_default();
     app.diff_base = diff_base.unwrap_or_default();
     app.hud_art =
@@ -748,6 +763,14 @@ fn open_screen(app: &mut App, screen: Option<&str>) {
         }
         Some("golfers") if app.ui_ok => app.panel = 4,
         Some("review") if app.ui_ok => app.open_review(),
+        // SG_MEDAL=start or won: the World Challenge page as it opens by itself (medals.rs)
+        Some("medal") if app.ui_ok => app.open_medal(match std::env::var("SG_MEDAL").as_deref() {
+            Ok("start") => Some(medals::News::Start),
+            Ok("won") => Some(medals::News::Won),
+            _ => None,
+        }),
+        // the World Tour's page (tour_ui.rs test_tour)
+        Some("tour") if app.ui_ok => app.test_tour(),
         Some("challenges") if app.ui_ok => {
             app.open_challenges();
             // test hook: SG_CHALLENGES=0,5 takes those challenges on (challenges.rs)
@@ -939,7 +962,7 @@ fn panel_test_hooks(app: &mut App) {
     if let Some(k) = std::env::var("SG_BUILD").ok().and_then(|v| v.parse::<usize>().ok()) {
         app.edit = true;
         app.tool = 4;
-        app.build_idx = k.min(19);
+        app.build_idx = k.min(sg_core::land::BUILDINGS.len() - 1);
         app.arm_design(app.build_idx as i32);
         if let Some(d) = std::env::var("SG_DESIGN").ok().and_then(|v| v.parse::<i32>().ok()) {
             app.design = Some((app.build_idx as i32, d));
@@ -1068,12 +1091,15 @@ fn apply_edit_spec(app: &mut App, spec: &str) {
                     }
                 }
             }
-            b'b' if item.len() > 2 && (3..=4).contains(&v.len()) => {
-                app.build_idx = at(2).clamp(0, 19) as usize;
-                if v.len() == 4 {
+            b'b' if item.len() > 2 && (3..=5).contains(&v.len()) => {
+                // (a fifth value is the quarter turns Tab would have given it, the design then -1 for none)
+                app.build_idx = at(2).clamp(0, sg_core::land::BUILDINGS.len() as i32 - 1) as usize;
+                if v.len() >= 4 && at(3) >= 0 {
                     app.design = Some((app.build_idx as i32, at(3)));
                 }
+                app.turn = at(4) & 3;
                 app.edit_building(at(0), at(1), false);
+                app.turn = 0;
                 println!(
                     "building {} at {},{}: {} objects, toast '{}', cash {}",
                     sg_core::land::building_name(app.build_idx as i32),
@@ -1176,7 +1202,10 @@ fn apply_edit_spec(app: &mut App, spec: &str) {
                 // shows the aim; j:0,3 leaves the aiming to the player)
                 let ui = std::mem::replace(&mut app.ui_ok, false);
                 // j:1,a,1 brings a challenge first (famous pro 0), so a match can be scripted on any course
-                if at(0) == 1 && v.len() >= 3 && at(2) == 1 && !app.club.pros.is_empty() {
+                // j:1,a,2 has a world's star pro bring it (sg_core::worldfolk)
+                if at(0) == 1 && v.len() >= 3 && at(2) == 2 && app.club.rival.is_some() {
+                    app.club.call_rival();
+                } else if at(0) == 1 && v.len() >= 3 && at(2) == 1 && !app.club.pros.is_empty() {
                     app.club.game |= sg_core::pro::CHALLENGE;
                     app.club.challenge_pro = 0;
                 }
@@ -1330,6 +1359,11 @@ fn apply_edit_spec(app: &mut App, spec: &str) {
                     11 => popup_ui::PopupKind::PrefsMore,
                     // M:12 Report a problem's box (bugreport.rs)
                     12 => popup_ui::PopupKind::Report,
+                    // M:13 the Options page, M:14 More options and its two boxes (options_ui.rs)
+                    13 => popup_ui::PopupKind::Options,
+                    14 => popup_ui::PopupKind::OptionsMore,
+                    15 => popup_ui::PopupKind::OptionsHelpers,
+                    16 => popup_ui::PopupKind::OptionsMouse,
                     _ => popup_ui::PopupKind::LandOffer,
                 };
                 if kind == popup_ui::PopupKind::Report {
@@ -1391,10 +1425,20 @@ fn apply_edit_spec(app: &mut App, spec: &str) {
                 );
             }
             b'F' if v.len() >= 2 => app.club.holes[at(0).clamp(0, 19) as usize].flags = at(1) as u32,
-            // test hook: the landmarks the club owns and those it may place free (bit masks by type)
+            // test hook: the landmarks the club owns and those it may place free (bit masks by type); a third value unlocks that
+            // many buildings (22 for all), a fourth opens copies of hole 1 up to that many holes (10 for upgrades)
             b'K' if v.len() >= 2 => {
                 app.club.landmarks_owned = at(0) as u32;
                 app.club.free_landmarks = at(1) as u32;
+                if v.len() > 2 {
+                    app.club.unlocked = at(2).clamp(0, 30);
+                }
+                for h in 1..=at(3).clamp(0, 18) as usize {
+                    if app.club.holes[h].par == 0 {
+                        app.club.holes[h] = app.club.holes[1].clone();
+                        app.club.next_hole = h as i32 + 1;
+                    }
+                }
             }
             // test hook: the board's debt counter and the cash in units
             b'D' if item.len() > 2 && v.len() >= 2 => {
@@ -1423,7 +1467,7 @@ fn apply_edit_spec(app: &mut App, spec: &str) {
             b'W' if item.len() > 2 && v.len() >= 5 => {
                 // drag to place (build_tools.rs): a row of kind `kind` W:x0,y0,x1,y1,kind through the one-click placement,
                 // then what it cost (whatever the extra's tick)
-                app.build_idx = at(4).clamp(0, 19) as usize;
+                app.build_idx = at(4).clamp(0, sg_core::land::BUILDINGS.len() as i32 - 1) as usize;
                 app.ensure_land();
                 app.sync_course();
                 let tiles = app.row_area((at(0), at(1)), (at(2), at(3)));
@@ -1793,10 +1837,14 @@ impl Stage {
                     "scenarios" => app.open_scenarios(),
                     // Mods... from the title menu (content.rs)
                     "content-title" => app.open_content_from_title(),
-                    // Extras... from the title menu (extras_ui.rs)
+                    // Options... from the title menu (options_ui.rs), and the Extras box over it
+                    "options-title" => {
+                        app.screen = Screen::Menu;
+                        app.open_options_from_title();
+                    }
                     "extras-title" => {
                         app.screen = Screen::Menu;
-                        app.open_extras_from_title();
+                        app.open_popup(popup_ui::PopupKind::Extras);
                     }
                     "land" => app.open_land_screen(),
                     // the launcher (launcher.rs), over the title menu
@@ -1808,12 +1856,17 @@ impl Stage {
             }
         }
         if let Some(name) = &o.property {
-            let k = name.parse::<usize>().ok().filter(|&k| k < 16).or_else(|| {
-                let n = name.to_lowercase();
-                sg_core::data::properties()
-                    .iter()
-                    .position(|p| [sg_core::lang::en(p.name_key), p.name()].iter().any(|s| s.to_lowercase().starts_with(&n)))
-            });
+            let k = name
+                .parse::<usize>()
+                .ok()
+                .filter(|&k| !sg_core::data::property_id(k).is_empty())
+                .or_else(|| sg_core::data::property_index(name))
+                .or_else(|| {
+                    let n = name.to_lowercase();
+                    sg_core::data::properties()
+                        .iter()
+                        .position(|p| [sg_core::lang::en(p.name_key), p.name()].iter().any(|s| s.to_lowercase().starts_with(&n)))
+                });
             let Some(k) = k else {
                 eprintln!("error: unknown property {name}");
                 std::process::exit(1)
@@ -1837,6 +1890,7 @@ impl Stage {
                 app.econ.cash = c;
             }
             open_screen(&mut app, o.screen.as_deref());
+            app.test_tour_play(&mut g);
             // SG_WORLD_MOVE=prop[,bits]: the game's extras set to `bits` (as if ticked in the game), then the club moves to
             // property `prop` as F6's world map moves it
             if let Some(v) = std::env::var("SG_WORLD_MOVE").ok().map(|s| ints(&s)).filter(|v| !v.is_empty()) {
@@ -1846,7 +1900,7 @@ impl Stage {
                 app.world_move = true;
                 app.course_size = sg_core::mapsize::n();
                 app.deal_offer(app.econ.sandbox);
-                app.move_to_property(&mut g, v[0].clamp(0, 15) as usize);
+                app.move_to_property(&mut g, v[0].clamp(0, sg_core::data::PROPERTY_SLOTS as i32 - 1) as usize);
             }
         }
         if o.editor && o.property.is_none() && o.edit_scenario.is_none() && app.ui_ok {
@@ -1904,6 +1958,7 @@ impl Stage {
             println!("loaded game {} at tick {}", f.display(), app.game_tick);
             open_screen(&mut app, o.screen.as_deref());
         }
+        let on_expansion = app.expansion_after_restart();
         // started again on a saved game's content packs (content_profiles.rs): that game is loaded now
         if let Some(f) = gamefiles::take_load_after_restart() {
             match app.load_game(&mut g, &f) {
@@ -2068,7 +2123,7 @@ impl Stage {
         let launcher_forced = o.screen.as_deref() == Some("launcher") || launcher::forced_by_env();
         let still = o.png_out.is_some() || o.time != 0.0 || o.screen.is_some();
         if (app.screen == Screen::Menu || launcher_forced)
-            && (!o.play || launcher_forced)
+            && (!(o.play || on_expansion) || launcher_forced)
             && launcher::decide(&welcome::settings_at_start(), still, launcher_forced)
         {
             app.open_launcher(true, launcher_forced);
@@ -2167,6 +2222,10 @@ impl Stage {
             }
             return;
         }
+        if options_ui::is_options(kind) {
+            self.options_choice(kind, r);
+            return;
+        }
         // the commissioner's question answered No, Esc or a click outside: with the Keep the land offer extra the approval
         // waits for the Information menu's Buy land line
         if kind == popup_ui::PopupKind::LandOffer && r != Some(0) {
@@ -2196,6 +2255,7 @@ impl Stage {
             PopupKind::Info if line == tr("STR_MENU_INFO_LANDING_MAP") => self.app.toggle_landing_map(),
             PopupKind::Info if line == tr("STR_MENU_INFO_HEIGHT_VIEW") => self.app.toggle_height_view(),
             PopupKind::Info if line == tr("STR_MENU_INFO_REVIEW") => self.app.open_review(),
+            PopupKind::Info if line == tr("STR_MENU_INFO_MEDAL") => self.app.open_medal(None),
             PopupKind::Info if line == tr("STR_MENU_INFO_CHALLENGES") => self.app.open_challenges(),
             PopupKind::Info if line == tr("STR_MENU_INFO_HOLE_COMMENTS") => self.app.open_hole_comments(),
             PopupKind::Info if line == tr("STR_MENU_INFO_GRAPHS") => self.app.open_graphs(),
@@ -2237,7 +2297,7 @@ impl Stage {
             // the Cheats box's Done (cheats_ui.rs; the cheats themselves are used while it stays open)
             PopupKind::Cheats => {}
             // answered above
-            PopupKind::Support | PopupKind::Welcome | PopupKind::WhatsNew => {}
+            PopupKind::Support | PopupKind::Welcome | PopupKind::WhatsNew | PopupKind::Options | PopupKind::OptionsMore => {}
             PopupKind::QuickLoad => {
                 if k == 0 {
                     self.app.quick_load(&mut self.g);
@@ -2276,9 +2336,13 @@ impl Stage {
                     self.app.prefs_stack.clear();
                     self.app.open_popup(PopupKind::Prefs);
                 }
-                6 => self.app.save_championship_course(),
-                7 => self.app.open_popup(PopupKind::Retire),
-                8 if extras::sharing() => self.app.share_course(),
+                popup_ui::SYSTEM_OPTIONS => {
+                    self.app.prefs_stack.clear();
+                    self.app.open_popup(PopupKind::Options);
+                }
+                7 => self.app.save_championship_course(),
+                8 => self.app.open_popup(PopupKind::Retire),
+                9 if extras::sharing() => self.app.share_course(),
                 _ => {}
             },
             // Report a problem's OK (bugreport.rs): the screenshot of the screen under the box, then the form and the files
@@ -2343,7 +2407,12 @@ impl Stage {
             }
             // Preferences and its boxes (prefs_ui.rs): the ticks are put in use (as with OK), then the line chosen does its
             // thing
-            PopupKind::Prefs | PopupKind::PrefsGraphics | PopupKind::PrefsFiles | PopupKind::PrefsMore => {
+            PopupKind::Prefs
+            | PopupKind::PrefsGraphics
+            | PopupKind::PrefsFiles
+            | PopupKind::PrefsMore
+            | PopupKind::OptionsHelpers
+            | PopupKind::OptionsMouse => {
                 self.apply_pref_ticks(&items, checks);
                 if let Some(&line) = items.get(k) {
                     self.prefs_line(kind, line);
@@ -2498,6 +2567,95 @@ impl Stage {
         }
     }
 
+    /// The Extras box on page `page`, from the box `from`, which it goes back to when done.
+    fn open_extras_page(&mut self, from: popup_ui::PopupKind, page: u8) {
+        self.app.open_prefs_child(from, popup_ui::PopupKind::Extras);
+        if let Some(p) = self.app.popup.as_mut() {
+            p.set_page(page);
+        }
+    }
+
+    /// What a click (or a key) on the Options page or More options does (options_ui.rs). A choice is in use at once and the
+    /// page stays; the rest opens a box that comes back to the page.
+    fn options_choice(&mut self, kind: popup_ui::PopupKind, r: popup_ui::PopupResult) {
+        use options_ui::{Item, Look, Opens, Sound};
+        use popup_ui::PopupKind;
+        // Esc or a click outside: one page back
+        let Some(k) = r else {
+            self.app.close_popup();
+            return;
+        };
+        let Some(&(item, _)) = self.app.options_layout(kind).items.get(k) else { return };
+        self.app.ui_sound(0x18);
+        let now = self.app.options_model();
+        let open = |st: &mut Self, to: Opens| {
+            st.app.close_popup();
+            match to {
+                Opens::Box(b) => st.app.open_prefs_child(kind, b),
+                Opens::Page(p) => st.open_extras_page(kind, p),
+            }
+        };
+        match item {
+            Item::Back => return self.app.close_popup(),
+            Item::Ok => {
+                self.app.prefs_stack.clear();
+                return self.app.close_popup();
+            }
+            Item::Find => {
+                self.app.pref_query.clear();
+                return open(self, Opens::Box(PopupKind::Search));
+            }
+            Item::More => return open(self, Opens::Box(PopupKind::OptionsMore)),
+            Item::Group(g) => return open(self, options_ui::GROUPS[g].2),
+            _ if now.chosen(item) => return,
+            Item::Play(_) | Item::OwnMix => {
+                let p = if let Item::Play(p) = item { p } else { extras_ui::Preset::Custom };
+                let (mut e, mut ui) = (self.app.extras_shown(), extras::settings());
+                extras_ui::remember_custom(&e, &ui);
+                if p.apply(&mut e, &mut ui, extras_ui::custom_mix()) {
+                    self.apply_extras(e, ui);
+                }
+            }
+            Item::Graphics(look) => {
+                let mut enh = enhanced::settings();
+                enh.enabled = look != Look::Classic;
+                if self.app.switch_hd(&mut self.g, look == Look::Hd) {
+                    self.app.ui_ok &= load_art(&mut self.app, &mut self.g);
+                }
+                if self.app.apply_enhanced(&mut self.g, enh) {
+                    self.app.ui_ok &= load_art(&mut self.app, &mut self.g);
+                }
+            }
+            Item::Beyond(v) => {
+                let ui = extras_ui::with_beyond(&extras::settings(), v);
+                extras::set(ui);
+                extras::save(&ui);
+            }
+            #[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
+            Item::FullScreen(on) => {
+                self.fullscreen = on;
+                self.app.full_screen = on;
+                miniquad::window::set_fullscreen(on);
+                launcher::save_window(on, None);
+            }
+            #[cfg(any(target_arch = "wasm32", target_os = "android"))]
+            Item::FullScreen(_) => {}
+            Item::Text(p) => textsize::save(p),
+            Item::Sound(v) => {
+                self.set_sound(v != Sound::Off);
+                if v != Sound::Off {
+                    self.app.set_title_music(v == Sound::On);
+                }
+            }
+            Item::Keys(p) => controls::choose(p),
+        }
+        // the item stays lit where it is now (a mix of the player's own may have added one)
+        let at = self.app.options_layout(kind).items.iter().position(|i| i.0 == item);
+        if let Some(p) = self.app.popup.as_mut() {
+            p.sel = at;
+        }
+    }
+
     /// A line of Preferences or one of its boxes that does something (`from` the box it is in).
     fn prefs_line(&mut self, from: popup_ui::PopupKind, line: prefs_ui::Line) {
         use popup_ui::PopupKind;
@@ -2508,6 +2666,7 @@ impl Stage {
             Line::GameFiles => self.app.open_prefs_child(from, PopupKind::PrefsFiles),
             Line::More => self.app.open_prefs_child(from, PopupKind::PrefsMore),
             Line::EnhancedSettings => self.app.open_prefs_child(from, PopupKind::Enhanced),
+            Line::Page(p) => self.open_extras_page(from, p),
             // Search on no words
             Line::Search => {
                 self.app.pref_query.clear();
@@ -2520,13 +2679,21 @@ impl Stage {
             }
             Line::Content | Line::Mods => {
                 self.app.prefs_stack.push(from);
-                self.app.open_content();
+                if self.app.on_title() {
+                    self.app.open_content_from_title();
+                } else {
+                    self.app.open_content();
+                }
             }
             // "Use my SimGolf files..." (gamefiles.rs) and Check for updates now (update.rs) answer in a box over the game
             Line::Files => {
                 self.app.prefs_stack.clear();
                 if let Some((a, _)) = self.app.files_option() {
-                    self.app.files_action_in_game(a);
+                    if self.app.on_title() {
+                        self.app.files_action(a);
+                    } else {
+                        self.app.files_action_in_game(a);
+                    }
                 }
             }
             Line::UpdateNow => {
@@ -2928,9 +3095,17 @@ impl Stage {
             if app.mods_button().has(vx, vy) {
                 hit = content::TITLE_HOVER;
             }
-            // the port's own: "Extras..." (extras_ui.rs)
+            // the port's own: "Options..." (extras_ui.rs)
             if app.extras_button().has(vx, vy) {
                 hit = extras_ui::TITLE_HOVER;
+            }
+            // the port's own: the expansion (expansion.rs)
+            if app.expansion_button().is_some_and(|r| r.has(vx, vy)) {
+                hit = expansion::TITLE_HOVER;
+            }
+            // the port's own: the World Tour (tour_ui.rs)
+            if app.tour_button().is_some_and(|r| r.has(vx, vy)) {
+                hit = tour_ui::TITLE_HOVER;
             }
             // the port's own: "This week's challenge" (mp/title.rs)
             #[cfg(feature = "multiplayer")]
@@ -2997,10 +3172,11 @@ impl Stage {
                     app.screen = Screen::Property;
                     app.hover = -1;
                 }
-                1 | 4 => {
+                1 | 4 | tour_ui::TITLE_HOVER => {
                     // Start New Game and Play a Championship ask for the difficulty first (0x43a400)
                     app.sandbox_choice = hit == 2;
-                    app.title.champ_pending = hit == 4;
+                    app.tour.pending = hit == tour_ui::TITLE_HOVER;
+                    app.title.champ_pending = hit == 4 || app.tour.pending;
                     app.screen = Screen::Difficulty;
                     app.hover = -1;
                 }
@@ -3018,7 +3194,8 @@ impl Stage {
                 editor::EDITOR_HOVER => app.open_editor_start(),
                 welcome::DISCORD_HOVER => app.open_discord(),
                 content::TITLE_HOVER => app.open_content_from_title(),
-                extras_ui::TITLE_HOVER => app.open_extras_from_title(),
+                extras_ui::TITLE_HOVER => app.open_options_from_title(),
+                expansion::TITLE_HOVER => app.expansion_click(),
                 #[cfg(feature = "multiplayer")]
                 mp::title::HOVER => app.open_weekly_from_title(),
                 _ => quit_game(app),
@@ -3361,7 +3538,7 @@ impl Stage {
         let app = &mut self.app;
         // black behind everything: the exe fills the frame with colour 0x80000000 before Terrain::render (0x4498a0), and the
         // land outside the property (type 20) is not drawn, so it shows black
-        // (or the Beyond your land line's haze, beyond.rs, which then needs no layer of its own)
+        // (or the Outside your land line's haze, beyond.rs, which then needs no layer of its own)
         app.beyond.cleared = app.beyond.clear.filter(|_| crate::extras::land_beyond());
         let back = app.beyond.cleared.map_or([0.0; 3], |c| [c[0], c[1], c[2]]);
         let clear = || PassAction::clear_color(back[0], back[1], back[2], 1.0);
@@ -3408,7 +3585,14 @@ impl Stage {
         let title_page = app.ui_ok
             && matches!(
                 app.screen,
-                Screen::Files | Screen::Themes | Screen::Credits | Screen::Menu | Screen::Property | Screen::Difficulty | Screen::Scenarios
+                Screen::Files
+                    | Screen::Themes
+                    | Screen::Credits
+                    | Screen::Menu
+                    | Screen::Property
+                    | Screen::Difficulty
+                    | Screen::Scenarios
+                    | Screen::Tour
             )
             || over_title;
         if title_page && enhanced::widescreen() {
@@ -3425,6 +3609,8 @@ impl Stage {
             app.draw_title_screen(&mut self.g);
         } else if app.screen == Screen::Menu && app.ui_ok {
             app.draw_menu(&mut self.g);
+        } else if app.screen == Screen::Tour && app.ui_ok {
+            app.draw_tour(&mut self.g);
         } else if over_title {
             app.draw_menu(&mut self.g);
             ui::set_face(None);
@@ -3576,6 +3762,7 @@ impl Stage {
                 Screen::Graphs => app.draw_graphs(&mut self.g),
                 Screen::Review => app.draw_review(&mut self.g),
                 Screen::Challenges => app.draw_challenges(&mut self.g),
+                Screen::Medal => app.draw_medal(&mut self.g),
                 Screen::Profile => {
                     app.draw_profile(&mut self.g);
                     app.draw_rename(&mut self.g);
@@ -3632,7 +3819,14 @@ impl Stage {
         // any screen of a game in progress will do: the grab draws the course alone
         if matches!(
             self.app.screen,
-            Screen::Menu | Screen::Scenarios | Screen::Difficulty | Screen::Property | Screen::Files | Screen::Themes | Screen::Credits
+            Screen::Menu
+                | Screen::Scenarios
+                | Screen::Difficulty
+                | Screen::Property
+                | Screen::Files
+                | Screen::Themes
+                | Screen::Credits
+                | Screen::Tour
         ) || !self.app.ui_ok
         {
             return;
@@ -3849,6 +4043,11 @@ impl Stage {
             // the pointer is tested against the interface as last drawn
             self.draw_frame(None);
         }
+        // SG_GLOBE=N,x,y: the pointer at (x, y) on the world map, its globe N pictures on its way to the Americas (world_ui.rs)
+        if let Some(v) = std::env::var("SG_GLOBE").ok().map(|v| ints(&v)).filter(|v| v.len() == 3) {
+            self.app.info.world_west = v[0] as u32;
+            self.mouse_motion_event(v[1] as f32, v[2] as f32);
+        }
         // SG_SHOWCASE=T: the showcase fly-over, T seconds in (showcase.rs)
         self.app.showcase_test_hook();
         // SG_TOUCH and SG_TAP: the touch layer's buttons and taps (touch.rs)
@@ -3912,6 +4111,7 @@ impl Stage {
 impl EventHandler for Stage {
     fn update(&mut self) {
         sysdiag::part(None);
+        self.app.full_screen = self.fullscreen;
         // macOS: the last frame's autoreleased Cocoa objects go (autorelease.rs)
         #[cfg(target_os = "macos")]
         autorelease::next_frame();
@@ -3949,6 +4149,7 @@ impl EventHandler for Stage {
         self.app.extras_test_hook();
         // "Use my SimGolf files...": a .zip being unpacked or a folder being copied (gamefiles.rs)
         self.app.poll_import();
+        self.app.poll_expansion();
         // "Make HD graphics from my SimGolf files..." under way, and HD switched on once the pack is made (hd_make.rs)
         // Remove HD graphics' OK: Classic again, then the pack deleted (hd_make.rs)
         if std::mem::take(&mut self.app.hd.remove_pending) {
@@ -4017,7 +4218,7 @@ impl EventHandler for Stage {
         if app.high_ground_on != crate::extras::high_ground() {
             app.dirty = true;
         }
-        // so was the Beyond your land line's blurred land (beyond.rs)
+        // so was the Outside your land line's blurred land (beyond.rs)
         if app.beyond.built != crate::extras::land_beyond() {
             app.dirty = true;
         }
@@ -4160,6 +4361,7 @@ impl EventHandler for Stage {
                         | Screen::Files
                         | Screen::Themes
                         | Screen::Credits
+                        | Screen::Tour
                 )
             {
                 self.take_snapshot();
@@ -4192,7 +4394,7 @@ impl EventHandler for Stage {
             #[cfg(not(feature = "multiplayer"))]
             let mp_wait = false;
             // (and Find more's index or download, for a while: content.rs)
-            let net_wait = self.app.content_busy() && self.frames < 900;
+            let net_wait = (self.app.content_busy() || self.app.expansion_busy()) && self.frames < 900;
             if self.frames >= 2 && !gamefiles::importing() && !mp_wait && !net_wait {
                 // SG_FX_BENCH=N: the frame time over N frames drawn offscreen (Classic or with the effects), for measuring
                 if let Some(n) = std::env::var("SG_FX_BENCH").ok().and_then(|v| v.parse::<u32>().ok()) {
@@ -4288,6 +4490,9 @@ impl EventHandler for Stage {
         if self.app.screen != Screen::Play && self.app.ui_ok {
             if matches!(self.app.screen, Screen::Menu | Screen::Difficulty | Screen::Property) {
                 self.menu_pointer(x, y, false);
+            } else if self.app.screen == Screen::Tour {
+                let (vx, vy) = self.app.view.to_virtual(x, y);
+                self.app.tour_pointer(vx, vy, false);
             } else if matches!(self.app.screen, Screen::Files | Screen::Themes | Screen::Credits) {
                 let (vx, vy) = self.app.view.to_virtual(x, y);
                 self.app.title_pointer(vx, vy, false);
@@ -4501,6 +4706,9 @@ impl EventHandler for Stage {
                 if !(button == MouseButton::Left && self.app.hole_stats_click(vx, vy)) {
                     self.app.screen = Screen::Report;
                 }
+            } else if self.app.screen == Screen::Tour {
+                let (vx, vy) = self.app.view.to_virtual(x, y);
+                self.app.tour_pointer(vx, vy, button == MouseButton::Left);
             } else if matches!(self.app.screen, Screen::Files | Screen::Themes | Screen::Credits) {
                 let (vx, vy) = self.app.view.to_virtual(x, y);
                 if button == MouseButton::Left {
@@ -4559,6 +4767,7 @@ impl EventHandler for Stage {
                     | Screen::BestScores
                     | Screen::Top10
                     | Screen::Goals
+                    | Screen::Medal
             ) {
                 self.app.close_info();
             } else if self.app.screen == Screen::Skills {
@@ -4628,6 +4837,14 @@ impl EventHandler for Stage {
             return;
         }
         if ui_ok && button == MouseButton::Left && self.app.strip_click(vx, vy) {
+            return;
+        }
+        // a golfer held by the card's Move/Eject takes the next click on the course, before any tool in hand (0x41e375 tests
+        // it first) and before the player's own pro waiting for his aim
+        if button == MouseButton::Left && self.app.golfer_held() {
+            if let Some((hx, hz)) = self.app.pick_ground(x, y) {
+                self.app.course_click(hx, hz);
+            }
             return;
         }
         // the measuring tape takes a click on the course; a right click ends a rectangle under way (build_tools.rs)
@@ -5030,6 +5247,8 @@ impl Stage {
                 if !app.hole_stats_key(k) {
                     app.screen = Screen::Report;
                 }
+            } else if app.screen == Screen::Tour {
+                app.tour_key(k);
             } else if matches!(app.screen, Screen::Files | Screen::Themes | Screen::Credits) {
                 app.title_key(k);
             } else if app.screen == Screen::Pair {
@@ -5049,6 +5268,7 @@ impl Stage {
                     | Screen::BestScores
                     | Screen::Top10
                     | Screen::Goals
+                    | Screen::Medal
             ) {
                 app.close_info();
             } else if app.screen == Screen::Content {
@@ -5078,6 +5298,8 @@ impl Stage {
                     }
                     app.world_move = false;
                     app.screen = Screen::Play;
+                } else if app.screen == Screen::Property && app.info.world_ready.take().is_some() {
+                    // the question about a ready-made course is put away (ready_ui.rs)
                 } else {
                     app.screen = Screen::Menu;
                 }
