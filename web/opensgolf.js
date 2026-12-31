@@ -1701,6 +1701,35 @@ async function sgLoadFolder(fileList) {
     await sgUse(entries);
 }
 
+// A worker running web/files.js, by the address the page loaded it from (its version in it, and kept for offline play).
+function sgMakeWorker() {
+    const own = document.querySelector('script[src^="files.js"]');
+    return own && typeof Worker !== "undefined" ? new Worker(own.src) : null;
+}
+// sgUnzip, sgUn7z and sgZipRead away from the page, so that it never stands still (web/files.js sgWorkerJob).
+async function sgUnzipAway(blob, onEntry, skipped, list, stat) {
+    if (!await sgInWorker(sgMakeWorker, { kind: "zip", blob, list }, onEntry, skipped, stat)) await sgUnzip(blob, onEntry, skipped, list, stat);
+}
+async function sgUn7zAway(blob, onEntry, skipped, stat) {
+    if (!await sgInWorker(sgMakeWorker, { kind: "7z", blob }, onEntry, skipped, stat)) await sgUn7z(blob, onEntry, skipped, stat);
+}
+async function sgZipReadAway(blob, entry) {
+    let out = null;
+    const skipped = [];
+    if (!await sgInWorker(sgMakeWorker, { kind: "entry", blob, entry }, (name, bytes) => { out = bytes; }, skipped, {})) return sgZipRead(blob, entry);
+    return skipped.length ? skipped[0][1] : out;
+}
+
+// An archive with no game folder in it, answered from its list of files ({ name }), before anything is unpacked.
+const SG_DISC_HELP = "That disc image format cannot be read (only an .iso, or a Mac's .cdr). The SimGolf installation folder, or a .zip of it, works too.";
+async function sgNoGame(list) {
+    const has = re => list.some(e => re.test(e.name));
+    if (has(/\.(iso|cdr)$/i)) sgStatus("That archive holds a CD image. Unpack it on your computer, then pick the .iso here.");
+    else if (list.some(e => !/\.dmg$/i.test(e.name) && sgDiscImage(e.name, e.usize || e.size))) sgStatus(SG_DISC_HELP);
+    else if (has(/\.(zip|7z|rar)$/i)) sgStatus("That archive holds another archive. Unpack it on your computer, then pick the one inside, or the SimGolf folder.");
+    else await sgUse(list.map(e => [e.name, null]));
+}
+
 async function sgLoadZip(file) {
     if (!file) return;
     if (/\.dmg$/i.test(file.name)) {
@@ -1713,7 +1742,7 @@ async function sgLoadZip(file) {
         return;
     }
     if (/\.(bin|cue|img|mdf|nrg)$/i.test(file.name)) {
-        sgStatus("That disc image format cannot be read (only an .iso, or a Mac's .cdr). The SimGolf installation folder, or a .zip of it, works too.");
+        sgStatus(SG_DISC_HELP);
         return;
     }
     // other archives, known by their first bytes: a .7z is read here (web/files.js sgUn7z), RAR is not
@@ -1737,11 +1766,17 @@ async function sgLoadZip(file) {
         return;
     }
     if (await sgZipCd(file, list)) return;
+    if (sgRootOf(list.filter(e => !sgSkip(e.name.toLowerCase())).map(e => e.name)) === null) {
+        await sgNoGame(list);
+        return;
+    }
+    // a CD image beside the game folder is not unpacked
+    list = list.filter(e => !sgDiscImage(e.name, e.usize));
     const entries = [];
     const skipped = [];
     const stat = {};
     try {
-        await sgUnzip(file, async (name, bytes, i, n) => {
+        await sgUnzipAway(file, async (name, bytes, i, n) => {
             entries.push([name, bytes]);
             if (i % 10 === 0) sgProgress("Unpacking your game files", i + 1, n);
             if (i % 50 === 0) {
@@ -1766,7 +1801,12 @@ async function sgLoad7z(file) {
     const skipped = [];
     const stat = {};
     try {
-        await sgUn7z(file, async (name, bytes, i, n) => {
+        const { files } = await sg7zEntries(file);
+        if (sgRootOf(files.filter(e => !e.dir && !sgSkip(e.name.toLowerCase())).map(e => e.name)) === null) {
+            await sgNoGame(files);
+            return;
+        }
+        await sgUn7zAway(file, async (name, bytes, i, n) => {
             entries.push([name, bytes]);
             if (i % 10 === 0) sgProgress("Unpacking your game files", i + 1, n);
             if (i % 50 === 0) {
@@ -2047,7 +2087,7 @@ async function sgZipCd(file, list) {
         if (e.method === 0) return raw;
         if (e.method === 8 && typeof DecompressionStream !== "undefined") return new Response(raw.stream().pipeThrough(new DecompressionStream("deflate-raw"))).blob();
         // (the page's own decoders: the whole entry in memory)
-        const bytes = await sgZipRead(file, e);
+        const bytes = await sgZipReadAway(file, e);
         if (typeof bytes === "string") throw sgCdError(e.name + ": " + bytes);
         return new Blob([bytes]);
     };
