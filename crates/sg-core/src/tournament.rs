@@ -310,6 +310,9 @@ impl Club {
         if let Some(r) = star {
             used[r as usize] = true;
         }
+        // the Tournament opponents extra (the port's own): a limit on the famous pros' skills, who comes being drawn as ever
+        let own = self.pro_skill.iter().take(10).map(|&v| v as i32).sum();
+        let cap = self.extras.field_cap(own);
         let (da, db) = c.door;
         for h in 1..19 {
             if self.holes[h].par == 0 {
@@ -376,9 +379,10 @@ impl Club {
                         p.b21 = if pro.body >= 4 { 0x89 } else { 9 };
                     }
                     g.skill_mask = 0xe0;
+                    let skills = cap.map_or(pro.skills, |cap| crate::extras::capped_skills(&pro.skills, cap));
                     for i in 0..12 {
-                        g.skills[i] = pro.skills[i];
-                        if pro.skills[i] != 0 {
+                        g.skills[i] = skills[i];
+                        if skills[i] != 0 {
                             g.skill_mask |= 1 << i;
                         }
                     }
@@ -703,5 +707,53 @@ mod tests {
         assert_eq!(cl.trophies, 1);
         assert!(cl.game & game::TOURNAMENT == 0);
         assert_eq!(cl.roster[2].name, Club::default().roster[2].name, "the roster comes back");
+    }
+
+    /// The Tournament opponents extra: the same pros come, their skills brought down to the limit; off, they are the table's.
+    #[test]
+    fn opponents_keep_to_the_limit() {
+        let field = |limit: u8| {
+            let mut cl = Club::default();
+            let c = Course::default();
+            let mut rng = ExeRng::from_clock(5);
+            for h in 1..10 {
+                cl.holes[h].par = 4;
+                cl.holes[h].length = 350;
+            }
+            cl.next_hole = 10;
+            cl.pros = (0..60)
+                .map(|i| {
+                    let mut skills = [(i % 12) as u8; 12];
+                    skills[10..].fill(0);
+                    crate::vips::Pro { name: format!("Pro {i}"), skills, ..Default::default() }
+                })
+                .collect();
+            cl.pro_skill[0] = 7;
+            cl.pro_skill[4] = 5;
+            cl.purse = 280;
+            cl.extras.field_limit = limit;
+            cl.start_tournament(&c, &mut rng, (0, 0), 0, 5000);
+            let own = cl.g[1].skills;
+            assert_eq!((own[0], own[4]), (7, 5), "the player's pro is never limited");
+            let who: Vec<i32> = (0..18).filter(|&s| s != 1).map(|s| cl.g[s].famous).collect();
+            for s in (0..18).filter(|&s| s != 1) {
+                for k in 0..10 {
+                    // a skill of 0 is a skill the golfer lacks
+                    assert_eq!(cl.g[s].skill_mask & 1 << k != 0, cl.g[s].skills[k] != 0 || (5..8).contains(&k));
+                }
+            }
+            let sums: Vec<i32> = (0..18).filter(|&s| s != 1).map(|s| cl.g[s].skills.iter().map(|&v| v as i32).sum()).collect();
+            let table: Vec<i32> = who.iter().map(|&u| cl.pros[u as usize].skills.iter().map(|&v| v as i32).sum()).collect();
+            (who, sums, table)
+        };
+        let (who, sums, table) = field(0);
+        assert_eq!(sums, table);
+        assert!(sums.iter().any(|&v| v > 60));
+        for (limit, cap) in [(1, 60), (2, 30), (3, 12)] {
+            let (w, s, _) = field(limit);
+            assert_eq!(w, who, "who comes does not change");
+            assert!(s.iter().all(|&v| v <= cap), "{limit}: {s:?}");
+            assert!(s.iter().zip(&table).all(|(&v, &t)| t > cap || v == t), "within the limit: as they are");
+        }
     }
 }
