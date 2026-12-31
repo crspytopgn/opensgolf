@@ -248,6 +248,11 @@ pub fn benches(var: u8, ok: &dyn Fn(usize) -> bool) -> Vec<Draw> {
     out
 }
 
+/// Whether a sprite is one of the benches (`benches`).
+pub fn is_bench(sprite: u16) -> bool {
+    (0x208..0x208 + 7).contains(&sprite)
+}
+
 /// An ornamental tree on a scenic elm tile (0x412bf6), over a bed of scenic flowers: the variant's low bits pick plum,
 /// dogwood, elm, Japanese maple, cypress, scenic tree or peach; 0 is the willow, coloured by the noise.
 pub fn ornamental(var: u8, a: i32, b: i32, grown: bool, field: &dyn Fn(i32, i32) -> i32) -> [Draw; 2] {

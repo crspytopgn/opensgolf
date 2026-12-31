@@ -2575,6 +2575,16 @@ impl App {
         self.props.extend(beyond);
     }
 
+    /// The view a tile object is shown in with the sprite `body`. A world pack's benches are drawn a quarter turn on from the
+    /// original's: their first view faces the lower right, the original's the lower left (docs/MODDING.md).
+    pub(crate) fn decor_view(&self, d: &sg_core::decor::Draw, body: usize) -> i32 {
+        if sg_core::decor::is_bench(d.sprite) && self.sprites[body].world {
+            (d.view + 3) & 3
+        } else {
+            d.view
+        }
+    }
+
     /// Pushes a decoration sprite as a prop on tile (a, b).
     pub(crate) fn push_decor(&mut self, a: i32, b: i32, d: sg_core::decor::Draw, object: bool, decor: bool) {
         let (body, shadow) = self.decor_sprite(d.sprite, d.pal);
@@ -2587,7 +2597,7 @@ impl App {
             body,
             shadow,
             frame: d.frame.unwrap_or(n - 1).clamp(0, (n - 1).max(0)),
-            facing: d.view,
+            facing: self.decor_view(&d, bi),
             object,
             decor,
             ..Default::default()

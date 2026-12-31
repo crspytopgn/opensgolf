@@ -502,6 +502,14 @@ fn effects(list: &mut [Employee], i: usize, w: &mut World, out: &mut Vec<StaffEv
     }
 }
 
+/// The counter a grown weed starts at when a Groundskeeper begins on it: the weed's frames less 3 (the original's have 8 to 18),
+/// counted down to its end. A pack's weed may have a single frame, or none be loaded; the exe's sum would then wrap to over
+/// 250, which `grow_weeds` takes for a grown weed, and the work would start over for ever. Such a weed takes as long as one
+/// of 8 frames; one of very many stays under the count at which a weed is grown.
+fn weed_work(frames: i32) -> u8 {
+    (frames.clamp(8, 24) - 3) as u8
+}
+
 /// An idle employee picks what to do. Returns a place to walk to (and the vector towards it), or None when it acted or waits.
 fn decide(list: &mut [Employee], i: usize, w: &mut World, rng: &mut ExeRng, out: &mut Vec<StaffEvent>) -> Option<((i32, i32), (i32, i32))> {
     let e = list[i];
@@ -634,7 +642,7 @@ fn decide(list: &mut [Employee], i: usize, w: &mut World, rng: &mut ExeRng, out:
                 let ti = w.tiles.i(a, b);
                 if w.tiles.flags[ti] & WORKED == 0 {
                     w.tiles.flags[ti] |= WORKED;
-                    w.tiles.counter[ti] = (w.weed_frames - 3) as u8;
+                    w.tiles.counter[ti] = weed_work(w.weed_frames);
                     out.push(StaffEvent::Sound { slot: action_sound(0x5e, extra), x: e.x, y: e.y });
                 } else {
                     let c = w.tiles.counter[ti].wrapping_sub(1);
@@ -934,6 +942,42 @@ mod tests {
         }
         assert!(sold, "no drink sold; vendor at {:?}", (staff[v].x >> 10, staff[v].y >> 10));
         assert_eq!(golfers[0].thirst, 0);
+    }
+
+    /// A grown weed is pulled whatever its picture's frames: a world pack's has one, and nothing loaded counts as one.
+    #[test]
+    fn a_weed_of_any_frame_count_is_pulled() {
+        for (frames, upgraded) in [0, 1, 2, 3, 8, 12, 18, 40, 300].into_iter().flat_map(|f| [(f, false), (f, true)]) {
+            let t = flat(50);
+            let mut tiles = TileState::new(50, 50);
+            let mut rng = ExeRng::from_clock(3);
+            let mut staff = Vec::new();
+            let club = (20, 20);
+            let k = hire(&mut staff, 2, upgraded, club, &mut rng);
+            let post = staff[k].post.unwrap();
+            let wi = tiles.i(post.0 + 2, post.1 + 1);
+            tiles.flags[wi] |= WEEDS;
+            let mut out = Vec::new();
+            for tick in 1..3000u32 {
+                let mut world = World {
+                    terrain: &t,
+                    tiles: &mut tiles,
+                    golfers: &mut [],
+                    club,
+                    clicked: None,
+                    follow_pointer: false,
+                    tick,
+                    difficulty: 0,
+                    weed_frames: frames,
+                    reach: 100,
+                };
+                tick_all(&mut staff, &mut world, &mut rng, &mut out);
+                grow_weeds(&mut tiles, &mut rng);
+            }
+            let pulled = out.iter().filter(|e| matches!(e, StaffEvent::WeedPulled { .. })).count();
+            assert_eq!(pulled, 1, "{frames} frames, upgraded {upgraded}");
+            assert_eq!(staff[k].served, 1);
+        }
     }
 
     /// Once hole 1 is open the player's pro works like an employee: from wherever a round left him he walks to a weed

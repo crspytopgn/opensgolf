@@ -254,7 +254,8 @@ impl App {
                     let (body, _) = self.decor_sprite(d.sprite, d.pal);
                     if let Some(body) = body {
                         let (x, z) = (cx + d.da * sg_core::terrain::TILE_SIZE, cz + d.db * sg_core::terrain::TILE_SIZE);
-                        self.preview_quad(g, u, body, quarter, d.view, 0, x, z, Look::Ghost);
+                        let view = self.decor_view(&d, body);
+                        self.preview_quad(g, u, body, quarter, view, 0, x, z, Look::Ghost);
                     }
                 }
             }

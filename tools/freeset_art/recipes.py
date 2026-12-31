@@ -229,6 +229,9 @@ class Prop(Recipe):
         # a flag flies with the wind, to the right on the screen in every view (its frame sits round the pin's foot)
         if "flag" in self.path.lower():
             return -45.0
+        # the original's benches face the lower left in their first view, the way the game turns them to their path
+        if any(k in self.path.lower() for k in ("bench", "benw01", "swing")):
+            return view_deg - 90.0
         return view_deg
 
     def scene(self, rng, f, fpv, view_deg):
