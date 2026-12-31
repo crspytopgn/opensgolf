@@ -4202,6 +4202,12 @@ STR_EXTRAS_CURVES                       : Curved ground
 STR_EXTRAS_DESC_CURVES                  :Fairways, greens, bunkers, woods, water and flower beds get flowing edges instead of square ones, tees are rounded, and creeks and paths run smoothly. Stone walls follow the shores and the raised tees. A ball plays from the ground you see it on. You build on the same tiles as ever.
 STR_EXTRAS_NO_EVENTS                    : Sandbox: no world events
 STR_EXTRAS_DESC_NO_EVENTS               :Eruptions, stampedes and the like no longer happen on the courses that have them.
+STR_EXTRAS_FIELD                        : Tournament opponents: {VALUE}
+STR_EXTRAS_FIELD_OFF                    :no limit
+STR_EXTRAS_FIELD_STRONG                 :strong at most
+STR_EXTRAS_FIELD_MEDIUM                 :medium at most
+STR_EXTRAS_FIELD_PRO                    :your pro's level at most
+STR_EXTRAS_DESC_FIELD                   :Limits how good the famous pros in your tournaments are, for a closer contest. The same pros come. Click to switch.
 STR_EXTRAS_FAST_SPEED                   : Faster top speed (x16)
 STR_EXTRAS_DESC_FAST_SPEED              :Lets the game speed go up to x16 after x8, for skipping long stretches. How fast it really runs depends on your computer.
 STR_EXTRAS_MONEY_SPLIT                  : Loan interest on its own line

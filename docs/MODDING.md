@@ -990,6 +990,10 @@ A `<name>.json` next to the sheet changes the layout, in the original's pixels:
 
 All keys are optional (`frames` is frames per view; a two-frame flag instead of the original's sixteen is fine).
 
+The first view of a bench (`Scenic/benW01` and the five benches under `Flowers/`) faces the lower left, as the original's does, and
+the views after it face the lower right, the upper right and the upper left. In a **world pack** a bench's first view faces the
+lower right instead, and the rest follow in the same order.
+
 * **Shadows** stay separate sheets with the same layout: `TreeMapleLargeShadow.png` for `TreeMapleLargeShadow.flc`, drawn
   in black with the alpha as the shadow's strength (about 40 to 50%).
 * **Light after dark** (Enhanced graphics): `<name>.glow.png` at the original's size, a row for each view with one column or a column for each frame, holds what is lit

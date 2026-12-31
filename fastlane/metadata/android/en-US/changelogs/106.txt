@@ -1,0 +1,5 @@
+OpenSGolf 1.0.2
+
+- Groundskeepers can pull every weed on the new worlds, and benches face the path
+- Pick another landmark straight after letting go of one
+- New option: limit how good the famous pros in tournaments are (Extras > Gameplay)

@@ -603,7 +603,7 @@ along its top; a click on a tab, Left and Right or Tab turn them), one topic eac
 page's ticks do:
 
 - **Gameplay** (gameplay): "Changes how the game plays." (weather, more visitors, walk-ins, golfers who quit coming back, left-handed
-  golfers, higher staff limits, staff reach, hardcore economy; below)
+  golfers, higher staff limits, staff reach, tournament opponents, hardcore economy; below)
 - **Build** (gameplay): "Adds more to build on your course and its land." (multiple tees, set par, hole boundaries, the
   second course, curved ground, buyable animals, keep the land offer, eyesore demolition, moving the clubhouse, the cut content; below)
 - **Sandbox** (gameplay): "Removes rules and limits so you can build without pressure." (unlock all, no new dandelions, freeze golfer happiness,
@@ -642,7 +642,7 @@ box (see *The title menu* and docs/FIXES.md).
 Each line on the Gameplay, Build and Sandbox pages carries a coloured tag at its right end saying how much it changes the game:
 green **Small change** (walk-ins, left-handed golfers, multiple tees, staff reach, buyable animals, keep the land offer,
 eyesore demolition, moving the clubhouse), amber **Medium change** (weather that matters, more visitors, golfers who quit
-coming back, set par, hole boundaries, higher staff limits, no new dandelions, the calendar), red **Big change** (hardcore economy, second course,
+coming back, set par, hole boundaries, higher staff limits, tournament opponents, no new dandelions, the calendar), red **Big change** (hardcore economy, second course,
 freeze golfer happiness, unlock all) or
 slate **Experimental** (the cut content). The foot of the box describes the line under the pointer in a sentence (on a
 touch screen the line last tapped); with none, it says how to read the box. Preferences > More > Search lists every option with
@@ -715,6 +715,14 @@ On the **Gameplay** page:
   as visitors and can earn a membership again, and the ticker says who. Their quits still count against the hole they
   left on. It can be ticked in a game already under way, and a club that lost most of its golfers fills up again within
   a few months. The share is `COMEBACK_SHARE` in sg-core's golfer.rs. With the extra off nothing changes.
+- **Tournament opponents.** *(Medium change)* In the original, a bigger first prize and more cash in the club bring better
+  famous pros to your tournaments, and the best of them are far beyond a new pro: their ten skills add up to 90 to 115,
+  where yours start with 10 points. This line sets a limit, a click stepping on: *no limit* (the original), *strong at
+  most* (60), *medium at most* (30) or *your pro's level at most* (whatever your own pro's ten skills add up to as the
+  tournament starts, so the field grows with your pro). The same pros come as without it; one over the limit has every
+  skill brought down in proportion, so a long hitter is still a long hitter, and one within it plays as ever. It counts from the
+  next tournament or championship you start, not one being played. Matches against a challenger and the World Tour
+  are not touched. The numbers are `FIELD_CAPS` in sg-core's extras.rs. Not part of any preset.
 - **Left-handed golfers.** *(Small change)* About one golfer in ten who arrives from now on is left-handed (decided by the game's own
   random draws when the golfer is made, and kept with the saved game). A left-hander is drawn as the mirror image of a
   right-hander while addressing the ball, swinging and following through, still facing the shot's target; walking,
@@ -1032,7 +1040,7 @@ Test hooks: `--edit "M:7"` opens the search box (`SG_PREFS_SEARCH="words"` types
 ## In-game interface (dock, panels, advisor, stories)
 
 The lower left of the course screen now shows the game's own dock art (Interface/3mainLowerLeft.pcx). The three big round buttons open panels along the bottom: **Build Course** (terrain brushes, paths, raise and lower, each with its cost), **Add Buildings** (the amenities for the theme) and **People** (click to hire, right click to fire a club pro, ranger, groundskeeper or soda vendor). Click an item, then click the map. On a Mac, Ctrl+click is a right click (in the app and in the browser), as is a two-finger click on a trackpad with *Secondary click* on. The small buttons zoom, rotate, open the course report, pause, and save the course. The keys are the original's (its F8 screen lists them): g f r s t w p b pick the green/tee, fairway, rough, sand, trees, water, path and bench tools (v the ravine), e the elevation tools, = and - raise and lower the ground under the pointer (Tab steps the elevation brush), h opens the hole being built; z and x zoom between the original's three levels, PageUp and Home turn the view a quarter (0 turns it back), the arrows scroll four tiles, 1 to 9 and Shift+1 to 9 jump to holes 1 to 18; Space drops the tool (and with the Info page's *right click puts the tool away* extra, so does a right click or a
-controller's B; otherwise a right click is the original's undo, which twice on a tee or green takes the hole away); Shift+P pause, Shift+T trees, Shift+N names, Shift+R routing map, Shift+W world map, Shift+J begin a tournament, Shift+C save the course for championship play, Shift+S and Shift+L save and load. The original has no game speed control; the port's own ] speeds it up (normal, x2, x4, x8) and [ slows it down, each stopping at the end (a controller's Y and the touch button cycle). With Enhanced graphics on, the port's own c (a key the original leaves unused) opens photo mode (see *Photo mode* below).
+controller's B; otherwise a right click is the original's undo, which twice on a tee or green takes the hole away), and a landmark or other design picked afterwards from the strip still open in the panel is in hand at once; Shift+P pause, Shift+T trees, Shift+N names, Shift+R routing map, Shift+W world map, Shift+J begin a tournament, Shift+C save the course for championship play, Shift+S and Shift+L save and load. The original has no game speed control; the port's own ] speeds it up (normal, x2, x4, x8) and [ slows it down, each stopping at the end (a controller's Y and the touch button cycle). With Enhanced graphics on, the port's own c (a key the original leaves unused) opens photo mode (see *Photo mode* below).
 
 System Functions → Preferences → *Controls and keys...* (the port's own screen) lists every key the game takes, grouped:
 moving around the course, time, building, holes and messages, reports and maps, your pro and the golfers, saving and

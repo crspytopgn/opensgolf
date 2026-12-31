@@ -70,6 +70,8 @@
 //!   those who quit give the club another try as visitors (`Club::comebacks`). The port's own.
 //! * `curves`: Curved ground: fairways, greens, bunkers, water and woods with flowing borders in place of square ones, creeks
 //!   and paths as smooth lines, and a ball lies on the ground it is seen on (sg_core::curves). The port's own.
+//! * `field_limit`: Tournament opponents: how good the famous pros of a tournament's or championship's field may be
+//!   (`Extras::field_cap`, `capped_skills`). Who comes is drawn as ever. The port's own.
 //!
 //! Freeze happiness and Unlock all are named "Sandbox: ..." in the Extras box as they are what a sandbox player wants
 //! most, but each works in a normal game too. The Extras box shows Slower seasons and Pause the calendar as one line,
@@ -138,13 +140,21 @@ pub struct Extras {
     /// Sandbox: no world events (sg_core::happenings), which only courses on a pack's property have. Saved only when on.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub no_events: bool,
+    /// Tournament opponents: 0 no limit (the original), 1 strong, 2 medium, 3 the pro's level (`FIELD_KEYS`). Saved only
+    /// when set.
+    #[serde(skip_serializing_if = "no_limit")]
+    pub field_limit: u8,
+}
+
+fn no_limit(v: &u8) -> bool {
+    *v == 0
 }
 
 /// The options in the order the Extras box lists them (text keys of their lines). Option 6 has three values (a line with
 /// {VALUE}, `SPEED_KEYS`), the others are ticks; `Extras::option` and `Extras::set_option` read and set them by index.
 /// New options are appended so bits and saves keep working; the page each is shown on (Gameplay, Sandbox or Looks) is
 /// extras_ui.rs `PAGE_LINES`'s.
-pub const OPTION_KEYS: [&str; 26] = [
+pub const OPTION_KEYS: [&str; 27] = [
     "STR_EXTRAS_ROTATE",
     "STR_EXTRAS_CUT_CONTENT",
     "STR_EXTRAS_HARDCORE",
@@ -171,6 +181,7 @@ pub const OPTION_KEYS: [&str; 26] = [
     "STR_EXTRAS_COMEBACKS",
     "STR_EXTRAS_CURVES",
     "STR_EXTRAS_NO_EVENTS",
+    "STR_EXTRAS_FIELD",
 ];
 
 /// The option of `OPTION_KEYS` that is Walk-ins.
@@ -187,6 +198,17 @@ pub const CURVES: usize = 24;
 
 /// The option of `OPTION_KEYS` that is Sandbox: no world events.
 pub const NO_EVENTS: usize = 25;
+
+/// The option of `OPTION_KEYS` that is Tournament opponents (several values: `FIELD_KEYS`).
+pub const FIELD: usize = 26;
+
+/// The Tournament opponents line's values ({VALUE} of STR_EXTRAS_FIELD), by `field_limit`: no limit (the original), strong,
+/// medium, the pro's level.
+pub const FIELD_KEYS: [&str; 4] = ["STR_EXTRAS_FIELD_OFF", "STR_EXTRAS_FIELD_STRONG", "STR_EXTRAS_FIELD_MEDIUM", "STR_EXTRAS_FIELD_PRO"];
+
+/// The most the ten skills of a tournament opponent may add up to at `field_limit` 1 and 2 (the port's own numbers; the
+/// original's best pros have 90 to 115, a new pro starts with 10).
+pub const FIELD_CAPS: [i32; 2] = [60, 30];
 
 /// The option of `OPTION_KEYS` that is Higher staff limits (several values: `STAFF_KEYS`).
 pub const MORE_STAFF: usize = 3;
@@ -272,6 +294,7 @@ impl Extras {
         comebacks: false,
         curves: false,
         no_events: false,
+        field_limit: 0,
     };
 
     /// The extras of the "OpenSGolf" preset, the game with OpenSGolf's own additions: the looks, higher staff limits,
@@ -318,6 +341,7 @@ impl Extras {
         // it moves the borders a ball is judged by: not part of the preset
         curves: false,
         no_events: false,
+        field_limit: 0,
     };
 
     /// Everything off (the original game).
@@ -329,7 +353,8 @@ impl Extras {
     /// calendar speed takes two (bits 6 and 7), so the ticks after it sit one bit further on (8 to 12), Path styles and lamps
     /// takes three (13 to 15), More visitors is bit 16, Sandbox: no new dandelions bit 17, Keep the land offer bit 18,
     /// Second course bit 19 and Multiple tees bit 20, Eyesore demolition bit 21, Move the clubhouse bit 22, the top step
-    /// of Higher staff limits bit 23 and Staff reach grows with the map bit 24, Walk-ins bit 25, Hole boundaries bit 26, Golfers who quit come back bit 27 Curved ground bit 28 and Sandbox: no world events bit 29. The first six keep the bits they always had.
+    /// of Higher staff limits bit 23 and Staff reach grows with the map bit 24, Walk-ins bit 25, Hole boundaries bit 26, Golfers who quit come back bit 27 Curved ground bit 28 and Sandbox: no world events bit 29,
+    /// Tournament opponents bits 30 and 31. The first six keep the bits they always had.
     pub fn bits(&self) -> u32 {
         self.rotate as u32
             | (self.cut_content as u32) << 1
@@ -358,6 +383,7 @@ impl Extras {
             | (self.comebacks as u32) << 27
             | (self.curves as u32) << 28
             | (self.no_events as u32) << 29
+            | (self.field_limit.min(3) as u32) << 30
     }
 
     pub fn from_bits(b: u32) -> Extras {
@@ -389,6 +415,7 @@ impl Extras {
             comebacks: b & 1 << 27 != 0,
             curves: b & 1 << 28 != 0,
             no_events: b & 1 << 29 != 0,
+            field_limit: (b >> 30) as u8,
         }
     }
 
@@ -421,6 +448,7 @@ impl Extras {
             COMEBACKS => self.comebacks as u8,
             CURVES => self.curves as u8,
             NO_EVENTS => self.no_events as u8,
+            FIELD => self.field_limit.min(3),
             _ => 0,
         }
     }
@@ -458,6 +486,7 @@ impl Extras {
             COMEBACKS => self.comebacks = on,
             CURVES => self.curves = on,
             NO_EVENTS => self.no_events = on,
+            FIELD => self.field_limit = v.min(3),
             _ => {}
         }
     }
@@ -470,6 +499,8 @@ impl Extras {
             PATH_STYLES + 1
         } else if i == MORE_STAFF {
             STAFF_KEYS.len() as u8
+        } else if i == FIELD {
+            FIELD_KEYS.len() as u8
         } else {
             2
         }
@@ -507,6 +538,16 @@ impl Extras {
     /// A click on the Calendar line: normal, half, quarter, stopped, normal.
     pub fn step_calendar(&mut self) {
         self.set_calendar((self.calendar() + 1) % CALENDAR_KEYS.len() as u8);
+    }
+
+    /// The most a tournament opponent's ten skills may add up to under Tournament opponents (None: no limit, the
+    /// original); `own` is what the player's pro's add up to.
+    pub fn field_cap(&self, own: i32) -> Option<i32> {
+        match self.field_limit {
+            0 => None,
+            n @ 1..=2 => Some(FIELD_CAPS[n as usize - 1]),
+            _ => Some(own),
+        }
     }
 
     /// Game ticks to one tick of the calendar: 1 (the original), 2 or 4.
@@ -604,6 +645,16 @@ impl Extras {
             d
         }
     }
+}
+
+/// A pro's skills brought down to a sum of at most `cap`, each in its share, so a long hitter stays one; as they are when
+/// they are within it.
+pub fn capped_skills(own: &[u8; 12], cap: i32) -> [u8; 12] {
+    let sum: i32 = own.iter().map(|&v| v as i32).sum();
+    if sum <= cap.max(0) {
+        return *own;
+    }
+    own.map(|v| (v as i32 * cap.max(0) / sum) as u8)
 }
 
 /// The calendar under the Slower seasons and Pause the calendar extras (the port's own). The original has one clock: the
@@ -760,6 +811,26 @@ mod tests {
         let l = e.looks_only();
         assert_eq!(l, Extras { rotate: true, path_style: 3, ..Extras::default() });
         assert!(e.changes_rules() && !l.changes_rules() && !Extras::LOOKS.changes_rules());
+    }
+
+    #[test]
+    fn tournament_opponents_steps_and_keeps_its_bits() {
+        let mut e = Extras::default();
+        assert_eq!(e.field_cap(10), None);
+        assert!(!serde_json::to_string(&e).unwrap().contains("field_limit"), "saved only when set");
+        for (v, cap) in [(1, FIELD_CAPS[0]), (2, FIELD_CAPS[1]), (3, 10)] {
+            e.step_option(FIELD);
+            assert_eq!((e.option(FIELD), e.field_cap(10)), (v, Some(cap)));
+            assert_eq!(Extras::from_bits(e.bits()), e);
+            assert!(e.changes_rules());
+        }
+        e.step_option(FIELD);
+        assert!(e.is_off());
+        // each skill in its share; a pro within the limit as he is
+        let own = [15, 5, 0, 0, 10, 0, 0, 0, 0, 0, 0, 0];
+        assert_eq!(capped_skills(&own, 30), own);
+        assert_eq!(capped_skills(&own, 12), [6, 2, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0]);
+        assert_eq!(capped_skills(&own, 0), [0; 12]);
     }
 
     #[test]

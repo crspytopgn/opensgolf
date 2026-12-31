@@ -8,6 +8,17 @@ Almost everything OpenSGolf adds to the original game is **off until you switch 
 unless you choose otherwise. Most of it is in Preferences: *Extras* holds the extras and presets, *Graphics* holds
 Enhanced graphics and HD. *Options...* on the title menu has what people change most, and leads to all of it.
 
+## 1.0.2 (31 December 2026)
+
+- **Weeds come out again** on the new worlds. On seven of the ten, a groundskeeper could work on a fully grown weed for ever and
+  never pull it. A course that got overgrown clears up as you play on.
+- **Benches face the path** on the new worlds, and everywhere with the free graphics. They stood side-on to it.
+- **Pick another landmark straight after Space.** Letting go of a landmark with Space or a right click left its strip open, but
+  nothing could be picked from it until you pressed the Landmarks button again. The same goes for benches, bridges, flower beds
+  and trees.
+- **Tournament opponents** (*Extras > Gameplay*, off by default): limit how good the famous pros in tournaments and championships
+  are, to strong, medium or your own pro's level.
+
 ## 1.0.1 (31 December 2026)
 
 - **Your SimGolf CD as a .bin file**: a CD image saved as a .bin (usually with a .cue beside it), an .img or an .mdf now works

@@ -2575,6 +2575,16 @@ impl App {
         self.props.extend(beyond);
     }
 
+    /// The view a tile object is shown in with the sprite `body`. A world pack's benches are drawn a quarter turn on from the
+    /// original's: their first view faces the lower right, the original's the lower left (docs/MODDING.md).
+    pub(crate) fn decor_view(&self, d: &sg_core::decor::Draw, body: usize) -> i32 {
+        if sg_core::decor::is_bench(d.sprite) && self.sprites[body].world {
+            (d.view + 3) & 3
+        } else {
+            d.view
+        }
+    }
+
     /// Pushes a decoration sprite as a prop on tile (a, b).
     pub(crate) fn push_decor(&mut self, a: i32, b: i32, d: sg_core::decor::Draw, object: bool, decor: bool) {
         let (body, shadow) = self.decor_sprite(d.sprite, d.pal);
@@ -2587,7 +2597,7 @@ impl App {
             body,
             shadow,
             frame: d.frame.unwrap_or(n - 1).clamp(0, (n - 1).max(0)),
-            facing: d.view,
+            facing: self.decor_view(&d, bi),
             object,
             decor,
             ..Default::default()
@@ -4929,6 +4939,15 @@ impl App {
         }
     }
 
+    /// Space or a right click puts the tool in hand away. The strip of designs stays open over the Amenities panel, ready
+    /// for another pick (panels_ui.rs amenities_click); a landmark chosen from it is no longer marked there.
+    pub fn put_tool_away(&mut self) {
+        self.edit = false;
+        if self.design.is_some_and(|d| d.0 == land::K_LANDMARK) {
+            self.arm_design(land::K_LANDMARK);
+        }
+    }
+
     /// The landmark the landmark tool places: the one chosen from the strip, while the club still owns it.
     pub fn chosen_landmark(&self) -> Option<i32> {
         match self.design {
@@ -6726,6 +6745,30 @@ mod tests {
         assert_eq!((l.ty[li(20, 20)], l.var[li(20, 20)]), (under, tower as u8), "the tower's tile stays");
         assert_eq!(a.terrain.ty[a.terrain.tile_index(20, 20)], under);
         assert_eq!((l.ty[li(26, 20)], a.terrain.ty[a.terrain.tile_index(26, 20)]), (2, 2), "the other tile goes back");
+    }
+
+    #[test]
+    fn space_leaves_the_landmark_strip_ready_for_another_pick() {
+        // Space clears the landmark in hand; the strip stays open, and the next pick there is in hand without the Landmarks
+        // button pressed again
+        let mut a = building_game();
+        a.club.landmarks_owned = 0x3fff;
+        a.panel = 1;
+        a.pstate.alt = true;
+        a.tool = 4;
+        a.build_idx = land::K_LANDMARK as usize;
+        a.edit = true;
+        a.design = Some((land::K_LANDMARK, 3));
+        a.put_tool_away();
+        assert_eq!((a.edit, a.chosen_landmark()), (false, None));
+        // a click on the panel's bare part takes nothing up
+        a.pstate.mouse = (790.0, 595.0);
+        a.panel_click(790.0, 595.0);
+        assert_eq!((a.edit, a.chosen_landmark()), (false, None));
+        // landmark 8 of the strip
+        a.pstate.mouse = (612.0, 500.0);
+        a.panel_click(612.0, 500.0);
+        assert_eq!((a.edit, a.chosen_landmark()), (true, Some(8)));
     }
 
     #[test]
