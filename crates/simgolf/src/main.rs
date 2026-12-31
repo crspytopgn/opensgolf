@@ -2793,7 +2793,7 @@ impl Stage {
         // elevation tools keep the original's right click (lowering the ground, Analyze Golf Shot's / key), which is
         // their only way to lower with the mouse (issue #176); Space or Esc puts them away.
         if extras::right_drop() && self.app.edit && self.app.tool != 1 {
-            self.app.edit = false;
+            self.app.put_tool_away();
             return;
         }
         let hit = self.app.pick_ground(x, y);
@@ -2812,7 +2812,7 @@ impl Stage {
         let building = app.edit && matches!(app.tool, 2 | 4);
         if building || app.ticker.showing || app.card.is_some() || app.moving_employee.is_some() {
             if building {
-                app.edit = false;
+                app.put_tool_away();
             }
             app.ticker.showing = false;
             app.card = None;
@@ -3413,7 +3413,7 @@ impl Stage {
             }
             // Space drops the tool and the selected golfer (and ends People > Follow)
             KeyCode::Space => {
-                app.edit = false;
+                app.put_tool_away();
                 app.card = None;
                 app.xs.follow = None;
             }

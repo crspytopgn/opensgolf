@@ -1753,7 +1753,9 @@ impl App {
                     let hot = st.hit(mask, px, py);
                     if hot != -1 {
                         self.design_hover = self.strip_design(kind, hot);
-                    } else if !in_panel_band(px, py) {
+                        // the strip stays open once Space or a right click has put the tool away: a pick takes it up again
+                        self.edit = true;
+                    } else if !self.edit || !in_panel_band(px, py) {
                         return false;
                     }
                     if self.design_hover != -1 || kind == land::K_LANDMARK {
