@@ -107,6 +107,11 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="1.0.3" date="2026-12-31">
+      <description>
+        <p>Earlier weekly challenges can be played again, off the leaderboard: at the end you see where your score would have placed.</p>
+      </description>
+    </release>
     <release version="1.0.2" date="2026-12-31">
       <description>
         <p>Groundskeepers can pull every weed on the new worlds, benches face the path, another landmark can be picked straight after Space, and a new option limits how good the famous pros in tournaments are.</p>

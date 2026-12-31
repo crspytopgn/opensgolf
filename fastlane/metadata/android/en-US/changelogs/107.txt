@@ -1,0 +1,4 @@
+OpenSGolf 1.0.3
+
+- Play earlier weekly challenges: same land and start, nothing is sent
+- At the end you see where your score would have placed on that week's board

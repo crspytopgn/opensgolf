@@ -19,6 +19,20 @@ use sg_core::scenario::{GoalDef, Scenario, ScenarioDef};
 /// The scenario id of a rival-courses game is this and the week id.
 pub const ID_PREFIX: &str = "*rival/";
 
+/// Ends the scenario id of a week played after it was over: its result is never sent (the board would still take last
+/// week's, which is for games begun in time). Being in the id, it is in the save too.
+pub const LATE: &str = "/late";
+
+/// The scenario id of a week's challenge, played in its week or `late`.
+pub fn game_id(week: &str, late: bool) -> String {
+    format!("{ID_PREFIX}{week}{}", if late { LATE } else { "" })
+}
+
+/// Whether a scenario id is a week's challenge begun after the week was over.
+pub fn is_late(scenario: Option<&str>) -> bool {
+    challenge_of(scenario).is_some() && scenario.is_some_and(|s| s.ends_with(LATE))
+}
+
 /// The board's address: OPENSGOLF_BOARD_URL when set (a local Worker, for tests), else the real one.
 pub fn board_url() -> String {
     std::env::var("OPENSGOLF_BOARD_URL").ok().filter(|u| !u.is_empty()).unwrap_or_else(|| result::BOARD_URL.to_string())
@@ -31,6 +45,7 @@ fn now_s() -> i64 {
 /// The challenge a game is playing, from its scenario id.
 pub fn challenge_of(scenario: Option<&str>) -> Option<Challenge> {
     let week = scenario?.strip_prefix(ID_PREFIX)?;
+    let week = week.strip_suffix(LATE).unwrap_or(week);
     challenge::is_week_id(week).then(|| challenge::challenge(week))
 }
 
@@ -54,22 +69,27 @@ pub fn kind_text(k: Kind) -> String {
 }
 
 /// The challenge as a scenario. Its one goal only says what the week is about: it has no conditions or deadline, so it
-/// never ends the game (the board decides who did best).
-pub fn scenario(c: &Challenge) -> Scenario {
+/// never ends the game (the board decides who did best). `late`: the week is over, and nothing goes to its board.
+pub fn scenario(c: &Challenge, late: bool) -> Scenario {
     super::texts();
+    let text = |key, late_key| if late { late_key } else { key };
     let goal = measure_text(c.measure);
     Scenario {
         scenario: ScenarioDef {
             name: Some(trf("STR_MP_WEEKLY_NAME", &[("WEEK", &c.id)])),
-            description: format!("{} {}", trf("STR_MP_WEEKLY_DESCRIPTION", &[("GOAL", &goal), ("YEAR", &c.end_year)]), kind_text(c.kind))
-                .trim_end()
-                .to_string(),
+            description: format!(
+                "{} {}",
+                trf(text("STR_MP_WEEKLY_DESCRIPTION", "STR_MP_WEEKLY_LATE_DESCRIPTION"), &[("GOAL", &goal), ("YEAR", &c.end_year)]),
+                kind_text(c.kind)
+            )
+            .trim_end()
+            .to_string(),
             theme: Some(c.theme),
             property: Some(sg_core::data::property_id(challenge::property(c)).to_string()),
             difficulty: Some(c.difficulty),
             intro: format!(
                 "{} {}",
-                trf("STR_MP_WEEKLY_INTRO", &[("WEEK", &c.id), ("GOAL", &goal), ("YEAR", &c.end_year)]),
+                trf(text("STR_MP_WEEKLY_INTRO", "STR_MP_WEEKLY_LATE_INTRO"), &[("WEEK", &c.id), ("GOAL", &goal), ("YEAR", &c.end_year)]),
                 kind_text(c.kind)
             )
             .trim_end()
@@ -78,7 +98,7 @@ pub fn scenario(c: &Challenge) -> Scenario {
         },
         goals: vec![GoalDef {
             id: Some("weekly".into()),
-            text: trf("STR_MP_WEEKLY_GOAL", &[("GOAL", &goal), ("YEAR", &c.end_year)]),
+            text: trf(text("STR_MP_WEEKLY_GOAL", "STR_MP_WEEKLY_LATE_GOAL"), &[("GOAL", &goal), ("YEAR", &c.end_year)]),
             ..Default::default()
         }],
     }
@@ -88,10 +108,10 @@ pub fn scenario(c: &Challenge) -> Scenario {
 /// shared clubs (clubs_ui.rs).
 pub fn entries() -> Vec<ScenarioEntry> {
     let c = challenge::this_week(now_s());
-    let sc = scenario(&c);
+    let sc = scenario(&c, false);
     vec![
         ScenarioEntry {
-            id: format!("{ID_PREFIX}{}", c.id),
+            id: game_id(&c.id, false),
             name: sc.scenario.name.clone().unwrap_or_default(),
             description: sc.scenario.description.clone(),
             def: Ok(sc),
@@ -154,7 +174,8 @@ impl App {
         self.course_id = Some(self.exe_rng.below(0xffff));
         self.econ.sandbox = false;
         self.deal_offer(false);
-        let sc = scenario(&c);
+        self.forget_challenge_done();
+        let sc = scenario(&c, is_late(Some(id)));
         let prop = sc.property_index();
         self.cheap_slot(prop);
         self.scen.start_money = None;
@@ -201,6 +222,10 @@ impl App {
         } else if self.mods_block_multiplayer().is_some() {
             // a saved challenge loaded with packs on that change the game (mods_ui.rs)
             Err(tr("STR_MP_DONE_KEPT_MODS").to_string())
+        } else if is_late(self.scen.goals.scenario.as_deref()) && !self.club.cheated {
+            println!("rival: {} over, {} = {score}, an earlier week: not sent", c.id, c.measure.id());
+            self.challenge_done_late(&c, score);
+            return;
         } else {
             match result::result_url(&board_url(), &c, &who, self.club.cheated, &f) {
                 Ok(url) => Ok(url),
@@ -231,15 +256,26 @@ mod tests {
     #[test]
     fn only_rival_ids_are_challenges() {
         assert_eq!(challenge_of(Some("*rival/2026-W47")).map(|c| c.id), Some("2026-W47".to_string()));
-        for id in [None, Some("example-desert"), Some("*rival/nope"), Some("*challenges")] {
+        for id in [None, Some("example-desert"), Some("*rival/nope"), Some("*rival/nope/late"), Some("*rival//late"), Some("*challenges")] {
             assert!(challenge_of(id).is_none(), "{id:?}");
         }
     }
 
     #[test]
+    fn an_earlier_week_is_the_same_challenge_marked_late() {
+        let (now, late) = (game_id("2026-W49", false), game_id("2026-W49", true));
+        assert_eq!(challenge_of(Some(&now)), challenge_of(Some(&late)));
+        assert!(!is_late(Some(&now)) && is_late(Some(&late)) && !is_late(None) && !is_late(Some("other/late")));
+        let c = challenge::challenge("2026-W49");
+        let (a, b) = (scenario(&c, false).scenario, scenario(&c, true).scenario);
+        assert_eq!((a.theme, a.property, a.difficulty), (b.theme, b.property, b.difficulty));
+        assert_ne!(a.description, b.description);
+    }
+
+    #[test]
     fn the_scenario_names_the_week_and_sets_the_start() {
         let c = challenge::challenge("2026-W47");
-        let sc = scenario(&c);
+        let sc = scenario(&c, false);
         assert_eq!(sc.scenario.theme, Some(c.theme));
         assert_eq!(sc.scenario.difficulty, Some(c.difficulty));
         assert!(sc.scenario.name.as_deref().unwrap().contains("2026-W47"));

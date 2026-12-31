@@ -182,7 +182,7 @@ impl App {
         self.open_scenarios();
         self.set_scenarios_mode(crate::scenario_ui::Mode::Multi);
         if settings::get().on {
-            let id = format!("{}{}", rival::ID_PREFIX, challenge::week_id(now_s()));
+            let id = rival::game_id(&challenge::week_id(now_s()), false);
             self.open_rival_lobby(&id);
         }
     }

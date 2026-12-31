@@ -23,12 +23,15 @@ const BACK: Rect = Rect { x: BOX.x + BOX.w - 330.0, y: BOX.y + BOX.h - 46.0, w: 
 const PLAY: Rect = Rect { x: BOX.x + BOX.w - 220.0, y: BOX.y + BOX.h - 46.0, w: 190.0, h: 22.0 };
 /// "Compare with friends", in place of the group's field until it is clicked (or a group is kept).
 const FRIENDS: Rect = Rect { x: BOX.x + 24.0, y: BOX.y + 180.0, w: 240.0, h: 22.0 };
-/// The board's week: earlier and later (past weeks keep their final boards).
-const EARLIER: Rect = Rect { x: BOX.x + BOX.w - 250.0, y: BOX.y + 232.0, w: 110.0, h: 20.0 };
-const LATER: Rect = Rect { x: BOX.x + BOX.w - 134.0, y: BOX.y + 232.0, w: 110.0, h: 20.0 };
+/// The page's week, either side of its name: earlier and later (past weeks can still be played, off the board, and keep
+/// their final boards).
+const EARLIER: Rect = Rect { x: BOX.x + 24.0, y: BOX.y + 16.0, w: 110.0, h: 20.0 };
+const LATER: Rect = Rect { x: BOX.x + BOX.w - 134.0, y: BOX.y + 16.0, w: 110.0, h: 20.0 };
 /// The first week with a board (multiplayer came out in it): no earlier one to show.
 pub const FIRST_WEEK: &str = "2026-W48";
 const BOARD_TOP: f32 = BOX.y + 262.0;
+/// Rows the server sends at most (index.js BOARD_SIZE).
+pub const BOARD_SIZE: usize = 50;
 /// Board rows shown.
 const ROWS: usize = 10;
 
@@ -56,8 +59,9 @@ pub enum Board {
 
 #[derive(Clone)]
 struct Lobby {
-    /// The row's scenario id (`*rival/<week>`).
-    id: String,
+    /// The week the page was opened on, whose results go to the board.
+    current: String,
+    /// The challenge shown and played: the current week's, or an earlier one's.
     challenge: Challenge,
     nick: String,
     group: String,
@@ -67,8 +71,13 @@ struct Lobby {
     board_group: String,
     /// The group's field is shown (else "Compare with friends" in its place).
     friends: bool,
-    /// The week of the board shown: this week's, or a past one's final board.
-    week: String,
+}
+
+impl Lobby {
+    /// An earlier week is shown: playing it sends nothing.
+    fn late(&self) -> bool {
+        self.challenge.id != self.current
+    }
 }
 
 thread_local! {
@@ -157,7 +166,7 @@ pub fn allowed(f: Field, text: &str, c: char) -> bool {
 
 fn start_fetch(l: &Lobby) {
     let s = settings::get();
-    let mut url = format!("{}/board?c={}", rival::board_url(), l.week);
+    let mut url = format!("{}/board?c={}", rival::board_url(), l.challenge.id);
     let g = settings::group(&settings::Settings { group: l.group.clone(), ..Default::default() });
     if !g.is_empty() {
         url.push_str(&format!("&g={g}"));
@@ -251,14 +260,13 @@ impl App {
         let Some(c) = rival::challenge_of(Some(id)) else { return false };
         let s = settings::get();
         let l = Lobby {
-            id: id.to_string(),
+            current: c.id.clone(),
             nick: s.nick.clone(),
             group: s.group.clone(),
             editing: None,
             board: Board::Loading,
             board_group: String::new(),
             friends: !s.group.is_empty(),
-            week: c.id.clone(),
             challenge: c,
         };
         LOBBY.with(|x| *x.borrow_mut() = Some(l.clone()));
@@ -273,9 +281,9 @@ impl App {
         self.hover = -1;
     }
 
-    /// Shows a week's board (this week's, or a past week's final one).
-    fn show_board_week(&mut self, week: String) {
-        change(|l| l.week = week);
+    /// Turns the page to a week: its challenge and its board (a past week's final one).
+    fn show_week(&mut self, week: &str) {
+        change(|l| l.challenge = super::challenge::challenge(week));
         if let Some(l) = lobby() {
             start_fetch(&l);
         }
@@ -304,12 +312,13 @@ impl App {
         let Some(l) = lobby() else { return };
         self.keep_lobby_fields(&l);
         let mut s = settings::with_player();
-        if !s.on {
+        // (an earlier week sends nothing, so it is no yes to Multiplayer)
+        if !s.on && !l.late() {
             s.on = true;
             settings::save(s);
         }
         self.close_rival_lobby();
-        self.start_rival(g, &l.id);
+        self.start_rival(g, &rival::game_id(&l.challenge.id, l.late()));
     }
 
     /// A click while the page is open (false: it isn't).
@@ -333,10 +342,10 @@ impl App {
             self.lobby_play(g);
         } else if BACK.has(x, y) || !BOX.has(x, y) {
             self.close_rival_lobby();
-        } else if EARLIER.has(x, y) && l.week.as_str() > FIRST_WEEK {
-            self.show_board_week(super::challenge::previous_week(&l.week));
-        } else if LATER.has(x, y) && l.week != l.challenge.id {
-            self.show_board_week(super::challenge::next_week(&l.week));
+        } else if EARLIER.has(x, y) && l.challenge.id.as_str() > FIRST_WEEK {
+            self.show_week(&super::challenge::previous_week(&l.challenge.id));
+        } else if LATER.has(x, y) && l.late() {
+            self.show_week(&super::challenge::next_week(&l.challenge.id));
         }
         true
     }
@@ -393,10 +402,11 @@ impl App {
         let (white, yellow, navy, grey) = (c15(0x7fff), c15(0x7ff0), c15(0x0018), c15(0x6318));
         let (px, py) = self.info.pointer;
         let c = &l.challenge;
+        let late = l.late();
         let f = crate::textsize::big(F_INFO14);
         let x = BOX.x + 24.0;
         s.put_shadowed(g, F_MANUAL20, 400.0, BOX.y + 14.0, &trf("STR_MP_WEEKLY_NAME", &[("WEEK", &c.id)]), yellow, true);
-        let sc = rival::scenario(c);
+        let sc = rival::scenario(c, late);
         let place = sg_core::data::properties().get(sc.property_index()).map(|p| p.name().to_string()).unwrap_or_default();
         let diff = sg_core::lang::tr(crate::render::DIFFICULTY_KEYS[c.difficulty.level() as usize]);
         s.put(
@@ -420,9 +430,11 @@ impl App {
             .trim_end(),
             white,
         );
-        s.put(g, f, x, BOX.y + 72.0, tr("STR_MP_WEEKLY_SAME"), white);
-        s.put_fit(g, F_ARIAL10, x, BOX.y + 104.0, BOX.w - 48.0, tr("STR_MP_ON_NOTE"), navy);
-        s.put_fit(g, F_ARIAL10, x, BOX.y + 118.0, BOX.w - 48.0, tr("STR_MP_NOTHING_ELSE"), navy);
+        s.put_fit(g, f, x, BOX.y + 72.0, BOX.w - 48.0, tr(if late { "STR_MP_WEEKLY_LATE" } else { "STR_MP_WEEKLY_SAME" }), white);
+        s.put_fit(g, F_ARIAL10, x, BOX.y + 104.0, BOX.w - 48.0, tr(if late { "STR_MP_LATE_NOTE" } else { "STR_MP_ON_NOTE" }), navy);
+        if !late {
+            s.put_fit(g, F_ARIAL10, x, BOX.y + 118.0, BOX.w - 48.0, tr("STR_MP_NOTHING_ELSE"), navy);
+        }
         if !l.friends {
             let lit = FRIENDS.has(px, py);
             s.put(g, f, x, FRIENDS.y + 2.0, tr("STR_MP_COMPARE_FRIENDS"), if lit { white } else { yellow });
@@ -463,20 +475,17 @@ impl App {
             s.put_fit(g, F_ARIAL10, r.x + r.w + 12.0, r.y + 6.0, BOX.x + BOX.w - 24.0 - (r.x + r.w + 12.0), hint, navy);
         }
         let grp = &l.board_group;
-        let past = l.week != c.id;
-        let title = match (past, grp.is_empty()) {
+        let title = match (late, grp.is_empty()) {
             (false, true) => tr("STR_MP_BOARD_TITLE").to_string(),
             (false, false) => trf("STR_MP_BOARD_TITLE_GROUP", &[("GROUP", grp)]),
-            (true, true) => trf("STR_MP_BOARD_TITLE_PAST", &[("WEEK", &l.week)]),
-            (true, false) => trf("STR_MP_BOARD_TITLE_PAST_GROUP", &[("WEEK", &l.week), ("GROUP", grp)]),
+            (true, true) => trf("STR_MP_BOARD_TITLE_PAST", &[("WEEK", &c.id)]),
+            (true, false) => trf("STR_MP_BOARD_TITLE_PAST_GROUP", &[("WEEK", &c.id), ("GROUP", grp)]),
         };
         s.put_shadowed(g, crate::ui::F_MANUAL15, x, BOARD_TOP - 26.0, &title, yellow, false);
-        // the week's own measure (a past week's may differ from this week's)
-        let shown = if past { super::challenge::challenge(&l.week) } else { c.clone() };
-        for (r, label, ok) in [(EARLIER, tr("STR_MP_BOARD_EARLIER"), l.week.as_str() > FIRST_WEEK), (LATER, tr("STR_MP_BOARD_LATER"), past)]
-        {
+        let earlier = c.id.as_str() > FIRST_WEEK;
+        for (r, label, ok) in [(EARLIER, tr("STR_MP_BOARD_EARLIER"), earlier), (LATER, tr("STR_MP_BOARD_LATER"), late)] {
             // (none before there is a past week to show)
-            if l.week.as_str() > FIRST_WEEK || past {
+            if earlier || late {
                 draw_button(g, &s, r, label, ok, ok && r.has(px, py));
             }
         }
@@ -485,23 +494,24 @@ impl App {
             Board::Failed(e) => s.put_fit(g, f, x, BOARD_TOP, BOX.w - 48.0, &trf("STR_MP_BOARD_UNREACHABLE", &[("ERROR", e)]), white),
             Board::Rows { rows, me } => {
                 if rows.is_empty() {
-                    s.put(g, f, x, BOARD_TOP, tr("STR_MP_BOARD_EMPTY"), white);
+                    s.put(g, f, x, BOARD_TOP, tr(if late { "STR_MP_BOARD_EMPTY_PAST" } else { "STR_MP_BOARD_EMPTY" }), white);
                 }
                 for (i, r) in rows.iter().take(ROWS).enumerate() {
                     let y = BOARD_TOP + i as f32 * 18.0;
                     let col = if r.mine { yellow } else { white };
                     s.put(g, f, x, y, &format!("{}.", r.place), col);
                     s.put(g, f, x + 40.0, y, &r.nick, col);
-                    s.put(g, f, x + 300.0, y, &score_text(shown.measure, r.score), col);
+                    s.put(g, f, x + 300.0, y, &score_text(c.measure, r.score), col);
                 }
                 if let Some((place, score)) = me {
                     let y = BOARD_TOP + ROWS as f32 * 18.0 + 4.0;
-                    s.put(g, f, x, y, &trf("STR_MP_BOARD_YOU", &[("PLACE", place), ("SCORE", &score_text(shown.measure, *score))]), yellow);
+                    s.put(g, f, x, y, &trf("STR_MP_BOARD_YOU", &[("PLACE", place), ("SCORE", &score_text(c.measure, *score))]), yellow);
                 }
             }
         }
         draw_button(g, &s, BACK, tr("STR_MP_BACK"), true, BACK.has(px, py));
-        draw_button(g, &s, PLAY, tr("STR_MP_PLAY"), true, PLAY.has(px, py));
+        let play = if late { trf("STR_MP_PLAY_WEEK", &[("WEEK", &c.id)]) } else { tr("STR_MP_PLAY").to_string() };
+        draw_button(g, &s, PLAY, &play, true, PLAY.has(px, py));
         g.flush();
         true
     }
