@@ -1,0 +1,3 @@
+OpenSGolf 1.0.1
+
+- A fix for the browser version only; the Android app is the same as 1.0

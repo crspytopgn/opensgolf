@@ -107,6 +107,11 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="1.0.1" date="2026-12-31">
+      <description>
+        <p>Browser version: the page no longer freezes while it unpacks a zip or .7z of your SimGolf files, and says at once when an archive has no game in it.</p>
+      </description>
+    </release>
     <release version="1.0.0" date="2026-12-31">
       <description>
         <p>Far-Flung Fairways, the free expansion: ten new worlds, each with its own land, buildings, golfers, music and challenge, and a World Tour to win.</p>

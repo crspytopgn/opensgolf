@@ -8,6 +8,13 @@ Almost everything OpenSGolf adds to the original game is **off until you switch 
 unless you choose otherwise. Most of it is in Preferences: *Extras* holds the extras and presets, *Graphics* holds
 Enhanced graphics and HD. *Options...* on the title menu has what people change most, and leads to all of it.
 
+## 1.0.1 (31 December 2026)
+
+- **No more freezing on a zip** (in the browser): the page could stop answering while it unpacked your SimGolf files, for close to
+  a minute with some archives of the CD. Now it keeps running while it unpacks.
+- **A quick answer for an archive it cannot use** (in the browser): the page looks inside first, and tells you at once when there
+  is no game in it, or only a CD image or another archive to unpack first.
+
 ## 1.0 (31 December 2026)
 
 **Highlights**
