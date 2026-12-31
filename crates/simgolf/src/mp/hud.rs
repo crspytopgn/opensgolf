@@ -140,6 +140,8 @@ impl App {
             lines.push(tr("STR_MP_HUD_CHEATED").into());
         } else if self.challenge_played_on() || months_left(month, c.end_year) == 0 {
             lines.push(tr("STR_MP_HUD_PLAYED_ON").into());
+        } else if rival::is_late(self.scen.goals.scenario.as_deref()) {
+            lines.push(tr("STR_MP_HUD_LATE").into());
         }
         Lines { title: trf("STR_MP_WEEKLY_NAME", &[("WEEK", &c.id)]), lines, open }
     }

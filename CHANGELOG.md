@@ -8,6 +8,12 @@ Almost everything OpenSGolf adds to the original game is **off until you switch 
 unless you choose otherwise. Most of it is in Preferences: *Extras* holds the extras and presets, *Graphics* holds
 Enhanced graphics and HD. *Options...* on the title menu has what people change most, and leads to all of it.
 
+## Unreleased
+
+- **Play earlier weekly challenges**: *Earlier week* on the weekly challenge's page now turns the whole page to that week, and
+  *Play* starts it, with the same land and start as everyone had. Nothing is sent, so that week's board stays as it ended, but
+  *Challenge complete* shows where your score would have placed.
+
 ## 1.0.2 (31 December 2026)
 
 - **Weeds come out again** on the new worlds. On seven of the ten, a groundskeeper could work on a fully grown weed for ever and

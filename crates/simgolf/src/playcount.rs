@@ -680,7 +680,7 @@ impl crate::app::App {
             if crate::mp::league::league_of(scenario).is_some() {
                 return Some(1);
             }
-            if scenario.and_then(|s| s.strip_prefix(crate::mp::rival::ID_PREFIX)).is_some_and(crate::mp::challenge::is_week_id) {
+            if crate::mp::rival::challenge_of(scenario).is_some() {
                 return Some(2);
             }
         }

@@ -27,6 +27,8 @@ pub enum Sent {
     OnBoard,
     /// The board kept the player's better score from an earlier game this week.
     NotBetter,
+    /// An earlier week played after it was over: never sent, only held against its final board.
+    Late,
     /// Never sent, and why (a cheat, a rule-changing extra).
     Kept(String),
     /// The board couldn't be reached, or said no: why, and whether sending again may help.
@@ -74,6 +76,13 @@ fn my_place(b: &lobby::Board) -> Option<i64> {
         lobby::Board::Rows { rows, me } => rows.iter().find(|r| r.mine).map(|r| r.place).or(me.map(|m| m.0)),
         _ => None,
     }
+}
+
+/// Where an earlier week's late score would have placed on its final board; none below a full board's last row, whose
+/// places further down aren't known.
+fn late_place(rows: &[lobby::Row], score: i64) -> Option<i64> {
+    let place = super::hud::would_place(rows, score);
+    (rows.len() < lobby::BOARD_SIZE || place <= rows.len() as i64).then_some(place)
 }
 
 /// Reads the board's answer to a result.
@@ -130,6 +139,27 @@ impl App {
             Ok(u) => (Sent::Sending, Some(u)),
             Err(why) => (Sent::Kept(why), None),
         };
+        self.show_done(c, score, sent, url);
+    }
+
+    /// The same for an earlier week played late: nothing is sent, and its final board is asked for to say where the
+    /// score would have placed.
+    pub fn challenge_done_late(&mut self, c: &Challenge, score: i64) {
+        super::texts();
+        self.show_done(c, score, Sent::Late, None);
+        DONE.with(|d| {
+            if let Some(d) = d.borrow_mut().as_mut() {
+                d.board_request = Some(crate::net::get(&board_url(c), 64 * 1024));
+            }
+        });
+    }
+
+    /// A challenge starts: an earlier game's box (perhaps of the same week) is let go.
+    pub fn forget_challenge_done(&mut self) {
+        DONE.with(|d| *d.borrow_mut() = None);
+    }
+
+    fn show_done(&mut self, c: &Challenge, score: i64, sent: Sent, url: Option<String>) {
         let request = url.as_ref().map(|u| crate::net::get(u, 4096));
         let was_paused = self.paused;
         self.paused = true;
@@ -198,13 +228,18 @@ impl App {
             trf("STR_MP_DONE_WEEK", &[("WEEK", &c.id), ("GOAL", &super::rival::measure_text(m)), ("YEAR", &c.end_year)]),
             trf("STR_MP_DONE_SCORE", &[("SCORE", &lobby::score_text(m, x.score))]),
         ];
-        let place = x.board.as_ref().and_then(my_place);
+        let place = match &x.board {
+            Some(lobby::Board::Rows { rows, .. }) if x.sent == Sent::Late => late_place(rows, x.score),
+            b => b.as_ref().and_then(my_place),
+        };
         lines.push(match (&x.sent, place) {
             (Sent::Sending, _) => tr("STR_MP_DONE_SENDING").into(),
             (Sent::OnBoard, Some(p)) => trf("STR_MP_DONE_ON_BOARD_PLACE", &[("PLACE", &lobby::place_text(p))]),
             (Sent::OnBoard, None) => tr("STR_MP_RESULT_ON_BOARD").into(),
             (Sent::NotBetter, Some(p)) => trf("STR_MP_DONE_NOT_BETTER_PLACE", &[("PLACE", &lobby::place_text(p))]),
             (Sent::NotBetter, None) => tr("STR_MP_RESULT_NOT_BETTER").into(),
+            (Sent::Late, Some(p)) => trf("STR_MP_DONE_LATE_PLACE", &[("PLACE", &lobby::place_text(p))]),
+            (Sent::Late, None) => tr("STR_MP_DONE_LATE").into(),
             (Sent::Kept(why), _) => why.clone(),
             (Sent::Failed(why, _), _) => why.clone(),
         });
@@ -216,6 +251,7 @@ impl App {
                     .map(|r| (format!("{}. {}", r.place, r.nick), r.mine, lobby::score_text(m, r.score)))
                     .map(|(a, mine, s)| (format!("{a}\t{s}"), mine))
                     .collect(),
+                Some(lobby::Board::Rows { .. }) if x.sent == Sent::Late => vec![(tr("STR_MP_BOARD_EMPTY_PAST").into(), false)],
                 Some(lobby::Board::Rows { .. }) => vec![(tr("STR_MP_BOARD_EMPTY").into(), false)],
                 Some(lobby::Board::Failed(e)) => vec![(e.clone(), false)],
                 _ => vec![(tr("STR_MP_BOARD_LOADING").into(), false)],
@@ -226,7 +262,7 @@ impl App {
         let b = self.done_box(lines.len(), rows.len());
         let first = match &x.sent {
             Sent::Failed(_, true) => Some(Button::Again),
-            Sent::OnBoard | Sent::NotBetter if !x.rows => Some(Button::Board),
+            Sent::OnBoard | Sent::NotBetter | Sent::Late if !x.rows => Some(Button::Board),
             _ => None,
         };
         let share = matches!(x.sent, Sent::OnBoard | Sent::NotBetter).then_some(Button::Share);
@@ -385,6 +421,16 @@ mod tests {
         );
         assert!(share_text(&c, 1, &Sent::NotBetter, Some(2)).starts_with("I'm 2nd in OpenSGolf's weekly challenge 2026-W49"));
         assert!(share_text(&c, 125_000, &Sent::OnBoard, None).starts_with("I scored $125,000 in"));
+    }
+
+    #[test]
+    fn a_late_score_is_placed_only_where_the_board_shows() {
+        let rows = |n: i64| (0..n).map(|i| lobby::Row { place: i + 1, nick: "x".into(), score: 100 - i, mine: false }).collect::<Vec<_>>();
+        assert_eq!(late_place(&rows(0), 5), Some(1));
+        assert_eq!(late_place(&rows(3), 99), Some(2));
+        assert_eq!(late_place(&rows(3), 1), Some(4));
+        assert_eq!(late_place(&rows(50), 60), Some(41));
+        assert_eq!(late_place(&rows(50), 1), None);
     }
 
     #[test]

@@ -14,6 +14,9 @@ STR_MP_WEEKLY_INTRO                     :Weekly challenge {WEEK}: have {GOAL} wh
 STR_MP_WEEKLY_GOAL                      :Have {GOAL} when {YEAR} ends (the weekly board)
 STR_MP_KIND_BUDGET                      :This week starts with half the usual money.
 STR_MP_KIND_NINE                        :This week's course may have {N} holes at most.
+STR_MP_WEEKLY_LATE_DESCRIPTION          :An earlier week's land and start. Have {GOAL} at the end of {YEAR}. That week is over, so nothing is sent to its board.
+STR_MP_WEEKLY_LATE_INTRO                :Weekly challenge {WEEK}, played again: have {GOAL} when {YEAR} ends.
+STR_MP_WEEKLY_LATE_GOAL                 :Have {GOAL} when {YEAR} ends (an earlier week, just for fun)
 STR_MP_WEEKLY_NINE_FULL                 :This week's course may have {N} holes at most.
 STR_MP_GOAL_CASH                        :the most cash
 STR_MP_GOAL_FUN                         :the highest fun rating
@@ -26,6 +29,8 @@ STR_MP_DONE_SCORE                       :Your score: {SCORE}
 STR_MP_DONE_SENDING                     :Sending it to the board...
 STR_MP_DONE_ON_BOARD_PLACE              :It's on the board: you're {PLACE} this week.
 STR_MP_DONE_NOT_BETTER_PLACE            :Your better score from an earlier game stays on the board ({PLACE}).
+STR_MP_DONE_LATE                        :That week is over, so your score stays off its board.
+STR_MP_DONE_LATE_PLACE                  :That week is over, so it isn't sent. It would have been {PLACE}.
 STR_MP_DONE_KEPT_CHEATS                 :Cheats were used, so it isn't sent.
 STR_MP_DONE_KEPT_EXTRAS                 :Extras that change the rules were on, so it isn't sent.
 STR_MP_DONE_KEPT_MODS                   :Content packs that change the game are on, so it isn't sent.
@@ -49,6 +54,8 @@ STR_MP_RESULT_UNREADABLE                :The board's answer couldn't be read.
 # Weekly challenge: its page (mp/lobby.rs)
 STR_MP_WEEKLY_PLACE                     :{PLACE}, {DIFFICULTY}. Score: {MEASURE} at the end of {YEAR}.
 STR_MP_WEEKLY_SAME                      :Everyone gets the same land and start this week. Cheats keep a result off the board.
+STR_MP_WEEKLY_LATE                      :This week is over, but you can still play it: the same land and start.
+STR_MP_LATE_NOTE                        :Your score isn't sent. At the end the game shows where it would have placed.
 STR_MP_ON_NOTE                          :Your nickname, a random player id and your result go to the board when 2001 ends.
 STR_MP_NOTHING_ELSE                     :Nothing else about you or your computer is sent.
 STR_MP_NICKNAME                         :Nickname
@@ -77,6 +84,7 @@ STR_MP_HUD_ONE_MONTH                    :1 month left
 STR_MP_HUD_OVER                         :Finished
 STR_MP_HUD_NOW                          :you: {SCORE}
 STR_MP_HUD_NOW_PLACE                    :you: {SCORE} ({PLACE} on the board)
+STR_MP_HUD_LATE                         :An earlier week: just for fun, nothing is sent.
 STR_MP_HUD_CHEATED                      :Cheats or rule-changing extras: this game won't go on the board.
 STR_MP_HUD_PLAYED_ON                    :Over: playing on, nothing more is sent.
 STR_MP_HUD_LEAGUE                       :Neighbours: {NAME}
@@ -87,12 +95,14 @@ STR_MP_HUD_CLUB_ALONE                   :Only you are on
 STR_MP_LAST_WEEK_PLACE                  :You finished {PLACE} in last week's challenge.
 STR_MP_BOARD_LOADING                    :Loading the board...
 STR_MP_BOARD_EMPTY                      :No results yet this week: be the first.
+STR_MP_BOARD_EMPTY_PAST                 :Nobody finished that week.
 STR_MP_BOARD_YOU                        :You: {PLACE}. with {SCORE}
 STR_MP_MEASURE_CASH                     :Cash
 STR_MP_MEASURE_FUN                      :Fun
 STR_MP_MEASURE_MEMBERS                  :Members
 STR_MP_MEASURE_SKILL                    :Skill
 STR_MP_BACK                             :Back
+STR_MP_PLAY_WEEK                        :Play {WEEK}
 STR_MP_PLAY                             :Play
 
 # Shared clubs: the row and the page (mp/clubs_ui.rs)
