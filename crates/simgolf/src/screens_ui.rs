@@ -191,6 +191,25 @@ impl Art {
         Some(18 + self.heads[gi].len() as u8)
     }
 
+    /// The custom head of a world pack's person (sg_core::worldfolk), registering the picture on first use.
+    pub fn world_head(&mut self, g: &mut Gfx, portrait: &str, female: bool) -> Option<u8> {
+        let gi = (!female) as usize;
+        let key = std::path::Path::new(portrait);
+        if let Some(k) = self.head_src[gi].iter().position(|(f, _)| f == key) {
+            return Some(19 + k as u8);
+        }
+        if self.heads[gi].len() >= 0x48 - 19 {
+            return None;
+        }
+        let img = sg_core::worldfolk::portrait(portrait)?;
+        // (a sharper picture is drawn at the same size)
+        let tex = if img.w > 140 { g.texture_hd(&img) } else { g.texture(&img, false) };
+        self.heads[gi].push(Image { tex: Some(tex), w: 140.0, h: 420.0 });
+        self.more[gi].push(Default::default());
+        self.head_src[gi].push((key.to_path_buf(), 0));
+        Some(18 + self.heads[gi].len() as u8)
+    }
+
     /// Stock heads plus the custom portraits of a gender (0 women, 1 men): the face picker's count.
     pub fn head_count(&self, gender: usize) -> usize {
         19 + self.heads[gender.min(1)].len()
@@ -1160,8 +1179,7 @@ impl App {
             1 => {
                 // Move/Eject Golfer (0x41ea32): the golfer is held; the next left click on the course puts him down on that
                 // tile, on the clubhouse sends him home (see `golfer_click`), any other click lets go
-                self.card = None;
-                self.card_ui.held = Some(gi);
+                self.hold_golfer(gi);
             }
             2 => {
                 // Take Snapshot (0x41e722): the SimFoto of the golfer and the pair slot; the view goes to the golfer when he
@@ -1191,6 +1209,40 @@ impl App {
             }
         }
         true
+    }
+
+    /// The card's Move/Eject pressed: the golfer is in the player's hand until a click puts him down. The original shows him
+    /// at the pointer (cursor_ui.rs `draw_golfer_held`); the line that says what to click is the port's own.
+    pub(crate) fn hold_golfer(&mut self, gi: usize) {
+        self.card = None;
+        self.moving_employee = None;
+        self.card_ui.held = Some(gi);
+        if self.golfer_held() {
+            self.show_toast(&trf("STR_TOAST_GOLFER_HELD", &[("GOLFER", &self.club.name(gi))]));
+        }
+    }
+
+    /// Whether the card's Move/Eject holds a golfer; one who has left the course meanwhile is let go.
+    pub(crate) fn golfer_held(&mut self) -> bool {
+        if self.card_ui.held.is_some_and(|gi| !(1..=19).contains(&self.club.g[gi].hole)) {
+            self.card_ui.held = None;
+        }
+        self.card_ui.held.is_some()
+    }
+
+    /// The held golfer put down on a tile by a click. On land the club does not own the original's error sounds and he stays
+    /// in the hand (0x41e521).
+    pub(crate) fn golfer_put_down(&mut self, t: (i32, i32), clubhouse: bool) {
+        let Some(gi) = self.card_ui.held else { return };
+        if self.course.oob(t.0, t.1) {
+            self.ui_sound(0x18);
+            return;
+        }
+        let (x, z) = self.terrain.tile_centre(t.0, t.1);
+        let name = self.club.name(gi);
+        if self.golfer_click(x, z, clubhouse) && clubhouse {
+            self.show_toast(&trf("STR_TOAST_GOLFER_SENT_HOME", &[("GOLFER", &name)]));
+        }
     }
 
     /// A left click on the course while no tool is busy: a golfer held by Move/Eject is put down there; otherwise the

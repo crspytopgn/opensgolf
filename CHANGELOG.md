@@ -5,8 +5,84 @@ The big things each version brought, newest first. Every release, with its downl
 (*Check for updates* on the title menu, then *Update now*).
 
 Almost everything OpenSGolf adds to the original game is **off until you switch it on**, so the game plays as it did in 2002
-unless you choose otherwise. Most of it is in Preferences: *Extras* holds the extras and presets (also on the title menu), *Graphics* holds
-Enhanced graphics and HD.
+unless you choose otherwise. Most of it is in Preferences: *Extras* holds the extras and presets, *Graphics* holds
+Enhanced graphics and HD. *Options...* on the title menu has what people change most, and leads to all of it.
+
+## 1.0 (31 December 2026)
+
+**Highlights**
+
+- **Far-Flung Fairways, the free expansion.** Our New Year's Eve 2026 release: ten new worlds to build in, the Swiss Alps, Corfu,
+  Lapland, the Nile Valley, Kenya, Cambodia, Java, Alice Springs, Kyoto and Louisiana. Click **Far-Flung Fairways** on the title menu or the world map and the
+  game downloads it, switches it on and starts again; then turn the globe to its other side. Your courses and saves stay
+  just as they are. Every world has:
+  - its own land, trees, flowers, animals, landmarks and buildings, up to its own clubhouse and hotel;
+  - three regulars and a star pro who live there, and two celebrities who may buy a home;
+  - its own music and background sounds;
+  - a bonus of its own, and an event once a year at most: an eruption, a carnival, a wildebeest migration;
+  - a challenge with bronze, silver and gold medals, and a ready-made course to play or change.
+- **World Tour.** Take your pro round the ten worlds and play each star on their home course, for one trophy.
+- **Golf academy and mini golf.** Two new buildings, on the new worlds.
+- **HD pictures.** Everything in the new worlds at twice the size, as a second free download (computers and Android).
+- It is all free. If you would like to give something back, you can donate as much as you want:
+  [buymeacoffee.com/crspytopgn](https://buymeacoffee.com/crspytopgn). After about three hours on the new worlds, a small box asks once
+  if you are enjoying them.
+
+**Graphics** (Enhanced graphics)
+
+- **Hills mirrored in water**: a hill behind a pond, river or the sea now shows in it, with the trees, buildings and golfers on
+  it. It is part of *Water reflections*.
+- **Tree shadows sway in the wind** with the trees that cast them.
+- **Sunlit people and animals**: golfers, buggies, staff, celebrities, animals and birds have a bright side and a shaded side
+  that turn with the sun. It is part of *Sunlit trees, buildings and people*.
+- **Sunlit bunkers**: the lip on the sun's side shades the sand and the far side catches the light. A new tick on the
+  Atmosphere page.
+- **Umbrellas in the rain**: golfers put up an umbrella to walk and wait, and put it down to play their shot. Each keeps their own
+  colour. It is only for show. A new tick on the Weather page, and it needs rain, from *Rain* or *Weather that matters*.
+- **Chimney smoke** on cold evenings, at dawn and in the snow. A new tick on the Atmosphere page.
+- **New Year fireworks**: open a course on 31 December or 1 January and fireworks go up over the clubhouse. It is part of
+  *Fireworks for big moments*.
+- **Enhanced effects with your own HD graphics**: sunlight, autumn colours, lit windows and soft shadows now work with the HD
+  graphics made from your SimGolf files too, and golfers and staff are made in HD with the rest.
+- The new ticks start on, or off if you have used Enhanced graphics before.
+
+**Shared clubs**
+
+- A shared club made in 0.9.29 or before opens in 1.0 and goes on from there. Once someone in 1.0 has opened it, the others
+  need 1.0 too.
+
+**Simpler options**
+
+- **A first Options page.** *Options...* on the title menu (*Extras...* before), and under System Functions in a game, opens one
+  page with the few things most people change: how you want to play, the graphics, what shows outside your land, the screen,
+  the text size, the sound, and the mouse and keys. Everything else is behind *More options...*, in eight groups, or type a word
+  to find it. Nothing was taken away and your settings stay as they were. Preferences is still there too.
+- In Extras, the *Club* page is now *Build* and has everything there is to build; the staff's options are on *Gameplay* and the
+  pauses on *Saves*.
+- **Outside your land** (*Beyond your land* before) sets what shows round your course: black, a sky or blurred land. It is now the
+  first line of Extras, Looks, and the options search finds it by words such as *blur*, *black* or *map edge*. *First-person
+  view* moved to the Play page to make room. What you had on or off stays as it was.
+
+**Fixed**
+
+- With the free graphics, the cash, fun and skill numbers sit in the middle of their pills instead of on the edge.
+- With **Outside your land** set to blurred land, no black strip, gap or dark band shows any more where hills, streams or the
+  sea meet the edge of the course.
+- **Android sound** (#348): the phone's volume buttons work in the game, and the sound stops when you leave it for the home
+  screen or another app, and goes on when you come back.
+- With **Curved ground**, a ball dropped at the water's edge is played where you aim. It could lie on a bit of shore that counted
+  as water, and the shot then flew far off to one side.
+- **Browser sound**: the sound no longer starts to break up after a long game, until the page was loaded again.
+- **Move/Eject Golfer** on the golfer's card shows what it does again: as in the original, you carry the golfer at the pointer
+  ("I'm flying!") and your next click puts them down, on the clubhouse to send them home. It works with a building panel open and
+  while your own golfer waits for a shot.
+
+**For modders**
+
+- A content pack can bring a whole new world, with everything above ([docs/MODDING.md](docs/MODDING.md), World packs).
+
+What is known not to work yet is in [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md). New to the game? Start with
+[docs/NEW_HERE.md](docs/NEW_HERE.md).
 
 ## 0.9.29 (27 December 2026)
 

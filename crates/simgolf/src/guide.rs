@@ -99,6 +99,7 @@ fn prefs_rows(out: &mut String) {
                     | Line::GameOptions
                     | Line::Graphics
                     | Line::Controls
+                    | Line::Page(_)
                     | Line::GameFiles
                     | Line::More
             ) {

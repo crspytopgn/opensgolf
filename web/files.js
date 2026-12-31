@@ -147,6 +147,17 @@ function sgSoundAction(state, asleep, hidden) {
     return state !== "running" && !hidden ? "resume" : "";
 }
 
+// How much sound the page still has to mix, in whole frames (web/opensgolf.js sgPump): `ahead` seconds at `rate`, less what the
+// audio thread has left to play. That is what was sent to it (`posted` frames) and not yet counted in its last report `rep`
+// [frames received, frames left, the audio clock's frame at the time], plus what it had left, less what the clock `now`
+// (seconds) has played since. The clock comes in seconds, so the sum is a hair off a whole number: rounded here, as only whole
+// frames can be sent. Counted unrounded, each block was believed up to a frame longer than it was, and after some minutes the
+// page believed sound was ready that never was sent: the music broke up, and stayed so until the page was loaded again.
+function sgSoundNeed(ahead, rate, posted, rep, now) {
+    const queued = rep ? Math.max(0, posted - rep[0] + rep[1] - (now * rate - rep[2])) : posted;
+    return Math.max(0, Math.round(ahead * rate - queued));
+}
+
 function sgKey(p) {
     return p.replace(/\\/g, "/").replace(/\/+/g, "/").replace(/\/$/, "").replace(/^\.\//, "").toLowerCase();
 }
@@ -2478,6 +2489,6 @@ async function sgUn7z(blob, onEntry, skipped = [], stat = {}) {
 if (typeof module !== "undefined") {
     module.exports = { sgKey, sgSkip, sgRootOf, sgStraySound, sgPlace, sgZipEntries, sgZipRead, sgUnzip, sgInflate, sgInflateInto,
         sgBunzip2, sgUnlzma, sgUnppmd, sgZipName, sgZipPath, sgCrc32, sgFilesSummary, sgVersion, sgSoundCoding,
-        sgSoundCodings, sgPortraitAsk, sgCanvasRect, sgSafeInsets, sgSoundAction, sgUn7z, sg7zEntries, sg7zIs, sgUnlzma2, sgUnbcj,
+        sgSoundCodings, sgPortraitAsk, sgCanvasRect, sgSafeInsets, sgSoundAction, sgSoundNeed, sgUn7z, sg7zEntries, sg7zIs, sgUnlzma2, sgUnbcj,
         sgChangelogNews, sgNewsList, sgNewsIso };
 }

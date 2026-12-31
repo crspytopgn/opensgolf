@@ -27,6 +27,8 @@ Also in `java/MainActivity.java` (OpenSGolf's own, not an upstream fix): `pickGa
 `onActivityResult` and `restartApp` for "Use my SimGolf files..." on Android (crates/simgolf/src/android.rs): Android's
 own picker for a .zip, CD .iso or a folder, the pick copied into the app's folders on a thread, and the app started again; and
 `installApk`, `installState` and `onNewIntent` for "Update now" (a downloaded APK handed to Android's PackageInstaller).
+In `onKey` there, the volume keys are left to Android (upstream takes every key, so they did nothing), and `onCreate` makes
+them set the media volume.
 A newer upstream would need these carried over.
 
 In `src/native/wasm.rs`: `resize` skips the game's resize event when the event handler is already borrowed (the page sized

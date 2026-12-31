@@ -38,6 +38,8 @@ pub enum Kind {
     Grass,
     Flag,
     Building,
+    /// Golfers (and their buggies), staff, celebrities, animals and birds.
+    Figure,
 }
 
 /// Whether a sprite is the body of a building, which can have windows, from its file (as `kind_of`): not the ground, water,
@@ -63,6 +65,12 @@ pub fn kind_of(rel: &str) -> Kind {
     let has = |k: &str| n.contains(k);
     if has("shadow") {
         return Kind::Other;
+    }
+    let bird = |b: &&str| n.starts_with(&format!("scenic/{}_", b.to_ascii_lowercase()));
+    if ["male/", "female/", "employee/", "celebs/", "animals/", "scenic/dolphin"].iter().any(|k| n.starts_with(k))
+        || sg_core::wildlife::BIRDS.iter().any(bird)
+    {
+        return Kind::Figure;
     }
     if n.starts_with("tees/") {
         return if has("flag") { Kind::Flag } else { Kind::Other };
@@ -236,12 +244,22 @@ pub struct Bend {
     pub flip: bool,
 }
 
+impl Bend {
+    /// How far right a point `y` above the ground point goes, of a picture reaching `t` above it.
+    pub fn shift(&self, y: f32, t: f32) -> f32 {
+        if y > 0.0 && t > 0.0 {
+            self.lean * t * (y / t).powf(self.curve)
+        } else {
+            0.0
+        }
+    }
+}
+
 /// A sprite's corners in strips: each quad's four corners (x right, y up, both relative to the ground point; texture u, v)
 /// for a picture spanning l..r and b..t (b below the ground point, t above it). Without a bend, the plain quad.
 pub fn strips(l: f32, r: f32, t: f32, b: f32, bend: Bend) -> Vec<[(f32, f32, f32, f32); 4]> {
     let (l, r, ul, ur) = if bend.flip { (-r, -l, 1.0, 0.0) } else { (l, r, 0.0, 1.0) };
     let tv = |y: f32| if t - b > 0.0 { (t - y) / (t - b) } else { 0.0 };
-    let off = |y: f32| if y > 0.0 && t > 0.0 { bend.lean * t * (y / t).powf(bend.curve) } else { 0.0 };
     let mut rows: Vec<f32> = Vec::with_capacity(7);
     if bend.lean != 0.0 && t > 0.0 {
         for k in [1.0, 0.72, 0.47, 0.24] {
@@ -257,7 +275,7 @@ pub fn strips(l: f32, r: f32, t: f32, b: f32, bend: Bend) -> Vec<[(f32, f32, f32
     rows.windows(2)
         .map(|w| {
             let (y0, y1) = (w[0], w[1]);
-            let (o0, o1) = (off(y0), off(y1));
+            let (o0, o1) = (bend.shift(y0, t), bend.shift(y1, t));
             [(l + o0, y0, ul, tv(y0)), (r + o0, y0, ur, tv(y0)), (r + o1, y1, ur, tv(y1)), (l + o1, y1, ul, tv(y1))]
         })
         .collect()
@@ -344,13 +362,13 @@ fn season_key(s: &Season, kind: Kind) -> [u8; 4] {
 /// Snow on a frame (`snow` 0..1): every column's top pixels turn white (a cap on a crown, a ridge on a roof), deeper with
 /// more snow, and on trees a dusting over the lit, upper part of the foliage. White keeps the art's own shading, a little
 /// blue in its darker pixels, so the sprite still reads.
-fn snow_on(img: &mut Rgba, kind: Kind, snow: f32, salt: u32) {
+fn snow_on(img: &mut Rgba, kind: Kind, snow: f32, salt: u32, scale: u32) {
     if snow <= 0.0 {
         return;
     }
     let (w, h) = (img.w as usize, img.h as usize);
     let tree = matches!(kind, Kind::Deciduous | Kind::Blossom | Kind::Conifer | Kind::Bush);
-    let depth = (1.0 + snow * if tree { 3.0 } else { 2.0 }).round() as usize;
+    let depth = (1.0 + snow * if tree { 3.0 } else { 2.0 }).round() as usize * scale as usize;
     let whiten = |p: &mut [u8], k: f32| {
         let l = (0.299 * p[0] as f32 + 0.587 * p[1] as f32 + 0.114 * p[2] as f32) / 255.0;
         let v = (0.62 + 0.55 * l).min(1.0);
@@ -362,20 +380,21 @@ fn snow_on(img: &mut Rgba, kind: Kind, snow: f32, salt: u32) {
     // the top of each column, and of each run of pixels below a gap (the tiers of a pine, a roof's lower eaves)
     for x in 0..w {
         let mut run = 0usize;
-        let mut above_clear = true;
+        // (in a high-resolution picture a gap thinner than a classic pixel is none)
+        let mut clear = scale;
         for y in 0..h {
             let k = (y * w + x) * 4;
             if img.px[k + 3] == 0 {
-                above_clear = true;
+                clear += 1;
                 run = 0;
                 continue;
             }
-            if above_clear {
+            if clear >= scale {
                 run = depth;
-                above_clear = false;
             }
+            clear = 0;
             if run > 0 {
-                let edge = if run == depth { 1.0 } else { 0.85 };
+                let edge = if run + scale as usize > depth { 1.0 } else { 0.85 };
                 whiten(&mut img.px[k..k + 4], edge * snow.clamp(0.6, 1.0));
                 run -= 1;
             }
@@ -409,7 +428,7 @@ fn snow_on(img: &mut Rgba, kind: Kind, snow: f32, salt: u32) {
                     continue;
                 }
                 let l = (0.299 * img.px[k] as f32 + 0.587 * img.px[k + 1] as f32 + 0.114 * img.px[k + 2] as f32) / 255.0;
-                let hp = unit(hash3(x as u32 >> 1, y as u32, salt ^ 0x5a0));
+                let hp = unit(hash3((x as u32 / scale) >> 1, y as u32 / scale, salt ^ 0x5a0));
                 if l > 0.32 && hp < snow * 0.45 {
                     whiten(&mut img.px[k..k + 4], 0.8);
                 }
@@ -452,13 +471,13 @@ fn hsv_to_rgb(h: f32, s: f32, v: f32) -> (f32, f32, f32) {
 
 /// A tree frame in the season `key` (eighths of freshness, blossom and autumn); `salt` varies the colours between kinds of
 /// tree. Only foliage (green hues) changes; trunks, shadows and the transparent key stay.
-pub fn recolour(img: &Rgba, kind: Kind, key: [u8; 4], salt: u32) -> Rgba {
-    let mut out = recolour_leaves(img, kind, [key[0], key[1], key[2]], salt);
-    snow_on(&mut out, kind, key[3] as f32 / 8.0, salt);
+pub fn recolour(img: &Rgba, kind: Kind, key: [u8; 4], salt: u32, scale: u32) -> Rgba {
+    let mut out = recolour_leaves(img, kind, [key[0], key[1], key[2]], salt, scale);
+    snow_on(&mut out, kind, key[3] as f32 / 8.0, salt, scale);
     out
 }
 
-fn recolour_leaves(img: &Rgba, kind: Kind, key: [u8; 3], salt: u32) -> Rgba {
+fn recolour_leaves(img: &Rgba, kind: Kind, key: [u8; 3], salt: u32, scale: u32) -> Rgba {
     let (fresh, blossom, autumn) = (key[0] as f32 / 8.0, key[1] as f32 / 8.0, key[2] as f32 / 8.0);
     let tsalt = unit(hash3(salt, 3, 9));
     let mut out = img.clone();
@@ -467,7 +486,8 @@ fn recolour_leaves(img: &Rgba, kind: Kind, key: [u8; 3], salt: u32) -> Rgba {
         if p[3] == 0 {
             continue;
         }
-        let (x, y) = ((k % w) as u32, (k / w) as u32);
+        // (a high-resolution picture turns leaf by leaf as the classic one does)
+        let (x, y) = ((k % w) as u32 / scale, (k / w) as u32 / scale);
         let (r, g, b) = (p[0] as f32 / 255.0, p[1] as f32 / 255.0, p[2] as f32 / 255.0);
         let (mut h, mut s, mut v) = rgb_to_hsv(r, g, b);
         if !(48.0..=178.0).contains(&h) || s < 0.12 || v < 0.04 {
@@ -544,6 +564,10 @@ impl App {
                         n.walled[i] = has_walls(file);
                     }
                 }
+            }
+            // (a golfer with an umbrella is one still, fx_umbrella.rs)
+            for (copy, body) in self.fx.umbrellas.copies() {
+                n.kinds[copy] = n.kinds[body];
             }
             n.made_for = (self.sprites.len(), self.sprite_index.len());
         }
@@ -667,6 +691,15 @@ impl App {
         (tex2, bend, glow)
     }
 
+    /// How what sprite `body` shows at (x, z) leans this frame, for its shadow to go with it; None when it stands still (or
+    /// is a flag, which is mirrored instead).
+    pub(crate) fn fx_shadow_sway(&mut self, body: usize, frame_index: usize, x: f32, z: f32) -> Option<Bend> {
+        if !crate::fx::settings().wind {
+            return None;
+        }
+        self.fx_sway(body, frame_index, x, z).filter(|b| b.lean != 0.0)
+    }
+
     /// Whether the flag of sprite `body` (a pin's flag) flies mirrored this frame (the wind blowing it the other way).
     pub(crate) fn fx_flag_flipped(&mut self, body: usize, frame_index: usize, x: f32, z: f32) -> bool {
         crate::fx::settings().wind && self.fx_kind(body) == Kind::Flag && self.fx_sway(body, frame_index, x, z).is_some_and(|b| b.flip)
@@ -687,7 +720,7 @@ impl App {
         soft: bool,
         classic: TextureId,
     ) -> Option<TextureId> {
-        if crate::hd::active() || self.pack_hires(si) || !self.fx_flag_flipped(body, body_frame, x, z) {
+        if !self.fx_flag_flipped(body, body_frame, x, z) {
             return None;
         }
         let key = (si, frame_index, soft);
@@ -735,22 +768,22 @@ impl App {
         t
     }
 
-    /// A frame in the season's colours as [`App::fx_season_texture`] draws it, or None when the season leaves it alone.
-    pub(crate) fn fx_season_picture(&mut self, si: usize, frame_index: usize) -> Option<Rgba> {
+    /// A frame in the season's colours as [`App::fx_season_texture`] draws it, or None when the season leaves it alone,
+    /// and how many times the original's size it is.
+    pub(crate) fn fx_season_picture(&mut self, si: usize, frame_index: usize) -> Option<(Rgba, u32)> {
         // (that texture is made first, for this frame's season)
         let &(_, key, _) = self.fx.nature.season_tex.get(&(si, frame_index))?;
         let kind = self.fx_kind(si);
         if self.fx.atmos.season == Season::default() || season_key(&self.fx.atmos.season, kind) != key {
             return None;
         }
-        Some(recolour(&self.sprites[si].s.frame(frame_index), kind, key, self.fx_salt(si)))
+        let salt = self.fx_salt(si);
+        let (img, scale) = self.drawn_frame(si, frame_index);
+        Some((recolour(&img, kind, key, salt, scale), scale))
     }
 
     /// The seasonal colours of a tree frame (cached), or None for the classic art.
     pub(crate) fn fx_season_texture(&mut self, g: &mut Gfx, si: usize, frame_index: usize, classic: TextureId) -> Option<TextureId> {
-        if crate::hd::active() || self.pack_hires(si) {
-            return None;
-        }
         let season = self.fx.atmos.season;
         if season == Season::default() {
             return None;
@@ -773,8 +806,9 @@ impl App {
             }
         }
         let salt = self.fx_salt(si);
-        let img = recolour(&self.sprites[si].s.frame(frame_index), kind, key, salt);
-        let t = g.texture(&img, false);
+        let (img, scale) = self.drawn_frame(si, frame_index);
+        let img = recolour(&img, kind, key, salt, scale);
+        let t = App::made_texture(g, &img, scale);
         self.fx.nature.season_tex.insert((si, frame_index), (classic, key, t));
         Some(t)
     }
@@ -832,6 +866,10 @@ mod tests {
         }
         assert!(has_walls("Bldgs/Park/clubL1.flc") && !has_walls("bldgs/park/tenL1") && !has_walls("bldgs/park/puttL1"));
         assert_eq!(kind_of("Bldgs/Park/clubL1Shadow.flc"), Kind::Other);
+        for f in ["Male/MalePSS_Cart", "Female/FemaleSkTT_sq", "Celebs/x_SQ", "Employee/GKWalk", "Animals/Duck_SQ", "Scenic/Eagle_SQ"] {
+            assert_eq!(kind_of(&format!("{f}.flc")), Kind::Figure);
+        }
+        assert_eq!(kind_of("Animals/Duck_SQShadow.flc"), Kind::Other);
     }
 
     #[test]
@@ -871,7 +909,7 @@ mod tests {
     fn autumn_turns_green_leaves_only() {
         let mut img = Rgba::new(4, 1);
         img.px.copy_from_slice(&[40, 120, 30, 255, 120, 80, 40, 255, 40, 120, 30, 0, 50, 140, 40, 255]);
-        let o = recolour(&img, Kind::Deciduous, [0, 0, 8, 0], 1);
+        let o = recolour(&img, Kind::Deciduous, [0, 0, 8, 0], 1, 1);
         // the leaf is now warm, the trunk and the transparent pixel untouched
         assert!(o.px[0] > o.px[1]);
         assert_eq!(&o.px[4..12], &img.px[4..12]);

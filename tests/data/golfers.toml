@@ -1,0 +1,111 @@
+# The people of this property: three regulars and its star pro (docs/MODDING.md, "World packs"). All invented.
+
+[[golfer]]
+id = "amira"
+name = "Amira Nour"
+job = "Egyptologist"
+female = true
+age = 35
+married = true
+traits = 20
+class = 6
+body = 1
+skin = 1
+hair = 1
+shirt = 7
+pants = 0
+hat = 3
+head = 4
+bio = "Amira reads hieroglyphs faster than a menu. The ones by the ninth green say mind your head."
+[golfer.sayings]
+good = "Worthy of a wall painting!"
+bad = "That one stays off the wall."
+hard = "The curse of the seventh hole!"
+scenic = "Four thousand years and still the best view."
+water = "The Nile gives. The Nile also takes."
+close-call = "On the very doorstep of the tomb!"
+tree = "Dates! Watch your head."
+wait = "They built that pyramid quicker."
+ugly = "Bury it. Somebody will love it later."
+bench = "Carved for a queen. It will do."
+
+[[golfer]]
+id = "hassan"
+name = "Hassan Sakr"
+job = "River Captain"
+age = 57
+married = true
+traits = 3
+class = 3
+body = 2
+skin = 1
+hair = 4
+shirt = 4
+pants = 1
+hat = 4
+head = 7
+bio = "Hassan has sailed the Nile since he could reach the tiller. He steers his buggy the same way: slowly, with singing."
+[golfer.sayings]
+good = "Fair winds all the way!"
+bad = "Aground again."
+water = "I know that crocodile. He is a gentleman."
+easy = "Let the river carry you."
+hard = "Here come the rapids."
+wait = "No wind, no hurry."
+drink = "Mint tea! Now we may sail."
+tired = "Drop the anchor, boys."
+scenic = "See how the light sits on the water."
+close-call = "Almost in harbour!"
+
+[[golfer]]
+id = "phil"
+name = "Pharaoh Phil"
+job = "Tour Guide"
+age = 46
+traits = 9
+class = 5
+body = 3
+skin = 0
+hair = 1
+shirt = 3
+pants = 2
+hat = 3
+head = 5
+bio = "Phil came on a coach trip from Swindon, tried on the hat and never went home. All his facts are wrong."
+[golfer.sayings]
+good = "Walk like a champion!"
+bad = "Blame the mummy."
+scenic = "Built by my uncle Keith, that was."
+animal = "Moses! Put the nice lady down."
+easy = "Even a mummy could play it. All wrapped up!"
+hard = "It's a riddle, this one. Ask the cat."
+wait = "Did I tell you about the camel? No?"
+tired = "My sandals are full of Egypt."
+food = "Just like Cleopatra's chips."
+tree = "That's a pyramid. No. Tree."
+
+[rival]
+id = "cleo"
+name = "Cleo Nefer"
+job = "Nile Queen"
+female = true
+age = 31
+traits = 17
+class = 7
+body = 0
+skin = 1
+hair = 1
+shirt = 3
+pants = 2
+hat = 1
+head = 1
+bio = "Cleo arrives by barge, plays in gold, and has never carried her own bag. Or anyone's."
+skills = [4, 5, 5, 5, 5, 3, 4, 5, 4, 4]
+challenge = "PLAYER. You may stand. I have conquered every course on the river except yours. Prepare it, and yourself."
+again = "You return to be conquered again, PLAYER? How loyal."
+rematch = "Queens do not lose, PLAYER. We are merely delayed."
+wins = "Kneel, PLAYER. Mind the bunker."
+loses = "You may keep your course, PLAYER. I shall rule the others."
+[rival.sayings]
+good = "Carve that in stone."
+bad = "Remove that shot from history."

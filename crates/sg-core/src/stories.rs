@@ -36,6 +36,10 @@ pub struct Stories {
     /// this player's own story with the same code stands in): not saved.
     #[serde(skip)]
     pub shown: Vec<String>,
+    /// The slots of a world pack's own stories and the roster record each belongs to (worldfolk.rs): played by that person
+    /// alone; saved only when there are any.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub own: Vec<(i32, u8)>,
 }
 
 impl Stories {
@@ -51,6 +55,14 @@ impl Stories {
         }
         let tutorial = files.iter().take(100).position(|(n, _)| n.contains("OpeningDay")).map(|i| i as i32).unwrap_or(previous_tutorial);
         Stories { slots, texts: files.iter().cloned().collect(), tutorial, ..Default::default() }
+    }
+
+    /// The place of one more story: the first even slot after the files' that holds none, else the last files' own, from the
+    /// end (never the tutorial's or another added one).
+    pub fn free_slot(&self) -> Option<usize> {
+        let taken = |i: usize| i as i32 == self.tutorial || self.own.iter().any(|&(s, _)| s == i as i32);
+        let used = self.slots.iter().rposition(|s| !s.is_empty()).map_or(0, |i| i + 1);
+        (used..self.slots.len()).find(|i| i % 2 == 0).or_else(|| (0..self.slots.len()).rev().find(|&i| i % 2 == 0 && !taken(i)))
     }
 
     /// The scenes a slot's text has, as the rules read them: bit 2(k-1) for scene k's opening line, bit 2(k-1)+1 for a
@@ -316,6 +328,13 @@ impl Club {
             self.g[gg].field_ae = 0;
             self.g[gg].flags &= !flag::STORY;
         }
+        // a regular of a world pack tells their own story (worldfolk.rs)
+        if let Some((s, owner)) = self.regular_story(rng, p1, p2) {
+            self.g[p1].story = s;
+            self.g[p2].story = s;
+            self.g[owner].flags |= flag::STORY;
+            return;
+        }
         for _ in 0..3 {
             rng.below(100);
             let mut tries = 0;
@@ -334,7 +353,7 @@ impl Club {
                 continue;
             }
             let code = self.stories.name(s).as_bytes().to_vec();
-            if !self.story_fits(&code, p1, p2) {
+            if self.stories.own.iter().any(|&(o, _)| o == s) || !self.story_fits(&code, p1, p2) {
                 continue;
             }
             if self.g.iter().take(crate::golfer::SLOTS).any(|o| o.hole > 0 && o.story == s) {

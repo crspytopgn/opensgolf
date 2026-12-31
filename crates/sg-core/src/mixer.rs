@@ -57,7 +57,19 @@ fn cents_rate(cents: i32) -> f64 {
     }
 }
 
+/// The sounds of the property in play that a world pack brings ([`Mixer::set_world`]).
+#[derive(Default)]
+struct World {
+    /// The property's properties.toml id.
+    id: String,
+    /// Index key -> the file's path in the pack (crate::vfs::world_file).
+    files: BTreeMap<String, String>,
+    clips: BTreeMap<String, Arc<Vec<i16>>>,
+}
+
 struct State {
+    /// The world pack's sounds, played before any other of the same name; None on every other property.
+    world: Option<World>,
     clips: BTreeMap<String, Arc<Vec<i16>>>,
     voices: Vec<Voice>,
     next_id: i32,
@@ -183,6 +195,7 @@ impl Mixer {
             by_loose: BTreeMap::new(),
             paused: AtomicBool::new(false),
             state: Mutex::new(State {
+                world: None,
                 clips: BTreeMap::new(),
                 voices: Vec::new(),
                 next_id: 1,
@@ -428,9 +441,16 @@ impl Mixer {
         let k = key_of(rel);
         self.index.contains_key(&k) || (self.all_free && self.free.contains_key(&k))
     }
-    /// Relative paths under a folder (lower case), sorted.
+    /// Relative paths under a folder (lower case), sorted. On a property whose world pack has files in that folder, those
+    /// alone (its own tunes for the M key).
     pub fn list(&self, folder_prefix: &str) -> Vec<String> {
         let p = key_of(folder_prefix);
+        if let Some(w) = self.state.lock().ok().and_then(|s| {
+            let own: Vec<String> = s.world.as_ref()?.files.keys().filter(|k| k.starts_with(&p)).cloned().collect();
+            (!own.is_empty()).then_some(own)
+        }) {
+            return w;
+        }
         self.keys().filter(|k| k.starts_with(&p)).cloned().collect()
     }
     pub fn last_error(&self) -> String {
@@ -442,10 +462,73 @@ impl Mixer {
         }
     }
 
+    /// The course in play (or about to be) is on the property `id` (its properties.toml id; None: on one no pack added): the
+    /// sounds its world pack brings under `sfx/` and `music/` play in place of the game's of the same name, and only there.
+    /// Voices already sounding go on.
+    pub fn set_world(&self, id: Option<&str>) {
+        if self.world().as_deref() == id {
+            return;
+        }
+        let world = id.and_then(|id| {
+            let mut files = BTreeMap::new();
+            for (path, file) in crate::vfs::world_sounds(id) {
+                let Some((key, _)) = sound_key(Path::new(&path)) else { continue };
+                files.insert(key.strip_prefix("sounds/").unwrap_or(&key).to_string(), file);
+            }
+            (!files.is_empty()).then(|| World { id: id.to_string(), files, clips: BTreeMap::new() })
+        });
+        if let Ok(mut s) = self.state.lock() {
+            s.world = world;
+        }
+    }
+
+    /// The property whose own sounds are playing ([`Mixer::set_world`]); None where the game's are.
+    pub fn world(&self) -> Option<String> {
+        self.state.lock().ok()?.world.as_ref().map(|w| w.id.clone())
+    }
+
+    /// The world pack's clip for a key; None when it has none, or it cannot be read (the game's own plays then).
+    fn load_world(&self, key: &str) -> Option<Arc<Vec<i16>>> {
+        let (id, file) = {
+            let s = self.state.lock().ok()?;
+            let w = s.world.as_ref()?;
+            if let Some(c) = w.clips.get(key) {
+                return Some(c.clone());
+            }
+            (w.id.clone(), w.files.get(key)?.clone())
+        };
+        let pcm = crate::vfs::world_file(&id, &file)
+            .ok_or_else(|| "cannot read".to_string())
+            .and_then(|d| decode_sound(&d))
+            .and_then(|w| to_stereo_44k(w.channels, w.bits, w.sample_rate, &w.pcm).ok_or_else(|| "unsupported PCM layout".to_string()));
+        let mut s = self.state.lock().ok()?;
+        match pcm {
+            Ok(pcm) => {
+                let clip = Arc::new(pcm);
+                if let Some(w) = s.world.as_mut().filter(|w| w.id == id) {
+                    w.clips.insert(key.to_string(), clip.clone());
+                }
+                Some(clip)
+            }
+            Err(e) => {
+                // said once: the file is forgotten and the game's own sound plays
+                eprintln!("sound: cannot load {file} of {id}: {e}");
+                s.unreadable.push((file, e));
+                if let Some(w) = s.world.as_mut().filter(|w| w.id == id) {
+                    w.files.remove(key);
+                }
+                None
+            }
+        }
+    }
+
     /// A clip, decoded the first time it is asked for. The decoding (a tenth of a second for the original's longest music)
     /// runs without the lock, so the output device's thread goes on mixing the voices already playing meanwhile instead of
     /// waiting for it (a gap in the sound).
     fn load(&self, key: &str) -> Option<Arc<Vec<i16>>> {
+        if let Some(c) = self.load_world(key) {
+            return Some(c);
+        }
         if let Some(c) = self.state.lock().ok()?.clips.get(key) {
             return Some(c.clone());
         }
@@ -752,6 +835,71 @@ mod tests {
         plain.mix(&mut b);
         assert!(a.iter().any(|&s| s != 0));
         assert_eq!(a, b);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// The worlds in this repository (worlds/) each have a background sound, a theme and three jingles, and every sound file
+    /// in them can be played.
+    #[test]
+    fn every_worlds_sounds_can_be_played() {
+        use crate::{packs, vfs};
+        let _l = vfs::TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let found = packs::discover(&[Path::new(env!("CARGO_MANIFEST_DIR")).join("../../worlds")]);
+        for p in &found.packs {
+            let Some(world) = p.manifest.world.clone() else { continue };
+            vfs::mount(Path::new("/nowhere"), vec![vfs::Layer::new(&world, p.source.clone()).for_world(Some(world.clone()))]);
+            let m = Mixer::new(Path::new("/nowhere"));
+            m.set_world(Some(&world));
+            let files: Vec<String> = m.state.lock().unwrap().world.as_ref().map(|w| w.files.keys().cloned().collect()).unwrap_or_default();
+            for f in ["golfambience122.wav", "buy1short.wav", "buy3short.wav", "buy4short.wav"] {
+                assert!(files.iter().any(|k| k == f), "{world} has no {f}: {files:?}");
+            }
+            assert_eq!(m.list("music/misc_music/").len(), 1, "{world}'s theme");
+            for f in &files {
+                let clip = m.load(f).unwrap_or_else(|| panic!("{world}: {f} cannot be played"));
+                assert!(clip.len() > 44100 && clip.iter().any(|&s| s.unsigned_abs() > 1000), "{world}: {f} is empty");
+            }
+            vfs::unmount();
+        }
+    }
+
+    /// A world pack's sounds play on its property alone, and a broken one leaves the game's own.
+    #[test]
+    fn a_world_packs_sounds_play_on_its_property_alone() {
+        use crate::vfs;
+        let _l = vfs::TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let d = std::env::temp_dir().join(format!("sg_mixer_world_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        for sub in ["Effects", "Music/Misc_Music"] {
+            std::fs::create_dir_all(d.join("Sounds").join(sub)).unwrap();
+        }
+        for f in ["GolfAmbience122.wav", "Effects/Moose 2.wav", "Music/Misc_Music/Jazz.wav"] {
+            std::fs::write(d.join("Sounds").join(f), tone_wav(100)).unwrap();
+        }
+        let (long, longer) = (tone_wav(400), tone_wav(700));
+        let files: &[(&str, &[u8])] = &[
+            ("sfx/Sounds/GolfAmbience122.wav", &long),
+            ("sfx/Sounds/Effects/Moose 2.wav", b"not a sound"),
+            ("music/Sounds/Music/Misc_Music/Garden.wav", &longer),
+        ];
+        let zip = crate::zip::Zip::open(crate::zip::write(files)).unwrap();
+        let source = vfs::Source::Zip { zip: Arc::new(zip), prefix: String::new() };
+        vfs::mount(&d, vec![vfs::Layer::new("garden", Arc::new(source)).for_world(Some("garden".into()))]);
+        let m = Mixer::new(&d.join("Sounds"));
+        let len = |k: &str| m.load(k).unwrap().len();
+        let (own, jazz) = (len("golfambience122.wav"), "music/misc music/jazz.wav".to_string());
+        assert_eq!(m.list("music/misc_music/"), [jazz.clone()]);
+        m.set_world(Some("alpine"));
+        assert_eq!((m.world(), len("golfambience122.wav")), (None, own), "no pack brings that property");
+        m.set_world(Some("garden"));
+        assert_eq!((m.world().as_deref(), len("golfambience122.wav")), (Some("garden"), own * 4));
+        assert_eq!(m.list("music/misc_music/"), ["music/misc music/garden.wav"]);
+        assert_eq!(len("music/misc music/garden.wav"), own * 7);
+        assert_eq!(len("effects/moose 2.wav"), own, "a file that is no sound");
+        m.set_world(None);
+        assert_eq!((m.world(), len("golfambience122.wav")), (None, own));
+        assert_eq!(m.list("music/misc_music/"), [jazz]);
+        vfs::unmount();
         let _ = std::fs::remove_dir_all(&d);
     }
 

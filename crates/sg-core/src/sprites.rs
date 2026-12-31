@@ -54,6 +54,12 @@ pub enum Frame {
 }
 
 impl Sprite {
+    /// A sprite of one clear pixel: what a pack's sheet that replaces nothing (a world event's) is laid over.
+    pub fn blank(shadow: bool) -> Sprite {
+        let frames = vec![Frame::Rgba(Rgba::new(1, 1))];
+        Sprite { views: 1, frames_per_view: 1, anchor_x: 0, anchor_y: 0, w: 1, h: 1, frame_ms: 100, view_mask: 1, shadow, frames }
+    }
+
     pub fn frame_index(&self, view: i32, f: i32) -> usize {
         let view = view.rem_euclid(self.views.max(1));
         let f = f.rem_euclid(self.frames_per_view.max(1));
@@ -211,9 +217,87 @@ pub fn recolour(s: &Sprite, frame: usize, pal: &[u8; 768]) -> Option<Rgba> {
     Some(img)
 }
 
+/// The part of a person a palette entry colours: the ranges of the swap palettes (crate::bodies::Swaps::compose).
+fn part(c: u8) -> usize {
+    match c {
+        0..80 => c as usize / 20,
+        80..90 => 4,
+        90..97 => 5,
+        _ => 6,
+    }
+}
+
+/// Frame `frame` in the colours of `pal` as [`recolour`], at the size of `big`, its upscaled picture in the file's own
+/// colours (the HD graphics a player makes). Every pixel is given to one part of the person (shirt, trousers, skin...), the
+/// one whose own colours round its place it is nearest to, and takes that part's new colours there; of the upscaled
+/// picture's shading only light and dark are kept, as its tints belong to the old colours. So a sleeve's edge stays as
+/// sharp as it was upscaled, and no colour runs onto the arm beside it.
+pub fn recolour_big(s: &Sprite, frame: usize, pal: &[u8; 768], big: &Rgba) -> Option<Rgba> {
+    /// How near a colour must be to count as the same, and a place (in the frame's pixels): twice the variance.
+    const COLOUR: f32 = 2.0 * 24.0 * 24.0;
+    const PLACE: f32 = 2.0 * 0.6 * 0.6;
+    let idx = s.indexed(frame)?;
+    let from = s.frame(frame);
+    let (w, h) = (from.w as i32, from.h as i32);
+    let scale = big.w as f32 / from.w.max(1) as f32;
+    let mut out = big.clone();
+    for (j, p) in out.px.chunks_exact_mut(4).enumerate() {
+        if p[3] == 0 {
+            continue;
+        }
+        let fx = ((j % big.w as usize) as f32 + 0.5) / scale - 0.5;
+        let fy = ((j / big.w as usize) as f32 + 0.5) / scale - 0.5;
+        let (cx, cy) = (fx.round() as i32, fy.round() as i32);
+        // for each part: how much of it is here, its old colour and its new one
+        let mut parts = [(0.0f32, [0.0f32; 3], [0.0f32; 3]); 7];
+        for y in (cy - 1).max(0)..=(cy + 1).min(h - 1) {
+            for x in (cx - 1).max(0)..=(cx + 1).min(w - 1) {
+                let k = (y * w + x) as usize;
+                if idx[k] == 255 {
+                    continue;
+                }
+                let old = &from.px[k * 4..k * 4 + 3];
+                let new = &pal[idx[k] as usize * 3..idx[k] as usize * 3 + 3];
+                let far: f32 = (0..3).map(|c| (p[c] as f32 - old[c] as f32).powi(2)).sum();
+                let away = (x as f32 - fx).powi(2) + (y as f32 - fy).powi(2);
+                // (never nothing: a colour like none of them takes the colour of its place)
+                let weight = (-away / PLACE).exp() * ((-far / COLOUR).exp() + 0.01);
+                let q = &mut parts[part(idx[k])];
+                q.0 += weight;
+                for c in 0..3 {
+                    q.1[c] += weight * old[c] as f32;
+                    q.2[c] += weight * new[c] as f32;
+                }
+            }
+        }
+        let Some((all, old, new)) = parts.into_iter().max_by(|a, b| a.0.total_cmp(&b.0)).filter(|q| q.0 > 0.0) else { continue };
+        let light = |c: [f32; 3]| c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11;
+        let shade = light([p[0] as f32, p[1] as f32, p[2] as f32]) - light(old.map(|v| v / all));
+        (0..3).for_each(|c| p[c] = (new[c] / all + shade.clamp(-28.0, 28.0)).round().clamp(0.0, 255.0) as u8);
+    }
+    Some(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_shirt_changes_colour_up_to_its_sharp_edge() {
+        // an arm (entry 40) beside a white shirt (entry 0), which turns red
+        let mut old = [0u8; 768];
+        old[..3].copy_from_slice(&[240, 240, 240]);
+        old[120..123].copy_from_slice(&[150, 90, 60]);
+        let mut new = old;
+        new[..3].copy_from_slice(&[200, 20, 20]);
+        let f = Frame::Indexed { w: 2, h: 2, idx: vec![40, 0, 40, 0], pal: Arc::new(old), kind: Kind::Person };
+        let s = Sprite { w: 2, h: 2, views: 1, frames_per_view: 1, frames: vec![f], ..Default::default() };
+        let row = |pal: &[u8; 768]| -> Vec<u8> {
+            (0..64).flat_map(|i| [&pal[if i % 8 < 4 { 120..123 } else { 0..3 }], &[255]].concat()).collect()
+        };
+        let big = Rgba { w: 8, h: 8, px: row(&old) };
+        assert_eq!(recolour_big(&s, 0, &new, &big).unwrap().px, row(&new));
+    }
 
     #[test]
     fn frame_index_stays_in_the_file() {

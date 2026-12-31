@@ -263,6 +263,9 @@ pub fn look(theme: usize) -> Look {
     }
 }
 
+/// The sky of a property without air (fx_stars.rs `airless_sky`, whose colours these are): zenith, horizon, no cloud.
+const AIRLESS_SKY: ([f32; 3], [f32; 3], f32) = ([0.010, 0.010, 0.025], [0.035, 0.040, 0.075], 0.0);
+
 /// Where the haze hides everything (its density's 99.5 %).
 pub fn haze_end(density: f32) -> f32 {
     5.3f32.powf(1.0 / 1.5) / density
@@ -1071,7 +1074,13 @@ impl App {
         lk.cover = (lk.cover + 0.5 * wx.rain + 0.45 * wx.snowfall).min(0.97);
         if iso_q.is_none() {
             lk.density *= 1.0 + 0.7 * wx.rain + 1.2 * wx.snowfall + 0.4 * wx.mist;
+            // no air, no blue sky, clouds or haze to speak of, with or without Enhanced graphics (app.rs `airless`)
+            if self.airless {
+                (lk.zenith, lk.haze, lk.cover) = AIRLESS_SKY;
+                lk.density *= 0.6;
+            }
         }
+        let stars = if self.airless { wx.stars.max(0.7) } else { wx.stars };
         let sun = wx.sun;
         let far = haze_end(lk.density);
         let f = cam.forward();
@@ -1186,7 +1195,7 @@ impl App {
                     cam_u: v4(up.map(|v| v * ty), 0.0),
                     eye: v4(eye, time),
                     // the night sky's stars (fx_stars.rs; 0: none)
-                    sun: v4(sun, wx.stars),
+                    sun: v4(sun, stars),
                     haze: v4(lk.haze, 0.0),
                     zenith: v4(lk.zenith, lk.cover),
                     cloud: v4(lk.cloud, 0.00012),

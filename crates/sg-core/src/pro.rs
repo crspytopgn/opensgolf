@@ -252,10 +252,12 @@ impl Club {
         self.g[a].pause = 0;
         if with && fp >= 0 {
             let pro = self.pros.get(fp as usize).cloned().unwrap_or_default();
+            let rival = self.is_rival(fp);
             let ga = &mut self.g[a];
             ga.kind = 0x20;
             ga.famous = fp;
-            ga.roster = crate::vips::ROSTER_CHALLENGER;
+            // (a world's star plays as themselves, from their own record)
+            ga.roster = if rival { crate::worldfolk::ROSTER_RIVAL as i32 } else { crate::vips::ROSTER_CHALLENGER };
             ga.flags &= !0x1c;
             ga.level = clamp(self.difficulty, 0, 2);
             ga.class = challenger_class(self.wager_level);
@@ -266,7 +268,7 @@ impl Club {
                     ga.skill_mask |= 1 << k;
                 }
             }
-            if let Some(r) = self.roster.get_mut(crate::vips::ROSTER_CHALLENGER as usize) {
+            if let Some(r) = self.roster.get_mut(crate::vips::ROSTER_CHALLENGER as usize).filter(|_| !rival) {
                 r.name = pro.name.clone();
                 r.job = tr("STR_JOB_GOLF_PRO").to_string();
             }
@@ -340,7 +342,7 @@ impl Club {
             maxr /= 2;
         }
         let (bx, by) = (self.g[g].bx, self.g[g].by);
-        let lie = if inside(bx >> 10, by >> 10) { c.lie(bx, by) } else { crate::course::t::OUT };
+        let lie = if inside(bx >> 10, by >> 10) { c.lie_played(bx, by) } else { crate::course::t::OUT };
         if matches!(opt, 3 | 1 | -1) && c.h(lie) > 0 {
             self.planner.option = 0;
             self.sound(0x18, None);
@@ -419,6 +421,9 @@ impl Club {
         self.gary = -1;
         self.practice_hole = 0;
         self.mulligan = None;
+        if let Some(t) = &mut self.tour {
+            t.off = true;
+        }
         true
     }
 
@@ -427,6 +432,9 @@ impl Club {
     /// famous golfer whose skills suit the wager level L.
     pub(crate) fn pro_challenge_check(&mut self, rng: &mut ExeRng, s: usize) {
         let ok = self.challenge_pro == -1 && !self.g.iter().take(SLOTS).any(|o| o.vip() == 0x20 && o.hole != 0);
+        if ok && self.g[s].class == 7 && self.rival_challenge() {
+            return;
+        }
         let l = self.wager_level;
         if !ok || self.g[s].class != 7 || self.tick <= 0x2000 || self.par(l + 3) == 0 || self.pros.is_empty() {
             return;
@@ -436,7 +444,7 @@ impl Club {
             let r = loop {
                 let r = rng.below(100);
                 tries += 1;
-                if self.pros.get(r as usize).is_some() {
+                if self.pros.get(r as usize).is_some() && !self.is_rival(r) {
                     break r;
                 }
             };
@@ -497,7 +505,7 @@ impl Club {
                 &[("GOLFER", &self.name(o)), ("HOLE", &h), ("SCORE", &so), ("OTHER_SCORE", &se), ("MONEY", &money_digits(a as i64 * 100))],
             );
             self.message_as(text, self.gary, 0, Some(face::HAPPY));
-            self.earn(a, Column::Other, at);
+            self.stake(a, at);
             self.sound(0x23, None);
         }
         if se < so {
@@ -506,7 +514,7 @@ impl Club {
                 &[("GOLFER", &self.name(e)), ("HOLE", &h), ("SCORE", &se), ("OTHER_SCORE", &so), ("MONEY", &money_digits(a as i64 * 100))],
             );
             self.message_as(text, self.gary, 0, Some(face::UPSET));
-            self.earn(-a, Column::Other, at);
+            self.stake(-a, at);
             self.sound(0x24, None);
         }
         if self.par(h + 1) == 0 {
@@ -515,7 +523,7 @@ impl Club {
             if te < to {
                 // 0x4c72dc with 0x4c72d0, 0x4c72b4 or 0x4c72a8 (the exe goes on with the standings, not in the port)
                 self.message(trf("STR_MATCH_END_LOSE", &[("MONEY", &money_digits(a as i64 * 100))]));
-                self.earn(-a, Column::Other, at);
+                self.stake(-a, at);
                 self.sound(0x24, None);
                 self.wager_level -= 1;
             } else if te == to {
@@ -523,7 +531,7 @@ impl Club {
                 self.wager_level -= 1;
             } else {
                 self.message(trf("STR_MATCH_END_WIN", &[("MONEY", &money_digits(a as i64 * 100))]));
-                self.earn(a, Column::Other, at);
+                self.stake(a, at);
                 self.sound(0x23, None);
                 self.trophies += 1;
                 let at = (self.g[o].x, self.g[o].y);
@@ -553,8 +561,26 @@ impl Club {
                 self.message_as(trf(key, &[("GOLFER", &no), ("OTHER", &ne), ("SHOTS", &n)]), self.gary, 1, Some(look));
                 self.sound(if to < te { 0x2f } else { 0x30 }, None);
             }
+            self.rival_match_over(
+                e,
+                if te < to {
+                    Some(false)
+                } else if to < te {
+                    Some(true)
+                } else {
+                    None
+                },
+            );
             self.gary = -1;
         }
+    }
+
+    /// A match's stake won, or lost when `a` is negative.
+    fn stake(&mut self, a: i32, at: (i32, i32)) {
+        if let Some(t) = &mut self.tour {
+            t.money += a;
+        }
+        self.earn(a, Column::Other, at);
     }
 
     /// When a shot comes to rest or drops (0x409620): at the exe's closest zoom, for a shot struck on screen (it has a replay
@@ -768,7 +794,9 @@ impl Club {
                         } else {
                             // 0x4c3f70, the name, 0x4c4ef0, the skill, 0x4c4ed8, the level, 0x4c4ed0; at the cap
                             // 0x4c4e88, the next class (0x4c2a1c by the class) and 0x4c4e7c
-                            self.pro_skill[k] += 1;
+                            // (more with the port's own golf academy: sg_core::facilities)
+                            let up = self.pro_skill[k] as i32 + self.skill_gain(c);
+                            self.pro_skill[k] = up.min(cap).min(10) as u8;
                             t += &trf("STR_SHOT_SKILL_IMPROVES", &[("GOLFER", &name), ("SKILL", &skill), ("LEVEL", &(self.pro_skill[k]))]);
                             if self.pro_skill[k] as i32 == cap {
                                 let next = crate::economy::rank_name((rank as usize + 1).min(3));
@@ -779,7 +807,7 @@ impl Club {
                         self.award_at(2, (gg.x, gg.y));
                         self.sound(0x2f, None);
                     }
-                } else {
+                } else if !self.skill_kept(c) {
                     if self.pro_skill[k] < 3 {
                         return;
                     }

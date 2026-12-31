@@ -638,6 +638,9 @@ miniquad_add_plugin({
         env.dpi_scale = sgDpr;
         // the game's quit (the title menu's exit button): a tab cannot close itself, so back to the start page
         env.sg_quit = function () { location.reload(); };
+        // the expansion is on (crates/simgolf/src/expansion.rs): the page opens again to play with it, once its pack is kept
+        // (it is large, and a page closed over the write would lose it)
+        env.sg_reload_kept = function () { sgPacksKept.then(ok => { if (ok) location.reload(); }); };
         env.sg_fs_size = function (ptr, len) {
             const f = sgfs.files.get(sgKey(sgStr(ptr, len)));
             return f ? f.length : -1;
@@ -672,7 +675,11 @@ miniquad_add_plugin({
             sgAddFile(path, bytes);
             // a pack the game downloaded (Preferences > Content > Find more) or exported goes with the packs the player added
             if (sgKey(path).startsWith("packs/")) {
-                sgStoreAdd([[path, bytes]], "packs");
+                sgPacksKept = Promise.all([sgPacksKept, sgStoreAdd([[path, bytes]], "packs")]).then(([, ok]) => {
+                    if (!ok) sgNote(path.split("/").pop() + " could not be kept in this browser: there is not enough storage " +
+                        "space, or the browser refused it. It is gone when this page closes.", true);
+                    return ok;
+                });
                 return 1;
             }
             // 1 kept, 0 not (the game says the save failed, and an autosave keeps the older ones where they are)
@@ -853,6 +860,8 @@ miniquad_add_plugin({
         env.sg_random = function () {
             try { return crypto.getRandomValues(new Uint32Array(1))[0]; } catch (e) { return Math.floor(Math.random() * 4294967296) >>> 0; }
         };
+        // today in the browser's time zone, month * 100 + day (crates/simgolf/src/today.rs)
+        env.sg_today = function () { const d = new Date(); return (d.getMonth() + 1) * 100 + d.getDate(); };
         // 1 when the page's tick has turned the count off (the game then shows no notice either)
         env.sg_playcount_off = function () { return sgPlaycountOff() ? 1 : 0; };
         env.sg_touch_device = function () { return sgTouchDevice() ? 1 : 0; };
@@ -868,6 +877,8 @@ miniquad_add_plugin({
 });
 
 const sgnet = { next: 1, reqs: new Map() };
+// done when every pack the game wrote is in this browser's storage: whether the last one could be kept
+let sgPacksKept = Promise.resolve(true);
 
 // The course editor's heightmap picker: the name of the picture picked, until the game takes it.
 let sgPicked = null;
@@ -1090,7 +1101,7 @@ async function sgStoreAll(entries, store = "files") {
             "not enough storage space" : (e && e.message) || "storage refused") + "): the game plays on, but next time pick them again.", true);
     }
 }
-// Adds entries to a store without clearing it (content packs are added one at a time).
+// Adds entries to a store without clearing it (content packs are added one at a time). False when they could not be kept.
 async function sgStoreAdd(entries, store) {
     try {
         const db = await sgDb();
@@ -1100,9 +1111,13 @@ async function sgStoreAdd(entries, store) {
             for (const [path, bytes] of entries) st.put(bytes, path);
             tx.oncomplete = ok;
             tx.onerror = () => fail(tx.error);
+            // a full storage aborts the transaction
+            tx.onabort = () => fail(tx.error);
         });
+        return true;
     } catch (e) {
         console.warn("could not keep the pack in this browser", e);
+        return false;
     }
 }
 async function sgLoadStored(store = "files") {
@@ -2500,6 +2515,8 @@ function sgStartAudio() {
         if (s.ctx !== ctx) return;
         const node = new AudioWorkletNode(ctx, "sg-out", { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2] });
         node.port.onmessage = e => {
+            // (a last word from an output that was made again, sgAudioWatch: its counts are not the new one's)
+            if (s.node !== node) return;
             s.rep = e.data;
             s.repAt = performance.now();
             if (e.data[3]) {
@@ -2532,8 +2549,7 @@ function sgStartAudio() {
 function sgPump() {
     const s = sgSnd;
     if (!s.node || !s.node.port || s.ctx.state !== "running" || s.asleep || typeof wasm_exports === "undefined" || !wasm_exports.sg_audio_fill) return;
-    const queued = s.rep ? Math.max(0, s.posted - s.rep[0] + s.rep[1] - (s.ctx.currentTime * s.rate - s.rep[2])) : s.posted;
-    let need = Math.round((document.hidden ? SG_LEAD_HIDDEN : s.lead) * s.rate) - queued;
+    let need = sgSoundNeed(document.hidden ? SG_LEAD_HIDDEN : s.lead, s.rate, s.posted, s.rep, s.ctx.currentTime);
     while (need >= 256) {
         const n = Math.min(need, 4096);
         const ptr = wasm_exports.sg_audio_fill(s.rate, n);

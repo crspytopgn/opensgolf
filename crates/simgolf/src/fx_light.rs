@@ -21,8 +21,8 @@ pub const DAY_TICKS: u32 = 1024;
 /// The art's own shadow frames (pre-rendered with the sprites) fall to the right on the screen and a little up it, about
 /// two thirds of the height of what casts them (measured on the tree and building frames against their bodies): the cast
 /// shadows follow that at midday, so the two kinds agree, and turn and stretch with the sun from there.
-const ART_SHADOW_UP_DEG: f32 = 50.0;
-const ART_SHADOW_LEN: f32 = 0.75;
+pub(crate) const ART_SHADOW_UP_DEG: f32 = 50.0;
+pub(crate) const ART_SHADOW_LEN: f32 = 0.75;
 
 /// The game months a day of light lasts for each choice of the day length (short: the first versions' one month, about a
 /// minute and a half at normal speed; normal: three; long: six).
@@ -108,6 +108,8 @@ pub struct Atmos {
     pub ice: f32,
     /// The dawn's sprinklers (0 off .. 1 in full spray; fx_dawn.rs).
     pub sprinklers: f32,
+    /// How cold the night is for the chimneys' fires (0 none lit .. 1; fx_smoke.rs).
+    pub smoke: f32,
     /// The night sky (fx_stars.rs): how bright the stars are (0 none .. 1).
     pub stars: f32,
     /// The wilder weather (fx_storm.rs): the storm clouds, a fog bank's thickness, the hail (0 none .. 1) and how many dust
@@ -159,6 +161,7 @@ impl Default for Atmos {
             parched: 0.0,
             ice: 0.0,
             sprinklers: 0.0,
+            smoke: 0.0,
             stars: 0.0,
             storm: 0.0,
             fog_bank: 0.0,
@@ -486,6 +489,11 @@ impl App {
         (day, p.unwrap_or(t / dt as f32 + DAY_START).rem_euclid(1.0))
     }
 
+    /// The night's number, the same from one noon to the next, so an evening and the morning after it belong together.
+    pub(crate) fn fx_night_number(&self) -> u32 {
+        (self.game_tick as f32 / day_ticks() as f32 + DAY_START + 0.5) as u32
+    }
+
     /// How far through its day (0..1) the game's clock is.
     pub(crate) fn fx_day_fraction(&self) -> f32 {
         let dt = day_ticks();
@@ -548,7 +556,8 @@ impl App {
         // the weather's own day (the light's, or the simulation's with Weather that matters on)
         let (wday, wf) = self.fx_weather_day();
         let (wother, wwt) = self.fx_blend_day(wday, wf);
-        let rain = if self.fx_draws_rain() { self.fx_rain_on(wday) * (1.0 - wwt) + self.fx_rain_on(wother) * wwt } else { 0.0 };
+        let rain =
+            if self.fx_draws_rain() && !self.airless { self.fx_rain_on(wday) * (1.0 - wwt) + self.fx_rain_on(wother) * wwt } else { 0.0 };
         if s.time_of_day {
             let el0 = base[1].clamp(-1.0, 1.0).asin().to_degrees();
             let (az, el, sun, amb, sprite, top, low, w, shadow) = day_at(phase, el0);
@@ -579,7 +588,8 @@ impl App {
         }
         if rain > 0.0 {
             // overcast: the sun dimmed and its shadows faint, the sky and the colours greyer
-            let k = rain;
+            // (falling snow leaves a frozen property's white ground bright)
+            let k = if self.frozen { 0.35 * rain } else { rain };
             a.sun = a.sun.map(|v| v * (1.0 - 0.5 * k));
             a.amb = grey(a.amb, 0.3 * k).map(|v| v * (1.0 - 0.08 * k));
             a.sprite = grey(a.sprite, 0.15 * k).map(|v| v * (1.0 - 0.17 * k));
@@ -588,7 +598,7 @@ impl App {
             a.sky_low = lerp3(a.sky_low, grey(a.sky_low, 1.0).map(|v| v * 0.85), 0.7 * k);
             a.below = lerp3(a.below, grey(a.below, 1.0), 0.6 * k);
             a.haze_col = a.sky_low;
-            a.rain = k;
+            a.rain = rain;
             a.tinted = true;
         }
         a.sun_e = crate::fx::to_eye(&rot, a.sun_w);
@@ -651,13 +661,15 @@ impl App {
         }
         if s.seasons || s.frost {
             let theme = self.exe_theme();
+            // (a property with no winter keeps its leaves too: the tropics' year, app.rs `frostless`)
+            let theme = if self.frostless { 2 } else { theme };
             let season = crate::fx_nature::season_at(self.fx_month(), theme, s.time_of_day.then_some(phase));
             // the frost has its own tick (the port's own), the rest of the year's look is the seasons'
-            let frost = if s.frost { season.frost } else { 0.0 };
+            let frost = if s.frost && !self.frostless { season.frost } else { 0.0 };
             a.season = if s.seasons { season } else { crate::fx_nature::Season::default() };
             a.season.frost = frost;
         }
-        if self.fx_draws_heat() {
+        if self.fx_draws_heat() && !self.airless {
             let heat = self.fx_heat_on(wday) * (1.0 - wwt) + self.fx_heat_on(wother) * wwt;
             if heat > 0.0 {
                 self.fx_heat(&mut a, heat, s.time_of_day.then_some(phase));
@@ -675,17 +687,30 @@ impl App {
         if s.winter {
             self.fx_winter(&mut a, wday, s.time_of_day.then_some(phase));
         }
+        if self.frozen {
+            self.fx_frozen_property(&mut a);
+        }
         if s.wild_weather {
             // storm clouds, fog banks, hail and dust devils (fx_storm.rs)
             self.fx_wild_weather(&mut a, wday, wf, s.time_of_day.then_some(phase), rain);
+        }
+        if self.foggy && s.time_of_day {
+            self.fx_foggy_property(&mut a, wday, phase, rain);
         }
         if s.sprinklers && s.time_of_day {
             // the dawn's sprinklers (fx_dawn.rs): after the winter, whose cold keeps them off
             a.sprinklers = crate::fx_dawn::sprinklers_at(phase, &a);
         }
+        if s.chimney_smoke && s.time_of_day {
+            // the chimneys' smoke (fx_smoke.rs): after the winter, whose snow keeps fires in all day
+            a.smoke = self.fx_chill(&a);
+        }
         if s.night_sky && s.time_of_day {
             // the stars (fx_stars.rs): after the rain and the winter's snowfall, which hide them
             self.fx_night_sky_atmos(&mut a, phase);
+        }
+        if self.airless {
+            crate::fx_stars::airless_sky(&mut a, s.night_sky);
         }
         a
     }

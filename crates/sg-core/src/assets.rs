@@ -72,13 +72,13 @@ pub fn is_webp(d: &[u8]) -> bool {
     d.len() >= 12 && &d[..4] == b"RIFF" && &d[8..12] == b"WEBP"
 }
 
-/// True when the bytes are a pack's replacement picture: a PNG or a WebP.
+/// True when the bytes are a pack's replacement picture: a PNG, a WebP or one made from another (crate::recolour).
 pub fn is_pack_picture(d: &[u8]) -> bool {
-    is_png(d) || is_webp(d)
+    is_png(d) || is_webp(d) || crate::recolour::is_made(d)
 }
 
 fn png_or_err(d: &[u8]) -> Result<Rgba, String> {
-    if is_webp(d) {
+    if is_webp(d) || crate::recolour::is_made(d) {
         return crate::png::decode_image(d).ok_or_else(|| "unsupported WebP".to_string());
     }
     crate::png::decode_png(d).ok_or_else(|| "unsupported PNG (8 bits per channel, not interlaced)".to_string())

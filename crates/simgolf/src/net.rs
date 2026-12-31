@@ -16,6 +16,28 @@ pub type Reply = Result<Vec<u8>, String>;
 
 pub struct Request {
     inner: Inner,
+    /// How far a download is, and whether it is still wanted (the desktop's own client; a browser's fetch tells nothing).
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    state: std::sync::Arc<State>,
+}
+
+#[derive(Default)]
+struct State {
+    done: std::sync::atomic::AtomicU64,
+    dropped: std::sync::atomic::AtomicBool,
+}
+
+/// A request nobody waits for any more stops downloading.
+impl Drop for Request {
+    fn drop(&mut self) {
+        self.state.dropped.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
+impl From<Inner> for Request {
+    fn from(inner: Inner) -> Request {
+        Request { inner, state: Default::default() }
+    }
 }
 
 enum Inner {
@@ -46,7 +68,7 @@ pub fn get(url: &str, max: u64) -> Request {
                 Ok(d)
             }
         });
-        return Request { inner: Inner::Done(Some(r)) };
+        return Inner::Done(Some(r)).into();
     }
     remote(url, max)
 }
@@ -59,13 +81,20 @@ pub const NET_THREAD: &str = "opensgolf-net";
 fn remote(url: &str, max: u64) -> Request {
     let (tx, rx) = std::sync::mpsc::channel();
     let url = url.to_string();
+    let state = std::sync::Arc::new(State::default());
+    let s = state.clone();
     // named: a panic in it ends only the download (on Android the panic hook closes the app for any other thread, android.rs)
     let spawned = std::thread::Builder::new().name(NET_THREAD.into()).spawn(move || {
-        let _ = tx.send(fetch(&url, max, &|_, _| {}));
+        use std::sync::atomic::Ordering::Relaxed;
+        let got = fetch_while(&url, max, &|done, _| {
+            s.done.store(done, Relaxed);
+            !s.dropped.load(Relaxed)
+        });
+        let _ = tx.send(got);
     });
     match spawned {
-        Ok(_) => Request { inner: Inner::Thread(rx) },
-        Err(e) => Request { inner: Inner::Done(Some(Err(e.to_string()))) },
+        Ok(_) => Request { inner: Inner::Thread(rx), state },
+        Err(e) => Inner::Done(Some(Err(e.to_string()))).into(),
     }
 }
 
@@ -92,6 +121,19 @@ fn status_message(url: &str, code: u16) -> String {
 /// calling `progress(bytes so far, the whole size when the server says it)` as the data comes in.
 #[cfg(all(not(target_arch = "wasm32"), feature = "net"))]
 pub fn fetch(url: &str, max: u64, progress: &dyn Fn(u64, Option<u64>)) -> Reply {
+    fetch_while(url, max, &|done, total| {
+        progress(done, total);
+        true
+    })
+}
+
+/// The error of a download nobody waits for any more.
+#[cfg(all(not(target_arch = "wasm32"), feature = "net"))]
+const DROPPED: &str = "the download was cancelled";
+
+/// `fetch` for as long as `progress` answers true.
+#[cfg(all(not(target_arch = "wasm32"), feature = "net"))]
+fn fetch_while(url: &str, max: u64, progress: &dyn Fn(u64, Option<u64>) -> bool) -> Reply {
     if sg_core::index::is_local(url) {
         let d = sg_core::index::read_local(url)?;
         if d.len() as u64 > max {
@@ -115,7 +157,7 @@ pub fn fetch(url: &str, max: u64, progress: &dyn Fn(u64, Option<u64>)) -> Reply 
 
 /// The Rust client (ureq with rustls and its built-in certificates).
 #[cfg(all(not(target_arch = "wasm32"), feature = "net"))]
-fn fetch_rust(url: &str, max: u64, progress: &dyn Fn(u64, Option<u64>)) -> Result<Vec<u8>, Failure> {
+fn fetch_rust(url: &str, max: u64, progress: &dyn Fn(u64, Option<u64>) -> bool) -> Result<Vec<u8>, Failure> {
     use std::io::Read;
     let mut resp = ureq::get(url).header("User-Agent", AGENT).call().map_err(|e| match e {
         ureq::Error::StatusCode(c) => Failure::Final(status_message(url, c)),
@@ -139,7 +181,9 @@ fn fetch_rust(url: &str, max: u64, progress: &dyn Fn(u64, Option<u64>)) -> Resul
         if out.len() as u64 > max {
             return Err(Failure::Final(sg_core::lang::trf("STR_NET_TOO_BIG", &[("URL", &url)])));
         }
-        progress(out.len() as u64, total);
+        if !progress(out.len() as u64, total) {
+            return Err(Failure::Final(DROPPED.into()));
+        }
     }
     if total.is_some_and(|t| t != out.len() as u64) {
         return Err(Failure::Other(format!("{url}: the download stopped")));
@@ -149,7 +193,7 @@ fn fetch_rust(url: &str, max: u64, progress: &dyn Fn(u64, Option<u64>)) -> Resul
 
 /// The system's curl; None where it cannot be started (not installed).
 #[cfg(all(not(target_arch = "wasm32"), feature = "net"))]
-fn fetch_curl(url: &str, max: u64, progress: &dyn Fn(u64, Option<u64>)) -> Option<Reply> {
+fn fetch_curl(url: &str, max: u64, progress: &dyn Fn(u64, Option<u64>) -> bool) -> Option<Reply> {
     use std::io::Read;
     use std::process::{Command, Stdio};
     let mut cmd = Command::new("curl");
@@ -175,7 +219,9 @@ fn fetch_curl(url: &str, max: u64, progress: &dyn Fn(u64, Option<u64>)) -> Optio
             Ok(n) if (out.len() + n) as u64 > max => break Err(sg_core::lang::trf("STR_NET_TOO_BIG", &[("URL", &url)])),
             Ok(n) => {
                 out.extend_from_slice(&buf[..n]);
-                progress(out.len() as u64, None);
+                if !progress(out.len() as u64, None) {
+                    break Err(DROPPED.into());
+                }
             }
             Err(e) => break Err(format!("{url}: {e}")),
         }
@@ -207,14 +253,14 @@ fn fetch_curl(url: &str, max: u64, progress: &dyn Fn(u64, Option<u64>)) -> Optio
 
 #[cfg(all(not(target_arch = "wasm32"), not(feature = "net")))]
 fn remote(url: &str, _max: u64) -> Request {
-    Request { inner: Inner::Done(Some(Err(sg_core::lang::trf("STR_NET_NOT_BUILT", &[("URL", &url)])))) }
+    Inner::Done(Some(Err(sg_core::lang::trf("STR_NET_NOT_BUILT", &[("URL", &url)])))).into()
 }
 
 #[cfg(target_arch = "wasm32")]
 fn remote(url: &str, _max: u64) -> Request {
     // SAFETY: the page copies the address out of the wasm memory before returning.
     let id = unsafe { sg_net_fetch(url.as_ptr(), url.len()) };
-    Request { inner: Inner::Page(id) }
+    Inner::Page(id).into()
 }
 
 /// Starts POSTing `body` (application/octet-stream) to `url`; the reply is the answer's bytes. Multiplayer's
@@ -234,8 +280,8 @@ pub fn post(url: &str, body: Vec<u8>) -> Request {
         let _ = tx.send(r);
     });
     match spawned {
-        Ok(_) => Request { inner: Inner::Thread(rx) },
-        Err(e) => Request { inner: Inner::Done(Some(Err(e.to_string()))) },
+        Ok(_) => Inner::Thread(rx).into(),
+        Err(e) => Inner::Done(Some(Err(e.to_string()))).into(),
     }
 }
 
@@ -243,10 +289,15 @@ pub fn post(url: &str, body: Vec<u8>) -> Request {
 pub fn post(url: &str, body: Vec<u8>) -> Request {
     // SAFETY: the page copies the address and the body out of the wasm memory before returning.
     let id = unsafe { sg_net_post(url.as_ptr(), url.len(), body.as_ptr(), body.len()) };
-    Request { inner: Inner::Page(id) }
+    Inner::Page(id).into()
 }
 
 impl Request {
+    /// The bytes that have come in so far (None where that is not known).
+    pub fn done(&self) -> Option<u64> {
+        Some(self.state.done.load(std::sync::atomic::Ordering::Relaxed)).filter(|&n| n > 0)
+    }
+
     /// The reply once the request has finished (once; None before and after).
     pub fn poll(&mut self) -> Option<Reply> {
         match &mut self.inner {

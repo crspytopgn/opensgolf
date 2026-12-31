@@ -39,11 +39,12 @@ pub struct SavedPacks {
     pub packs: Vec<PackStamp>,
 }
 
-/// The packs a plan loads (the rows marked active), in load order.
+/// The packs a plan loads (the rows marked active), in load order, but for the new worlds' HD pictures: a game is the same
+/// with them as without.
 pub fn stamps(plan: &Plan) -> Vec<PackStamp> {
     plan.rows
         .iter()
-        .filter(|r| r.status == Status::Active)
+        .filter(|r| r.status == Status::Active && !crate::expansion::only_pictures(&r.manifest.id))
         .map(|r| PackStamp { id: r.manifest.id.clone(), version: r.manifest.version.clone(), kind: r.manifest.kind })
         .collect()
 }
@@ -67,6 +68,16 @@ pub fn settings_for(want: &[PackStamp], found: &Found) -> (Settings, Vec<String>
         }
     }
     (s.complete(found), missing)
+}
+
+/// Whether two lists load the same: the packs that only bring worlds (`worlds`) may stand anywhere in the order.
+fn same_packs(a: &[PackStamp], b: &[PackStamp], worlds: &BTreeMap<String, Vec<String>>) -> bool {
+    let split = |l: &[PackStamp]| {
+        let (mut w, rest): (Vec<PackStamp>, Vec<PackStamp>) = l.iter().cloned().partition(|p| worlds.contains_key(&p.id));
+        w.sort_by(|a, b| a.id.cmp(&b.id));
+        (w, rest)
+    };
+    split(a) == split(b)
 }
 
 /// "name version, name version" for a message.
@@ -392,14 +403,40 @@ impl App {
         Some(SavedPacks { version: 1, packs: self.content.stamps.clone() })
     }
 
+    /// The mods on this computer that only bring worlds, with their worlds' ids.
+    pub(crate) fn world_packs(&self) -> BTreeMap<String, Vec<String>> {
+        self.content.found.packs.iter().filter_map(|p| Some((p.manifest.id.clone(), p.only_worlds()?))).collect()
+    }
+
+    /// The packs a save of a game on `property` asks for, with the packs that only bring worlds as they are now: they change nothing on another
+    /// property, and an update of one does not keep its courses from being played. When the save's own world is not on,
+    /// its packs stay as the save has them, to be switched on or told missing.
+    fn save_packs_wanted(&self, property: usize, saved: &[PackStamp]) -> Vec<PackStamp> {
+        let here = property < sg_core::land::RECORDS.len() || sg_core::data::world_at(property).is_some();
+        let worlds = self.world_packs();
+        let of_worlds = |p: &PackStamp| worlds.contains_key(&p.id) || crate::expansion::is_set(&p.id);
+        let mut want: Vec<PackStamp> = saved.iter().filter(|p| !of_worlds(p)).cloned().collect();
+        let mut add: Vec<PackStamp> = self.content.stamps.iter().filter(|p| of_worlds(p)).cloned().collect();
+        if !here {
+            for p in saved.iter().filter(|p| of_worlds(p) && !self.content.stamps.iter().any(|q| q.id == p.id)) {
+                let now = self.content.found.packs.iter().find(|f| f.manifest.id == p.id).map(|f| f.manifest.version.clone());
+                add.push(PackStamp { version: now.unwrap_or_else(|| p.version.clone()), ..p.clone() });
+            }
+        }
+        want.append(&mut add);
+        want
+    }
+
     /// Before a saved game is loaded from the Load screen: when it was made with other packs than the ones loaded, asks
     /// what to do and returns true (the load waits for the answer). A second call after "load it anyway" lets it through.
     pub fn save_packs_question(&mut self, path: &Path) -> bool {
         if self.ctl_load_anyway() {
             return false;
         }
-        let Some(rec) = read_save(path).ok().and_then(|s| s.packs) else { return false };
-        if rec.packs == self.content.stamps {
+        let Ok(save) = read_save(path) else { return false };
+        let Some(mut rec) = save.packs.clone() else { return false };
+        rec.packs = self.save_packs_wanted(save.land.as_ref().map_or(0, |l| l.slot.property), &rec.packs);
+        if same_packs(&rec.packs, &self.content.stamps, &self.world_packs()) {
             return false;
         }
         let (_, missing) = settings_for(&rec.packs, &self.content.found);
@@ -453,7 +490,11 @@ impl App {
             }
             return;
         }
-        let (s, _) = settings_for(&p.want, &self.content.found);
+        let (mut s, _) = settings_for(&p.want, &self.content.found);
+        // (the HD pictures are no part of a save: they stay as the player has them)
+        for m in s.mods.iter_mut().filter(|m| crate::expansion::only_pictures(&m.id)) {
+            m.enabled = self.content.settings.mods.iter().any(|n| n.id == m.id && n.enabled);
+        }
         self.content.settings = s;
         crate::content::save_choices(&self.content.settings);
         self.content.rediscover();
@@ -463,18 +504,60 @@ impl App {
             return;
         }
         self.release_audio();
-        let e = crate::gamefiles::restart_with(tr("STR_SAVE_PACKS_SWITCHED"), Some(&p.path));
+        let e = crate::gamefiles::restart_with(tr("STR_SAVE_PACKS_SWITCHED"), Some(&p.path), &["--base"]);
         eprintln!("restart: {e}");
         self.show_notice(tr("STR_GAME_FILES_RESTART"));
     }
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     fn stamp(id: &str, kind: Kind) -> PackStamp {
         PackStamp { id: id.into(), version: "1.0.0".into(), kind }
+    }
+
+    /// Mods found and on, over the original art: "art" changes pictures everywhere, "far" and "odd" only bring a world.
+    pub(crate) fn with_packs(a: &mut App, ids: &[&str]) {
+        a.content.stamps = vec![stamp(packs::ORIGINAL, Kind::Base)];
+        for id in ids {
+            let toml = format!("[pack]\nid = \"{id}\"\nname = \"{id}\"\nversion = \"1.0.0\"\nkind = \"mod\"\n");
+            let files: Vec<(&str, &[u8])> = match *id {
+                "far" => vec![("pack.toml", toml.as_bytes()), ("title/logo.png", b"x"), ("worlds/garden/data/properties.toml", b"")],
+                "odd" => vec![("pack.toml", toml.as_bytes()), ("LICENSE", b"x"), ("worlds/moon/gfx/Flics/A.png", b"x")],
+                _ => vec![("pack.toml", toml.as_bytes()), ("gfx/Flics/A.png", b"x"), ("worlds/sea/gfx/Flics/A.png", b"x")],
+            };
+            let (manifest, source) = packs::open_zip(sg_core::zip::write(&files)).unwrap();
+            a.content.found.packs.push(packs::Pack { manifest, source: std::sync::Arc::new(source), location: String::new() });
+            a.content.stamps.push(stamp(id, Kind::Mod));
+        }
+    }
+
+    #[test]
+    fn packs_that_only_bring_worlds_ask_nothing_of_other_saves() {
+        let mut a = App::with_clock(PathBuf::new(), 1);
+        with_packs(&mut a, &["art", "far"]);
+        assert_eq!(a.world_packs().keys().collect::<Vec<_>>(), ["far"], "a pack with pictures for every course is not one");
+        let now = a.content.stamps.clone();
+        let asks = |a: &App, property: usize, saved: &[PackStamp]| {
+            let want = a.save_packs_wanted(property, saved);
+            (!same_packs(&want, &a.content.stamps, &a.world_packs())).then_some(want)
+        };
+        let (orig, art) = (stamp(packs::ORIGINAL, Kind::Base), stamp("art", Kind::Mod));
+        let old = PackStamp { version: "0.9.0".into(), ..stamp("far", Kind::Mod) };
+        // saved before the worlds came, with an older version of them, or with the other set of them, not here now
+        assert_eq!(asks(&a, 0, &now), None);
+        assert_eq!(asks(&a, 0, &[orig.clone(), art.clone()]), None);
+        assert_eq!(asks(&a, 0, &[orig.clone(), old.clone(), art.clone()]), None);
+        assert_eq!(asks(&a, 0, &[orig.clone(), art.clone(), stamp("way-off-course", Kind::Mod)]), None);
+        // another mod's difference is still asked about, and the switch leaves the worlds on
+        assert_eq!(asks(&a, 0, &[orig.clone()]).unwrap(), [orig.clone(), stamp("far", Kind::Mod)]);
+        // a course on a world that is off now: its pack is asked for, in the version that is here
+        a.content.stamps.pop();
+        assert_eq!(asks(&a, 31, &[orig.clone(), art.clone(), old]).unwrap(), now);
+        let gone = stamp("way-off-course", Kind::Mod);
+        assert_eq!(asks(&a, 31, &[orig, art, gone.clone()]).unwrap().last(), Some(&gone));
     }
 
     #[test]

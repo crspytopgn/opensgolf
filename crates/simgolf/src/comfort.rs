@@ -8,7 +8,8 @@
 //!   paused on Android) and goes on when it comes back, unless the player paused or unpaused it meanwhile. Its sound
 //!   stops too, on any screen and whoever paused the game: the mixer is paused, so the ambience, music and effects go on
 //!   from where they were when the window is back, and in a browser the page's sound output sleeps (audio.rs
-//!   output_asleep), so that a phone has no sound playing to keep the page running in the background;
+//!   output_asleep), so that a phone has no sound playing to keep the page running in the background. The Android app's
+//!   sound stops in the background without the extra too;
 //! * pause on big news (an interface extra): the game pauses after the club's tick that brings a VIP (CEO, commissioner,
 //!   heiress), a famous golfer's challenge, the SGA's tournament offer, a step of the board's debt warning, or cash going
 //!   below zero. The news is on the ticker or the year-end report as before; the game waits there.
@@ -100,16 +101,22 @@ impl App {
 
     /// The window went to the background (the Pause in the background extra): the game pauses when it runs, and its sound
     /// stops whether it ran or not (a game the player had paused, or the title tune, would otherwise sound on in the
-    /// background and keep a phone's page awake).
+    /// background and keep a phone's page awake). On Android the sound stops without the extra too: the app has left the
+    /// screen, and Android lets its sound play on until the app is closed.
     pub fn window_hidden(&mut self) {
-        if !crate::extras::pause_background() {
-            return;
-        }
-        if !self.paused && self.land.is_some() {
+        self.hidden_on(cfg!(target_os = "android"));
+    }
+
+    /// `window_hidden`, on a phone's app or elsewhere.
+    fn hidden_on(&mut self, phone: bool) {
+        let extra = crate::extras::pause_background();
+        if extra && !self.paused && self.land.is_some() {
             self.paused = true;
             self.comfort.paused_for = Some(Why::Background);
         }
-        self.set_quiet(true);
+        if extra || phone {
+            self.set_quiet(true);
+        }
     }
 
     /// The window is back: a pause made by `window_hidden` ends, and the sound it stopped goes on.
@@ -172,6 +179,7 @@ impl App {
         match self.load_game(g, &path) {
             Ok(()) => {
                 println!("loaded game {}", path.display());
+                self.fx_fireworks_not_due();
                 self.screen = Screen::Play;
             }
             Err(e) => self.show_toast(&sg_core::lang::trf("STR_TOAST_COULD_NOT_LOAD_GAME", &[("ERROR", &e)])),
@@ -273,6 +281,23 @@ mod tests {
         assert_eq!(state(&a), (false, None, false, false, 3, 4, true));
         // the window coming back without having gone (the first focus) leaves the extra's sound alone too
         pause_background(true);
+        a.window_shown();
+        assert_eq!(state(&a), (false, None, false, false, 3, 4, true));
+    }
+
+    #[test]
+    fn a_phones_app_is_silent_in_the_background_without_the_extra() {
+        pause_background(false);
+        let mut a = a_game();
+        a.hidden_on(true);
+        // the sound stops, the game is not paused
+        assert_eq!(state(&a), (false, None, true, true, 3, 4, true));
+        a.window_shown();
+        assert_eq!(state(&a), (false, None, false, false, 3, 4, true));
+        // with the extra it pauses as well, as elsewhere
+        pause_background(true);
+        a.hidden_on(true);
+        assert_eq!(state(&a), (true, Some(Why::Background), true, true, 3, 4, true));
         a.window_shown();
         assert_eq!(state(&a), (false, None, false, false, 3, 4, true));
     }

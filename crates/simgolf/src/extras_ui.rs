@@ -75,12 +75,12 @@ fn save(e: &Extras) {
     crate::settings_file::write(&v);
 }
 
-// ---- the title menu's Extras button ------------------------------------------------------------------------------------------
+// ---- the title menu's Options button ------------------------------------------------------------------------------------------
 
-/// The title menu's Extras button's hover value (after mp::title::HOVER).
+/// The title menu's Options button's hover value (after mp::title::HOVER).
 pub const TITLE_HOVER: i32 = 15;
 
-/// The title menu's Extras button: under Start New Game, right-aligned with Check for updates, in the bare strip above the
+/// The title menu's Options button: under Start New Game, right-aligned with Check for updates, in the bare strip above the
 /// logo (a player who never opens Preferences still finds the extras; the top row is full).
 pub fn title_button_rect() -> Rect {
     let w = (crate::ui::F_MANUAL15.width(sg_core::lang::tr("STR_EXTRAS_TITLE_BUTTON")) + 24.0).clamp(120.0, 210.0);
@@ -88,18 +88,20 @@ pub fn title_button_rect() -> Rect {
 }
 
 impl App {
-    /// The title menu's Extras button.
+    /// The title menu's Options button.
     pub fn extras_button(&self) -> Rect {
         title_button_rect()
     }
 
-    /// The title menu's Extras button: the Extras box over the title menu, setting the extras new games start with.
-    pub fn open_extras_from_title(&mut self) {
+    /// The title menu's Options button: the Options page (options_ui.rs) over the title menu, its extras those new games
+    /// start with.
+    pub fn open_options_from_title(&mut self) {
         self.hover = -1;
-        self.open_popup(crate::popup_ui::PopupKind::Extras);
+        self.prefs_stack.clear();
+        self.open_popup(crate::popup_ui::PopupKind::Options);
     }
 
-    /// Draws the title menu's Extras button, in the Continue button's style.
+    /// Draws the title menu's Options button, in the Continue button's style.
     pub fn draw_extras_button(&self, g: &mut crate::gfx::Gfx, s: &crate::ui::Screen) {
         use crate::ui::{rgb, rgba};
         let r = self.extras_button();
@@ -126,12 +128,12 @@ impl App {
 // ---- the Extras box (Preferences > OpenSGolf extras) ------------------------------------------------------------------------
 
 /// The Extras box's pages (tabs along its top, drawn as the Enhanced graphics box's), sorted by the three classes of extra
-/// so the player sees at a glance which ticks touch the game: GAMEPLAY changes how the game plays (the Gameplay, Club and
+/// so the player sees at a glance which ticks touch the game: GAMEPLAY changes how the game plays (the Gameplay, Build and
 /// Sandbox pages, each line tagged with how much), LOOKS changes only how it looks (the Looks page), HELPER shows
 /// information or saves effort (the Info, Play, Saves and Controls pages); the last four leave play exactly as it is. Within
-/// a class each page holds one topic: Gameplay the golfers and the rules of play, Club the staff, land and buildings,
+/// a class each page holds one topic: Gameplay the golfers, the staff and the rules of play, Build what there is to build,
 /// Sandbox the rule-bending ticks; Info what the club's screens show, Play the tools for holes, the pro and the game's
-/// speed, Saves the saved games, Controls the mouse, touch and keys and when the game pauses. Only the page a line is shown
+/// speed, Saves the saved games and when the game pauses, Controls the mouse, touch and keys. Only the page a line is shown
 /// on follows this; the extras' bits, saves and settings keep their order.
 pub const PAGES: [&str; 8] = [
     "STR_EXTRAS_PAGE_GAMEPLAY",
@@ -143,7 +145,7 @@ pub const PAGES: [&str; 8] = [
     "STR_EXTRAS_PAGE_SAVES",
     "STR_EXTRAS_PAGE_CONTROLS",
 ];
-/// The last page whose lines change how the game plays (Gameplay, Club and Sandbox, before it): their lines carry a tag.
+/// The last page whose lines change how the game plays (Gameplay, Build and Sandbox, before it): their lines carry a tag.
 const LAST_TAGGED_PAGE: u8 = 2;
 
 /// Each page's banner, the line under the tabs that says what its ticks change.
@@ -185,15 +187,15 @@ pub enum ExtrasLine {
     Group(usize),
     /// The preset line at the top of the box, over the tabs (`Preset`).
     Preset,
-    /// The Play page's Beyond your land line (beside the camera, the Looks page being full): black as the original, the sky, or blurred land (the interface extras
-    /// `sky_beyond` and `land_beyond`, `BEYOND_KEYS`).
+    /// The Looks page's Outside your land line, its first: black as the original, the sky, or blurred land (the interface
+    /// extras `sky_beyond` and `land_beyond`, `BEYOND_KEYS`).
     Beyond,
 }
 
-/// The interface extras the Beyond your land line sets: the sky, the blurred land.
+/// The interface extras the Outside your land line sets: the sky, the blurred land.
 pub const SKY_BEYOND: usize = 49;
 pub const LAND_BEYOND: usize = 50;
-/// The Beyond your land line's values: black (the original), the sky, blurred land.
+/// The Outside your land line's values: black (the original), the sky, blurred land.
 pub const BEYOND_KEYS: [&str; 3] = ["STR_EXTRAS_BEYOND_BLACK", "STR_EXTRAS_BEYOND_SKY", "STR_EXTRAS_BEYOND_LAND"];
 
 /// How much a gameplay or sandbox extra changes the game: the coloured pill at the right end of its line.
@@ -273,42 +275,52 @@ const PAGE_LINES: [&[ExtrasLine]; 8] = {
     // each page's lines in the order players are likeliest to want them, the experimental cut content last; no page more
     // than ten (the box is drawn as tall as the longest)
     [
-        // the golfers and the rules of play: weather, more visitors, walk-ins, golfers who quit coming back, left-handed golfers, multiple tees, set par,
-        // hole boundaries, the second course, hardcore
+        // what changes the challenge: weather, more visitors, walk-ins, golfers who quit coming back, left-handed golfers,
+        // higher staff limits, the staff's reach on bigger maps, hardcore
         &[
             G(x::WEATHER),
             G(x::MORE_VISITORS),
             G(x::WALK_INS),
             G(x::COMEBACKS),
             G(x::LEFTIES),
+            G(3), // more staff
+            G(x::STAFF_REACH),
+            G(2), // hardcore
+        ],
+        // more to build: multiple tees, set par, hole boundaries, the second course, curved ground, animals, keeping the
+        // commissioner's approval, eyesore demolition, moving the clubhouse, the cut content
+        &[
             G(x::TEES),
             G(5), // set par
             G(x::BOUNDS),
             G(x::SECOND_COURSE),
-            G(2), // hardcore
+            G(x::CURVES),
+            G(4), // animals
+            G(x::KEEP_LAND),
+            G(x::DEMOLISH),
+            G(x::MOVE_CLUBHOUSE),
+            G(CUT),
         ],
-        // the staff, the land and the buildings: curved ground, higher staff limits, the staff's reach on bigger maps, animals, keeping
-        // the commissioner's approval, eyesore demolition, moving the clubhouse, the cut content
-        &[G(x::CURVES), G(3), G(x::STAFF_REACH), G(4), G(x::KEEP_LAND), G(x::DEMOLISH), G(x::MOVE_CLUBHOUSE), G(CUT)],
         // unlock all, no new dandelions, freeze moods, the calendar (slower seasons, pause)
-        &[G(9), G(x::NO_WEEDS), G(8), Calendar],
-        // the interface at the edges, path styles and lamps, random trees, Tab turns buildings (only the picture turns),
-        // home names on hover, playing upright, the first-person view (computers only), staff names, the dark launcher,
-        // rounded shore corners
-        &[U(26), G(x::PATHS), U(21), G(0), U(28), U(34), U(FIRST_PERSON), U(36), U(45), U(47)],
+        &[G(9), G(x::NO_WEEDS), G(8), G(x::NO_EVENTS), Calendar],
+        // what shows outside the land, the interface at the edges, path styles and lamps, random trees, Tab turns buildings
+        // (only the picture turns), home names on hover, playing upright, staff names, the dark launcher, rounded shore
+        // corners
+        &[ExtrasLine::Beyond, U(26), G(x::PATHS), U(21), G(0), U(28), U(34), U(36), U(45), U(47)],
         // People, extra reports, messages, loan interest on its own line, home-site details, path help, unlock info,
         // design names, editing what golfers say, the clearer Histograph
         &[Group(0), Group(1), Group(2), U(39), U(19), U(4), U(32), U(37), U(43), U(51)],
         // the faster top speed, nothing stopping fast play, the hole flyover, showing a whole hole, practising a hole, challenges and the design lab,
-        // pausing while the pro aims, more zoom and tilt, rock and snow on a Giant map's high ground, what the camera shows
-        // beyond the land (looks, here beside the camera as the Looks page is full)
-        &[U(38), U(52), U(29), U(40), U(42), U(33), U(30), U(46), U(48), ExtrasLine::Beyond],
-        // autosave, the Load list newest first (with backups), import and export saved games, sharing, save pictures
-        &[U(5), U(31), U(22), U(7), U(6)],
+        // pausing while the pro aims, the first-person view (computers only), more zoom and tilt, rock and snow on a Giant
+        // map's high ground (looks, here as the Looks page is full)
+        &[U(38), U(52), U(29), U(40), U(42), U(33), U(30), U(FIRST_PERSON), U(46), U(48)],
+        // autosave, the Load list newest first (with backups), import and export saved games, sharing, save pictures, then the
+        // two pauses
+        &[U(5), U(31), U(22), U(7), U(6), U(8), U(9)],
         // zoom towards the pointer, right click puts the tool away, drag to place, right-drag panning, edge scrolling, mouse
         // aim and swing (the three the controls presets set and the two that change what the original's mouse does), redo,
-        // fine elevation by touch, then the two pauses
-        &[U(14), U(25), U(15), U(20), U(27), U(24), U(41), U(44), U(8), U(9)],
+        // fine elevation by touch
+        &[U(14), U(25), U(15), U(20), U(27), U(24), U(41), U(44)],
     ]
 };
 
@@ -332,6 +344,8 @@ pub fn page_lines(page: u8) -> Vec<ExtrasLine> {
         l.iter()
             .copied()
             .filter(|&l| l != ExtrasLine::Game(CUT) || cut_shown())
+            // world events are for a pack's property only
+            .filter(|&l| l != ExtrasLine::Game(sg_core::extras::NO_EVENTS) || !sg_core::data::world_slots().is_empty())
             // the first-person view needs a keyboard and the desktop's graphics: not in the browser or on Android
             .filter(|&l| l != ExtrasLine::Ui(FIRST_PERSON) || cfg!(not(any(target_arch = "wasm32", target_os = "android"))))
             .collect()
@@ -405,6 +419,7 @@ const GAME_DESC: [&str; sg_core::extras::OPTION_KEYS.len()] = [
     "STR_EXTRAS_DESC_BOUNDS",
     "STR_EXTRAS_DESC_COMEBACKS",
     "STR_EXTRAS_DESC_CURVES",
+    "STR_EXTRAS_DESC_NO_EVENTS",
 ];
 const UI_DESC: [&str; crate::extras::UI_KEYS.len()] = [
     "STR_EXTRAS_DESC_PEOPLE",
@@ -564,7 +579,7 @@ pub fn is_plain(l: ExtrasLine) -> bool {
     }
 }
 
-/// The Beyond your land line's value: 0 black, 1 the sky, 2 blurred land.
+/// The Outside your land line's value: 0 black, 1 the sky, 2 blurred land.
 pub fn beyond_value(ui: &crate::extras::Settings) -> u8 {
     let b = ui.bits();
     if b >> LAND_BEYOND & 1 != 0 {
@@ -574,7 +589,7 @@ pub fn beyond_value(ui: &crate::extras::Settings) -> u8 {
     }
 }
 
-/// These ticks with the Beyond your land line at value v.
+/// These ticks with the Outside your land line at value v.
 pub fn with_beyond(ui: &crate::extras::Settings, v: u8) -> crate::extras::Settings {
     crate::extras::Settings { sky_beyond: v == 1, land_beyond: v == 2, ..*ui }
 }
@@ -797,7 +812,7 @@ pub const PAGE_LAMPS: u8 = 3;
 /// Building kinds Tab may turn once placed: landmarks and the buildings, the putting green and driving range turning their
 /// whole lot (Land::turn_lot); home sites are drawn by their lot and keep their way.
 fn turnable(kind: i32) -> bool {
-    kind == land::K_LANDMARK || (6..=15).contains(&kind)
+    kind == land::K_LANDMARK || (6..=15).contains(&kind) || sg_core::facilities::is_facility(kind)
 }
 
 impl App {
@@ -1322,11 +1337,12 @@ mod tests {
     }
 
     #[test]
-    fn beyond_your_land_steps_black_sky_land() {
+    fn outside_your_land_steps_black_sky_land() {
         let e = Extras::default();
         let mut ui = Settings::ALL_OFF;
         assert_eq!(line_value(ExtrasLine::Beyond, &e, &ui), 0, "black as the original by default");
-        assert_eq!(page_of(ExtrasLine::Beyond), Some(5), "on the Play page, beside the camera (the Looks page is full)");
+        assert_eq!(page_of(ExtrasLine::Beyond), Some(3), "a look");
+        assert_eq!(page_lines(3)[0], ExtrasLine::Beyond, "the Looks page's first line, where it is looked for");
         assert_eq!(tag(ExtrasLine::Beyond), None);
         toggle_line(ExtrasLine::Beyond, &mut e.clone(), &mut ui);
         assert!(ui.sky_beyond && !ui.land_beyond);
@@ -1389,25 +1405,23 @@ mod tests {
         assert_eq!(tag(ExtrasLine::Calendar), Some(Tag::Noticeable));
         assert_eq!(tag(ExtrasLine::Game(x::LEFTIES)), Some(Tag::Light));
         assert_eq!((page_of(ExtrasLine::Game(x::KEEP_LAND)), tag(ExtrasLine::Game(x::KEEP_LAND))), (Some(1), Some(Tag::Light)));
-        assert_eq!((page_of(ExtrasLine::Game(x::SECOND_COURSE)), tag(ExtrasLine::Game(x::SECOND_COURSE))), (Some(0), Some(Tag::Big)));
-        assert_eq!((page_of(ExtrasLine::Game(x::TEES)), tag(ExtrasLine::Game(x::TEES))), (Some(0), Some(Tag::Light)));
+        assert_eq!((page_of(ExtrasLine::Game(x::SECOND_COURSE)), tag(ExtrasLine::Game(x::SECOND_COURSE))), (Some(1), Some(Tag::Big)));
+        assert_eq!((page_of(ExtrasLine::Game(x::TEES)), tag(ExtrasLine::Game(x::TEES))), (Some(1), Some(Tag::Light)));
         assert_eq!(page_of(ExtrasLine::Ui(5)), Some(6), "autosave");
-        // the Controls page holds the mouse, touch and key ticks, the most wanted first, then two pauses
-        assert_eq!(page_lines(7), [14, 25, 15, 20, 27, 24, 41, 44, 8, 9].map(ExtrasLine::Ui));
-        // the Saves page holds the saving and sharing ticks only, autosave first
-        assert_eq!(page_lines(6), [5, 31, 22, 7, 6].map(ExtrasLine::Ui));
-        // the Play page: the speed, nothing stopping fast play, the hole tools, the pro, the camera, the mountains' look, beyond the land
-        let mut play = [38, 52, 29, 40, 42, 33, 30, 46, 48].map(ExtrasLine::Ui).to_vec();
-        play.push(ExtrasLine::Beyond);
-        assert_eq!(page_lines(5), play);
+        // the Controls page holds the mouse, touch and key ticks, the most wanted first
+        assert_eq!(page_lines(7), [14, 25, 15, 20, 27, 24, 41, 44].map(ExtrasLine::Ui));
+        // the Saves page holds the saving and sharing ticks, autosave first, then the two pauses
+        assert_eq!(page_lines(6), [5, 31, 22, 7, 6, 8, 9].map(ExtrasLine::Ui));
+        // the Play page: the speed, nothing stopping fast play, the hole tools, the pro, the camera, the mountains' look
+        assert_eq!(page_lines(5), [38, 52, 29, 40, 42, 33, 30, 35, 46, 48].map(ExtrasLine::Ui));
         // walk-ins and hole boundaries are gameplay; walk-ins a light touch
         assert_eq!((page_of(ExtrasLine::Game(x::WALK_INS)), tag(ExtrasLine::Game(x::WALK_INS))), (Some(0), Some(Tag::Light)));
-        assert_eq!((page_of(ExtrasLine::Game(x::BOUNDS)), tag(ExtrasLine::Game(x::BOUNDS))), (Some(0), Some(Tag::Noticeable)));
+        assert_eq!((page_of(ExtrasLine::Game(x::BOUNDS)), tag(ExtrasLine::Game(x::BOUNDS))), (Some(1), Some(Tag::Noticeable)));
         // no page longer than ten lines
         assert!(PAGE_LINES.iter().all(|p| p.len() <= 10));
-        // the most wanted first: weather on Gameplay, the interface at the edges on Looks; the experimental line last
+        // the most wanted first: weather on Gameplay, the land outside on Looks; the experimental line last
         assert_eq!(page_lines(0)[0], ExtrasLine::Game(x::WEATHER));
-        assert_eq!(page_lines(3)[0], ExtrasLine::Ui(26));
+        assert_eq!(page_lines(3)[0], ExtrasLine::Beyond);
         assert_eq!(page_lines(1).last(), Some(&ExtrasLine::Game(CUT)));
         assert_eq!((page_of(ExtrasLine::Preset), tag(ExtrasLine::Preset)), (None, None));
         assert_eq!(page_of(ExtrasLine::Ui(UPDATE_CHECK)), None);
@@ -1437,7 +1451,7 @@ mod tests {
         }
         // the foot shows the line's description (the box's option 0 is the preset line), or the page's hint with none
         let (e, ui) = (Extras::default(), Settings::ALL_OFF);
-        assert_eq!(foot_text(3, Some(2), &e, &ui), (sg_core::lang::tr("STR_EXTRAS_DESC_PATHS"), true));
+        assert_eq!(foot_text(3, Some(3), &e, &ui), (sg_core::lang::tr("STR_EXTRAS_DESC_PATHS"), true));
         assert_eq!(foot_text(3, Some(0), &e, &ui), (sg_core::lang::tr("STR_PRESET_DESC_ORIGINAL"), true));
         assert_eq!(foot_text(0, Some(0), &Extras::OPENSGOLF, &Settings::HELPERS).0, sg_core::lang::tr("STR_PRESET_DESC_OPENSGOLF"));
         assert!(!foot_text(2, Some(10), &e, &ui).1);

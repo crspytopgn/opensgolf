@@ -629,6 +629,11 @@ impl Gfx {
         kept_or(img, flags, || self.texture_hd_made(img))
     }
 
+    /// `texture_hd` for a picture that is made again and again, as `texture_passing`.
+    pub fn texture_hd_passing(&mut self, img: &Rgba) -> TextureId {
+        self.texture_hd_made(img)
+    }
+
     fn texture_hd_made(&mut self, img: &Rgba) -> TextureId {
         if crate::enhanced::smooth_ui() {
             return self.texture_enhanced(img, crate::enhanced::terrain_filter());

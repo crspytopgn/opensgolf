@@ -59,7 +59,7 @@ page keeps the pack in memory.
 manifest.json            {"format": "simgolf-hd-pack", "version": 1, "scale": 4, "files": {source → entry}}
 images/<path>.png        every PCX outside Flics and Bodies (Interface, infoscreens, Heads, Data/<theme>.pcx, root files)
 textures/<path>.png      Data/Textures/<theme>/*.bmp, *.tga (the terrain), upscaled as wrapping tiles
-sprites/<path>/NNNN.png  the frames of every Flics/**/*.flc except shadows and people
+sprites/<path>/NNNN.png  the frames of every Flics/**/*.flc except shadows
 ```
 
 Manifest keys are the source path relative to the game folder, in lower case. An entry has the source's size (`w`, `h`)
@@ -76,9 +76,9 @@ How each kind is prepared (mirroring how the port loads it):
   Hard-edged masks are re-sharpened after upscaling, giving a narrow anti-aliased edge.
 - **Borders.** Every picture gets 8 pixels of context (edge repeat, or wrap-around for terrain tiles), cropped off afterwards.
 
-Not packed, because the game recolours them per person at run time (an upscale per palette is not practical): the golfer,
-celebrity and staff clips (`Flics/Male`, `Female`, `Celebs`, `Employee`) and the body sheets (`Bodies`). The sprite
-shadows (translucent black) are not packed either. In HD the game draws all of these from the classic art, smoothly filtered.
+Not packed: the body sheets (`Bodies`) and the sprite shadows (translucent black). In HD the game draws these from the classic
+art, smoothly filtered. Golfers and celebrities (`Flics/Male`, `Female`, `Celebs`) are packed in their files' own colours; the
+game gives each person's clothes, skin and hair their colours as it draws them.
 Sprites drawn in another palette than their file's (tree and building colour variants) use the pack's frames with the
 palette change applied at load time.
 

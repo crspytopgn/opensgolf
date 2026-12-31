@@ -144,6 +144,14 @@ pub fn feature(c: &Course, a: i32, b: i32, theme: u8) -> String {
         }
         .into();
     }
+    // a property whose pack has its own scenery (decor.rs `world_spot`)
+    if fl & f::SCENIC != 0 && t < 17 && crate::data::world_at(c.property).is_some_and(|w| w.scenery) {
+        match (crate::land::class(t), t) {
+            _ if crate::decor::world_sight(t, a, b) => return tr("STR_THOUGHT_FEATURE_WORLD_SCENERY").into(),
+            (13, _) | (4, 10) if t != 15 => {}
+            _ => return tr("STR_THOUGHT_FEATURE_WORLD_PLANT").into(),
+        }
+    }
     match crate::land::class(t) {
         // the two properties whose own scenery has a name (0x4079fe, 0x4078be)
         4 if t == 4 && c.property == crate::land::P_IRELAND => tr("STR_THOUGHT_FEATURE_POT_OF_GOLD").into(),
@@ -612,17 +620,19 @@ impl Club {
                     trf("STR_THOUGHT_31_IM_A", &[("JOB", &job.to_lowercase())])
                 }
             }
-            0x33..=0x35 => {
+            0x33..=0x35 | crate::facilities::THOUGHT_ACADEMY => {
                 let (k, second) = match id {
                     0x33 => (10, tr("STR_THOUGHT_33_HELPED_DISTANCE")),
                     0x34 => (8, tr("STR_THOUGHT_34_IMPROVED_ACCURACY")),
-                    _ => (6, tr("STR_THOUGHT_35_IMPROVED_PUTTING")),
+                    0x35 => (6, tr("STR_THOUGHT_35_IMPROVED_PUTTING")),
+                    _ => (crate::facilities::K_ACADEMY, tr("STR_THOUGHT_ACADEMY_IMPROVED_SWING")),
                 };
-                let lvl = c.level[k];
+                let lvl = c.level_of(k);
                 let name = match id {
                     0x33 => tr("STR_THOUGHT_33_DRIVING_RANGE"),
                     0x34 => tr("STR_THOUGHT_34_PRO_SHOP"),
-                    _ => tr("STR_THOUGHT_35_PUTTING_GREEN"),
+                    0x35 => tr("STR_THOUGHT_35_PUTTING_GREEN"),
+                    _ => tr("STR_THOUGHT_ACADEMY"),
                 };
                 let first = match lvl {
                     1 => trf("STR_THOUGHT_33_NEW_HAS", &[("BUILDING", &name)]),
@@ -707,6 +717,24 @@ impl Club {
                 }
                 tr("STR_THOUGHT_41_DIDNT_SEE").into()
             }
+            crate::facilities::THOUGHT_MINI_GOLF => {
+                tone = Tone::Good;
+                match (self.tick / 32 + g as u32 * 5) % 5 {
+                    0 => tr("STR_THOUGHT_MINI_GOLF_KIDS"),
+                    1 => tr("STR_THOUGHT_MINI_GOLF_FAMILY"),
+                    2 => tr("STR_THOUGHT_MINI_GOLF_BALL"),
+                    3 => tr("STR_THOUGHT_MINI_GOLF_ONE_MORE"),
+                    _ => tr("STR_THOUGHT_MINI_GOLF_DAUGHTER"),
+                }
+                .into()
+            }
+            crate::happenings::THOUGHT => match self.happening_saying(arg) {
+                Some((text, good)) => {
+                    tone = if good { Tone::Good } else { Tone::Bad };
+                    text.into()
+                }
+                None => String::new(),
+            },
             _ => String::new(),
         };
         Line { text, tone, partner: by_partner }

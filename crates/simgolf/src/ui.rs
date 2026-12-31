@@ -13,6 +13,14 @@ pub struct Image {
     pub h: f32,
 }
 
+impl Image {
+    /// One of the port's own pictures, `w` wide on the 800 x 600 screen however many pixels it has (an HD pack's has twice
+    /// as many).
+    pub fn sized(g: &mut Gfx, img: &sg_core::assets::Rgba, w: f32) -> Image {
+        Image { tex: Some(g.texture(img, false)), w, h: img.h as f32 * w / (img.w as f32).max(1.0) }
+    }
+}
+
 /// Loads a PCX from the disc. With `magenta_key`, pure magenta pixels become transparent (the original's colour key); `key_rgb` is
 /// another colour key as 0xRRGGBB.
 pub fn load_pcx(g: &mut Gfx, path: &Path, magenta_key: bool, key_rgb: Option<u32>) -> Option<Image> {

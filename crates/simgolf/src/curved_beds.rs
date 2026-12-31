@@ -449,14 +449,15 @@ impl App {
                     self.beds.made.swap_remove(k);
                     self.sprite_atlas.retain(|k, _| k.0 != si);
                     self.beds.old.extend(self.sprites[si].tex.drain(..).flatten());
-                    self.sprites[si] = GlSprite { s, tex: vec![None] };
+                    self.sprites[si] = GlSprite { s, tex: vec![None], world: false };
                     si
                 }
                 None => {
-                    self.sprites.push(GlSprite { s, tex: vec![None] });
+                    self.sprites.push(GlSprite { s, tex: vec![None], world: false });
                     self.sprites.len() - 1
                 }
             };
+            self.hd.changed(si);
             match hd {
                 Some(h) => _ = self.hd.sprites.insert(si, h),
                 None => _ = self.hd.sprites.remove(&si),

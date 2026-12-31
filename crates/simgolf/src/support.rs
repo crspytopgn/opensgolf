@@ -9,7 +9,12 @@
 //! about five hours of play later; then never again. Preferences > More > Support OpenSGolf opens the same page at any time.
 //! With the counter under an hour nothing at all changes on screen; saved games never hold the counter.
 //!
-//! Test hooks: SG_PLAYTIME=SECONDS starts the counter there; SG_SUPPORT=1 shows the box at the first title menu or course
+//! The time played on Far-Flung Fairways' worlds is counted too. After about three hours there a box asks once, ever, at the
+//! same kind of pause (not in a shared club, a league or the weekly challenge) whether the player is enjoying them: Donate as
+//! much as you want or Keep playing. It takes the place of the reminder's second ask, comes at least an hour after the
+//! first, and never to someone who chose Support or Don't ask again.
+//!
+//! Test hooks: SG_PLAYTIME=SECONDS starts the counter there and SG_FARTIME=SECONDS the new worlds' one; SG_SUPPORT=1 shows the box at the first title menu or course
 //! frame, whatever the counter (for stills).
 use crate::app::{App, Screen};
 use serde::{Deserialize, Serialize};
@@ -24,6 +29,9 @@ pub const FIRST_ASK: f64 = 3600.0;
 pub const SECOND_ASK: f64 = 5.0 * 3600.0;
 /// The most the box ever asks.
 pub const MAX_ASKS: u32 = 2;
+/// The play time on Far-Flung Fairways' worlds before its box asks, in seconds, and the least since the other box.
+pub const FAR_ASK: f64 = 3.0 * 3600.0;
+const FAR_GAP: f64 = 3600.0;
 /// The play time counted between two writes of settings.json.
 const SAVE_EVERY: f64 = 60.0;
 /// How long the title menu shows before the box comes up there.
@@ -41,6 +49,12 @@ pub struct Record {
     pub asked_at: f64,
     /// Support or Don't ask again was chosen: never again.
     pub done: bool,
+    /// Seconds of `played` on Far-Flung Fairways' worlds.
+    pub far_played: f64,
+    /// The box about them was shown.
+    pub far_asked: bool,
+    /// Support or Don't ask again itself was chosen (`done` is also set by the last Maybe later).
+    pub quiet: bool,
 }
 
 /// The box's answers, in the order of its options.
@@ -76,6 +90,22 @@ impl Record {
         }
     }
 
+    /// Whether the box about Far-Flung Fairways is due. Settings from before `quiet` was kept: `done` with asks left can only
+    /// have come from Support or Don't ask again.
+    pub fn far_due(&self) -> bool {
+        let quiet = self.quiet || self.done && self.asks < MAX_ASKS;
+        let gap = self.asks == 0 || self.played >= self.asked_at + FAR_GAP;
+        !self.far_asked && !quiet && gap && self.far_played >= FAR_ASK
+    }
+
+    /// The box about Far-Flung Fairways is shown: once, and in place of what the reminder had left to ask.
+    pub fn far_shown(&mut self) {
+        self.far_asked = true;
+        self.asks = MAX_ASKS;
+        self.asked_at = self.played;
+        self.done = true;
+    }
+
     /// The box is shown.
     pub fn asked(&mut self) {
         self.asks += 1;
@@ -87,6 +117,7 @@ impl Record {
         if a != Answer::Later || self.asks >= MAX_ASKS {
             self.done = true;
         }
+        self.quiet |= a != Answer::Later;
     }
 }
 
@@ -146,6 +177,10 @@ pub struct State {
     title_since: f64,
     /// SG_SUPPORT: the box once, whatever the counter.
     forced: bool,
+    /// The box up is the one about Far-Flung Fairways.
+    far: bool,
+    /// Whether the property last played on is one of its worlds.
+    far_property: Option<(usize, bool)>,
 }
 
 /// At start up: the saved record (SG_PLAYTIME sets its play time) and the SG_SUPPORT hook.
@@ -153,6 +188,9 @@ pub fn init() -> State {
     let mut record: Record = serde_json::from_value(crate::settings_file::read()[SETTINGS_KEY].clone()).unwrap_or_default();
     if let Some(s) = std::env::var("SG_PLAYTIME").ok().and_then(|v| v.trim().parse::<f64>().ok()) {
         record.played = s.max(0.0);
+    }
+    if let Some(s) = std::env::var("SG_FARTIME").ok().and_then(|v| v.trim().parse::<f64>().ok()) {
+        record.far_played = s.max(0.0);
     }
     let forced = std::env::var_os("SG_SUPPORT").is_some_and(|v| !v.is_empty() && v != "0");
     State { record, forced, ..Default::default() }
@@ -164,6 +202,7 @@ fn save(r: &Record) {
     let mut r = r.clone();
     r.played = r.played.floor();
     r.asked_at = r.asked_at.floor();
+    r.far_played = r.far_played.floor();
     if let Ok(e) = serde_json::to_value(&r) {
         v[SETTINGS_KEY] = e;
     }
@@ -178,15 +217,32 @@ pub fn open_page() -> bool {
 impl App {
     /// The frame's play time: `dt` seconds counted when `playing` (the club's clock ran) and the window is in front.
     pub fn support_tick(&mut self, dt: f64, playing: bool) {
-        let s = &mut self.support;
-        if !playing || s.hidden || dt <= 0.0 {
+        if !playing || self.support.hidden || dt <= 0.0 {
             return;
         }
+        let far = self.on_far_world();
+        let s = &mut self.support;
         s.record.played += dt;
+        if far {
+            s.record.far_played += dt;
+        }
         s.unsaved += dt;
         if s.unsaved >= SAVE_EVERY {
             s.unsaved = 0.0;
             save(&s.record);
+        }
+    }
+
+    /// Whether the course in play is on one of Far-Flung Fairways' worlds (looked up once for each property).
+    fn on_far_world(&mut self) -> bool {
+        let Some(property) = self.land.as_ref().map(|l| l.slot.property) else { return false };
+        match self.support.far_property {
+            Some((p, far)) if p == property => far,
+            _ => {
+                let far = self.expansion_world(property);
+                self.support.far_property = Some((property, far));
+                far
+            }
         }
     }
 
@@ -200,6 +256,8 @@ impl App {
     /// shows it in).
     pub fn support_frame(&mut self, auto: bool) {
         let now = self.screen;
+        // a shared club, a league or the weekly challenge
+        let online = self.playcount_mp_mode().is_some();
         let s = &mut self.support;
         if s.last == Some(Screen::YearEnd) && now != Screen::YearEnd {
             s.after_year_end = true;
@@ -214,7 +272,9 @@ impl App {
             Screen::Play => Spot::Course,
             _ => Spot::Elsewhere,
         };
-        if !(s.forced || auto && s.record.due()) {
+        let far = auto && !s.forced && s.record.far_due() && (now == Screen::Menu || !online);
+        let s = &self.support;
+        if !(far || s.forced || auto && s.record.due()) {
             return;
         }
         let busy = Busy {
@@ -227,7 +287,12 @@ impl App {
             return;
         }
         self.support.forced = false;
-        self.support.record.asked();
+        self.support.far = far;
+        if far {
+            self.support.record.far_shown();
+        } else {
+            self.support.record.asked();
+        }
         save(&self.support.record);
         self.hover = -1;
         self.open_popup(crate::popup_ui::PopupKind::Support);
@@ -250,6 +315,12 @@ impl App {
 
     /// The box's answer (`k` its option, None for Esc, a right-click or a click outside it).
     pub fn support_answer(&mut self, k: Option<usize>) {
+        if std::mem::take(&mut self.support.far) {
+            if k == Some(0) {
+                self.open_support_page();
+            }
+            return;
+        }
         let a = Answer::from_option(k);
         self.support.record.answer(a);
         save(&self.support.record);
@@ -260,8 +331,9 @@ impl App {
 
     /// Preferences > More > Support OpenSGolf, and the box's Support: the page in the browser (the box asks no more).
     pub fn open_support_page(&mut self) {
-        if !self.support.record.done {
+        if !(self.support.record.done && self.support.record.quiet) {
             self.support.record.done = true;
+            self.support.record.quiet = true;
             save(&self.support.record);
         }
         if !open_page() {
@@ -296,6 +368,26 @@ fn played_words(played: f64) -> String {
         0 | 1 => tr("STR_SUPPORT_PLAYED_1").to_string(),
         h => trf("STR_SUPPORT_PLAYED", &[("HOURS", &h)]),
     }
+}
+
+/// The lines of the box that is up.
+pub fn lines(s: &State) -> Vec<String> {
+    if s.far {
+        far_lines(s.record.far_played)
+    } else {
+        box_lines(s.record.played)
+    }
+}
+
+/// The box about Far-Flung Fairways, laid out as [`box_lines`]: its words, then its two options.
+fn far_lines(played: f64) -> Vec<String> {
+    let mut v = vec![tr("STR_SUPPORT_FAR_TITLE").to_string(), "\t".to_string()];
+    let hours = trf("STR_SUPPORT_FAR_PLAYED", &[("HOURS", &((played / 3600.0).floor() as u64).max(2))]);
+    let words = format!("{hours} {}", tr("STR_SUPPORT_FAR_BODY"));
+    v.extend(crate::extras::wrap(crate::popup_ui::NOTE_FONT, &words, 340.0).into_iter().map(|l| format!("\t{l}")));
+    v.push("\t".to_string());
+    v.extend([tr("STR_SUPPORT_FAR_YES"), tr("STR_SUPPORT_FAR_NO")].map(str::to_string));
+    v
 }
 
 /// The box's lines: the title, its words as notes (popup_ui's lines starting with a tab), then the three options.
@@ -342,7 +434,7 @@ mod tests {
         r.played += 100.0 * 3600.0;
         assert!(!r.due());
         // the window closed with the second box up: no third ask either
-        let mut r = Record { played: FIRST_ASK + SECOND_ASK, asks: 2, asked_at: FIRST_ASK + SECOND_ASK, done: false };
+        let mut r = Record { played: FIRST_ASK + SECOND_ASK, asks: 2, asked_at: FIRST_ASK + SECOND_ASK, ..Default::default() };
         r.played += 100.0 * 3600.0;
         assert!(!r.due());
     }
@@ -358,6 +450,49 @@ mod tests {
             assert!(!r.due(), "{a:?}");
         }
         assert!(!Record { done: true, ..at(1e9) }.due());
+    }
+
+    #[test]
+    fn far_flung_fairways_asks_once_after_three_hours_there() {
+        let mut r = Record { far_played: FAR_ASK - 1.0, asks: 1, asked_at: FIRST_ASK, ..at(FAR_ASK) };
+        assert!(!r.far_due());
+        r.far_played += 1.0;
+        assert!(r.far_due());
+        assert!(!at(100.0 * 3600.0).far_due(), "hours on other courses do not count");
+        r.far_shown();
+        r.played += 100.0 * 3600.0;
+        r.far_played += 100.0 * 3600.0;
+        assert!(!r.far_due() && !r.due(), "once, and in place of the reminder's second ask");
+    }
+
+    #[test]
+    fn far_flung_fairways_never_asks_who_answered_or_was_just_asked() {
+        let far = |r: Record| Record { far_played: FAR_ASK, ..r };
+        for a in [Answer::Support, Answer::Never] {
+            for asks in [1, 2] {
+                let mut r = far(Record { asks, asked_at: FIRST_ASK, ..at(1e6) });
+                r.answer(a);
+                assert!(!r.far_due(), "{a:?} {asks}");
+            }
+        }
+        // the last Maybe later is not Don't ask again, in settings from before this box too
+        let mut r = far(Record { asks: 2, asked_at: 0.0, ..at(1e6) });
+        r.answer(Answer::Later);
+        assert!(r.done && r.far_due());
+        assert!(!far(Record { asks: 1, done: true, ..at(1e6) }).far_due(), "answered in an older version");
+        assert!(!far(Record { asks: 1, asked_at: 1e6 - 60.0, ..at(1e6) }).far_due(), "the other box was a minute ago");
+        let old: Record =
+            serde_json::from_value(serde_json::json!({"played": 5000.0, "asks": 1, "asked_at": 3700.0, "done": false})).unwrap();
+        assert_eq!(old, Record { asks: 1, asked_at: 3700.0, ..at(5000.0) });
+    }
+
+    #[test]
+    fn the_far_flung_fairways_box_has_words_and_two_options() {
+        let l = far_lines(FAR_ASK);
+        let opts: Vec<&String> = l.iter().filter(|s| s.starts_with(' ')).collect();
+        assert_eq!(opts, [tr("STR_SUPPORT_FAR_YES"), tr("STR_SUPPORT_FAR_NO")]);
+        let words = l.concat();
+        assert!(words.contains("3 hours") && words.contains("free"), "{words}");
     }
 
     #[test]
@@ -392,7 +527,7 @@ mod tests {
 
     #[test]
     fn the_record_reads_back_and_old_settings_read_as_nothing_played() {
-        let r = Record { played: 4000.0, asks: 1, asked_at: 3700.0, done: false };
+        let r = Record { played: 4000.0, asks: 1, asked_at: 3700.0, done: false, far_played: 1200.0, ..Default::default() };
         let v = serde_json::to_value(&r).unwrap();
         assert_eq!(serde_json::from_value::<Record>(v).unwrap(), r);
         let none: Record = serde_json::from_value(serde_json::json!({})["support"].clone()).unwrap_or_default();

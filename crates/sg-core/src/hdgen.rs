@@ -5,7 +5,7 @@
 //! What goes in the pack, where, and how each kind is prepared mirror hd_pack.py exactly (its `collect` and `process`), so
 //! the game's loader (crates/simgolf/src/hd.rs) takes either: every PCX outside Flics and Bodies with the port's colour keys
 //! made transparent (`images/<path>.png`), the alpha sheets as grey masks, the terrain textures as wrapping tiles
-//! (`textures/<path>.png`), and the frames of every sprite animation but the people and the shadows
+//! (`textures/<path>.png`), and the frames of every sprite animation but the shadows
 //! (`sprites/<path>/NNNN.png`, palette index 255 clear), each exactly `scale` times its source, listed in `manifest.json`.
 //! Sprites drawn in another palette are recoloured from these frames at load time (hd.rs), as with a hd_pack.py pack.
 //!
@@ -33,7 +33,7 @@ const EXTRA_KEYS: [(&str, [u8; 3]); 7] = [
     ("interface/choosetropicalbuttons.pcx", [0xFF, 0x00, 0x00]),
 ];
 
-/// Sprite folders the game recolours per person: not upscaled (hd_pack.py PEOPLE_DIRS).
+/// Sprite folders of people, who are recoloured per person (hd.rs recoloured).
 const PEOPLE_DIRS: [&str; 4] = ["flics/male/", "flics/female/", "flics/celebs/", "flics/employee/"];
 
 /// Pixels of context around a wrapping texture (more than xBRZ's reach of two).
@@ -143,9 +143,6 @@ pub fn collect(game: &Path, only: Option<&str>) -> Vec<Source> {
             let Some(rel) = rel_of(game, &path) else { continue };
             let key = rel.to_lowercase();
             if !key.ends_with(".flc") || key.ends_with("shadow.flc") || !matches(&key) {
-                continue;
-            }
-            if PEOPLE_DIRS.iter().any(|p| key.starts_with(p)) {
                 continue;
             }
             out.push(Source { key, rel, path, kind: Kind::Sprite });
@@ -412,6 +409,11 @@ pub struct Manifest {
 }
 
 impl Manifest {
+    /// Whether the people are in the pack: they were left out of the packs of older versions.
+    pub fn has_people(&self) -> bool {
+        PEOPLE_DIRS.iter().any(|p| self.files.keys().any(|k| k.starts_with(p)))
+    }
+
     /// The manifest in `dir`, if there is one that reads.
     pub fn read(dir: &Path) -> Option<Manifest> {
         let v: serde_json::Value = serde_json::from_slice(&fsutil::read_raw(dir.join("manifest.json"))?).ok()?;

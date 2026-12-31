@@ -15,7 +15,11 @@
 //! The art already has shadow frames for most buildings, trees and people. While the sun stands where the art was lit
 //! (the time of day off), those are kept and only sprites without one cast a shadow; with the time of day on the sun moves,
 //! so every sprite casts along it and the art's shadow frames are not drawn (they would point the old way).
+//!
+//! What sways in the wind (fx_nature.rs) takes its shadow with it, cast or painted: each point of the shadow moves as far
+//! along the ground as the point of the tree it falls from does, so the foot stays and the crown's shadow moves most.
 use crate::app::{App, Prop};
+use crate::fx_light::{ART_SHADOW_LEN, ART_SHADOW_UP_DEG};
 use crate::gfx::{Gfx, Mode, Uniforms, Vert};
 use miniquad::*;
 use sg_core::assets::Rgba;
@@ -34,6 +38,17 @@ const DEPTH: f32 = 0.8;
 /// The bands an outline above the ground point is cast in, each edge round its own middle.
 const BANDS: usize = 8;
 
+/// How tall a band is on the screen at least, in pixels: something small there (a tree with the view far out) is cast in
+/// fewer, and nobody could tell (`band_step`).
+const BAND_PIXELS: f32 = 6.0;
+
+/// And how far, in pixels, the middle of a shape may be off the line between a band's ends for the band to be left whole.
+const MIDDLE_PIXELS: f32 = 0.75;
+
+/// The most the ground under a shadow may rise and fall, in pixels up the screen, for the shadow to lie on it in one piece
+/// with only its corners at the ground's height: it is off by a pixel or so at the most, which its soft edge hides.
+const LEVEL_PIXELS: f32 = 3.0;
+
 /// A sprite frame's softened outline and the middle of its shape (in the frame's pixels) at the bands' edges, from the
 /// padded picture's top down to the ground point.
 #[derive(Clone, Copy)]
@@ -44,6 +59,14 @@ pub(crate) struct Outline {
 
 /// A corner of a shadow on the ground: world x and z, texture u and v.
 pub(crate) type Corner = [f32; 4];
+
+/// How high up its sprite (from the ground point, as the picture has it) a point of the art's painted shadow frame falls
+/// from: `x` right of the ground point and `y` up the screen. `up` is the eye's up axis (world x, y, z).
+pub(crate) fn painted_height(x: f32, y: f32, up: [f32; 3]) -> f32 {
+    let (s, c) = ART_SHADOW_UP_DEG.to_radians().sin_cos();
+    let along = x * c + y * s / up[0].hypot(up[2]).max(1e-3);
+    along * up[1] / ART_SHADOW_LEN
+}
 
 /// The mask target and the outlines made so far.
 #[derive(Default)]
@@ -171,17 +194,41 @@ pub(crate) fn cast_point(right: (f32, f32), dir: [f32; 2], mid: f32, c: f32) -> 
     (right.0 * mid + across.0 * half * (c - mid), right.1 * mid + across.1 * half * (c - mid))
 }
 
-/// A padded outline `w` x `h` with its ground point on row `ay`, parted into its bands above that and what is below it: `at`
-/// says where a point of the picture falls (its column and row, and the middle of the shape on that row, `mids`).
-pub(crate) fn picture_shapes(mids: &[f32; BANDS + 1], w: f32, h: f32, ay: f32, at: impl Fn(f32, f32, f32) -> Corner) -> Vec<[Corner; 4]> {
+/// How many of an outline's bands go together as one: with what is above its ground point `tall` pixels high on the screen, or
+/// its middles (`mids`, a picture's pixel `scale` of the screen's) as good as on a line there. Two are left at the least, for
+/// what sways.
+fn band_step(mids: &[f32; BANDS + 1], tall: f32, scale: f32) -> usize {
+    let straight = |step: usize| {
+        (0..=BANDS).all(|n| {
+            let (a, f) = (n / step * step, (n % step) as f32 / step as f32);
+            let line = mids[a] + (mids[(a + step).min(BANDS)] - mids[a]) * f;
+            (mids[n] - line).abs() * scale < MIDDLE_PIXELS
+        })
+    };
+    let small = |step: usize| tall * step as f32 / (BANDS as f32) < 2.0 * BAND_PIXELS;
+    [4, 2].into_iter().find(|&step| small(step) || straight(step)).unwrap_or(1)
+}
+
+/// A padded outline `w` x `h` with its ground point on row `ay`, parted into its bands above that (`step` of them together, a
+/// divisor of BANDS) and what is below it: `at` says where a point of the picture falls (its column and row, and the middle of
+/// the shape on that row, `mids`).
+pub(crate) fn picture_shapes(
+    mids: &[f32; BANDS + 1],
+    step: usize,
+    w: f32,
+    h: f32,
+    ay: f32,
+    at: impl Fn(f32, f32, f32) -> Corner,
+) -> Vec<[Corner; 4]> {
     let pad = PAD as f32;
     let (l0, r0, b0) = (-pad, w + pad, h + pad);
     let base = base_row(ay, h);
     let mut shapes: Vec<[Corner; 4]> = Vec::with_capacity(BANDS + 1);
-    for (n, m) in mids.windows(2).enumerate() {
+    for n in (0..BANDS).step_by(step) {
         let y = |n: usize| base * n as f32 / BANDS as f32 - pad;
-        let (y0, y1) = (y(n), y(n + 1).min(ay));
-        shapes.push([at(l0, y0, m[0]), at(r0, y0, m[0]), at(r0, y1, m[1]), at(l0, y1, m[1])]);
+        let (y0, y1) = (y(n), y(n + step).min(ay));
+        let (m0, m1) = (mids[n], mids[n + step]);
+        shapes.push([at(l0, y0, m0), at(r0, y0, m0), at(r0, y1, m1), at(l0, y1, m1)]);
     }
     // (a hair under the ground point: what is below it lies on the ground as the picture has it)
     let foot = base - pad + 1e-3;
@@ -234,6 +281,26 @@ pub(crate) fn level_ground<'a>(
     all.then_some(first as f32 * HEIGHT_STEP)
 }
 
+/// Whether some tiles (the first and the last each way) are all land that rises and falls by no more than `most`.
+fn nearly_level(t: &Terrain, ((a0, b0), (a1, b1)): ((i32, i32), (i32, i32)), land: impl Fn(i32, i32) -> bool, most: f32) -> bool {
+    if !t.inside(a0, b0) || !t.inside(a1, b1) {
+        return false;
+    }
+    let (mut lo, mut hi) = (i32::MAX, i32::MIN);
+    for (a, b) in (b0..=b1).flat_map(|b| (a0..=a1).map(move |a| (a, b))) {
+        if !land(a, b) {
+            return false;
+        }
+        for l in t.tile_levels(a, b) {
+            (lo, hi) = (lo.min(l), hi.max(l));
+        }
+        if (hi - lo) as f32 * HEIGHT_STEP > most {
+            return false;
+        }
+    }
+    true
+}
+
 /// Lays a convex shape on the ground: cut along the tiles, each piece at its tile's own height, and nothing where there is no
 /// `land`. `emit` gets each piece and its corners' heights; on level land the shape stays whole.
 pub(crate) fn drape(t: &Terrain, shape: &[Corner], land: impl Fn(i32, i32) -> bool, mut emit: impl FnMut(&[Corner], &[f32])) {
@@ -262,6 +329,49 @@ pub(crate) fn drape(t: &Terrain, shape: &[Corner], land: impl Fn(i32, i32) -> bo
                 let ys: Vec<f32> = piece.iter().map(|c| height(a, b, c)).collect();
                 emit(&piece, &ys);
             }
+        }
+    }
+}
+
+/// As `drape`, but in as few pieces as leave each on ground that rises and falls by no more than `most`: a shape is halved
+/// between two tiles until its parts are.
+pub(crate) fn drape_about(
+    t: &Terrain,
+    shape: &[Corner],
+    land: &impl Fn(i32, i32) -> bool,
+    most: f32,
+    emit: &mut impl FnMut(&[Corner], &[f32]),
+) {
+    drape_on(t, shape, tiles_of(t, shape.iter()), land, most, emit);
+}
+
+/// `drape_about` for a shape within some tiles.
+fn drape_on(
+    t: &Terrain,
+    shape: &[Corner],
+    tiles: ((i32, i32), (i32, i32)),
+    land: &impl Fn(i32, i32) -> bool,
+    most: f32,
+    emit: &mut impl FnMut(&[Corner], &[f32]),
+) {
+    if nearly_level(t, tiles, land, most) {
+        let ys: Vec<f32> = shape.iter().map(|c| t.height_at(c[0], c[1])).collect();
+        return emit(shape, &ys);
+    }
+    let ((a0, b0), (a1, b1)) = tiles;
+    if a0 >= a1 && b0 >= b1 {
+        return drape(t, shape, land, emit);
+    }
+    let (am, bm) = ((a0 + a1).div_euclid(2), (b0 + b1).div_euclid(2));
+    let (axis, at, halves) = if a1 - a0 >= b1 - b0 {
+        (0, t.tile_centre(am, b0).0 + TILE_SIZE * 0.5, [((a0, b0), (am, b1)), ((am + 1, b0), (a1, b1))])
+    } else {
+        (1, t.tile_centre(a0, bm).1 + TILE_SIZE * 0.5, [((a0, b0), (a1, bm)), ((a0, bm + 1), (a1, b1))])
+    };
+    for (sign, half) in [-1.0, 1.0].into_iter().zip(halves) {
+        let part = cut(shape, axis, at, sign);
+        if part.len() >= 3 {
+            drape_on(t, &part, half, land, most, emit);
         }
     }
 }
@@ -446,7 +556,8 @@ impl SeenLand {
         cut.as_ref().map(|c| c.iter().map(|v| Vert { color: col, ..*v }).collect())
     }
 
-    fn cut_now(&self, q: &[Vert; 4]) -> Option<Vec<Vert>> {
+    /// The same, not kept: for a picture that moves with every frame.
+    pub(crate) fn cut_now(&self, q: &[Vert; 4]) -> Option<Vec<Vert>> {
         let c = q.map(|v| (self.seen(v.pos), v));
         let cells = Self::span(c.iter().map(|c| c.0));
         if cells.clone().all(|cell| self.full(cell)) {
@@ -467,7 +578,7 @@ impl SeenLand {
 }
 
 impl App {
-    /// Whether the shadows end where the land does: with Enhanced graphics, or the Beyond your land line's sky, and no
+    /// Whether the shadows end where the land does: with Enhanced graphics, or the Outside your land line's sky, and no
     /// blurred land past the property to fall on. (The original paints them over the black, where they cannot be seen.)
     pub(crate) fn shadows_end(&self) -> bool {
         (crate::fx::active() || crate::extras::sky_beyond()) && !crate::extras::land_beyond()
@@ -533,7 +644,9 @@ impl App {
         self.fx.nature.forget();
         self.fx.relight.forget();
         self.fx.mirror_feet.clear();
+        self.fx.chimneys = Default::default();
         self.enh.base_edges.clear();
+        self.fx.umbrellas = Default::default();
     }
 
     /// The softened outline of a sprite's frame.
@@ -652,12 +765,15 @@ impl App {
             let m = &u.mvp;
             let cw = m[3] * x + m[7] * gy + m[11] * z + m[15];
             let (cx, cy) = ((m[0] * x + m[4] * gy + m[8] * z + m[12]) / cw, (m[1] * x + m[5] * gy + m[9] * z + m[13]) / cw);
-            if cx.abs() > 2.2 || cy.abs() > 2.2 || self.behind_cliff(p, x, z) {
+            // (how far off the ground point its shadow may reach, whichever way: its length, and its picture's size)
+            let sp = &self.sprites[si].s;
+            let k = SPRITE_UNITS_PER_PIXEL * p.scale;
+            let round = (sp.w.max(sp.h) as f32 + 2.0 * PAD as f32) * k + (p.shift.0.abs() + p.shift.1.abs()) * px;
+            let far = 2.0 * (2.0 * round + (sp.anchor_y as f32 * k / mv[5].max(0.1) + lift) * lift_k) / self.upp;
+            if cx.abs() > 1.0 + far / self.draw_w || cy.abs() > 1.0 + far / self.draw_h || self.behind_cliff(p, x, z) {
                 continue;
             }
             if ponds {
-                let sp = &self.sprites[si].s;
-                let k = SPRITE_UNITS_PER_PIXEL * p.scale;
                 let (tall, half) = (sp.anchor_y as f32 * k / mv[5].max(0.1), sp.w as f32 * k * 0.4);
                 let wet = self.fx_shadow_wet(x, z, tall, half);
                 if painted && !wet {
@@ -691,19 +807,22 @@ impl App {
             // blows the other way (fx_nature.rs)
             let flag = self.fx_flag_flipped(si, fi, x, z);
             let flip = if p.mirror != flag { -1.0 } else { 1.0 };
+            // and what sways takes its shadow along
+            let bend = self.fx_shadow_sway(si, fi, p.x, p.z);
             // a point of the picture on the ground, its row's middle at `m`
             let at = |px_x: f32, px_y: f32, m: f32| -> Corner {
                 let c = (px_x - ax) * k * flip;
                 let up = (ay - px_y) * k;
                 let (dx, dz) = if up >= 0.0 {
                     let (ex, ez) = cast_point((rx, rz), atm.shadow_dir, (m - ax) * k * flip, c);
-                    (ex + sx * up, ez + sz * up)
+                    let sway = bend.map_or(0.0, |b| b.shift(up, ay * k));
+                    (ex + sx * up + rx * sway, ez + sz * up + rz * sway)
                 } else {
                     (rx * c + gx * up, rz * c + gz * up)
                 };
                 [bx + dx, bz + dz, (px_x + pad) / tw, (px_y + pad) / th]
             };
-            let shapes = picture_shapes(&mids, w, h, ay, at);
+            let shapes = picture_shapes(&mids, band_step(&mids, ay * k / self.upp, k / self.upp), w, h, ay, at);
             let mut v: Vec<Vert> = Vec::with_capacity(6 * (BANDS + 1));
             let mut lay = |c: &[Corner], ys: &[f32]| {
                 let p = |i: usize| Vert::new(c[i][0], ys[i] + 0.5, c[i][1], c[i][2], c[i][3]).col(col);
@@ -715,7 +834,9 @@ impl App {
             let land = |a: i32, b: i32| (beyond || self.fx_on_land(a, b)) && self.behind_land(a, b) <= HEIGHT_STEP;
             match level_ground(&self.terrain, shapes.iter().flatten(), land) {
                 Some(y) => shapes.iter().for_each(|s| lay(s, &[y; 4])),
-                None => shapes.iter().for_each(|s| drape(&self.terrain, s, land, &mut lay)),
+                None => {
+                    shapes.iter().for_each(|s| drape_about(&self.terrain, s, &land, LEVEL_PIXELS * self.upp / mv[5].max(0.1), &mut lay))
+                }
             }
             if !v.is_empty() {
                 quads.push((tex, v));
@@ -816,6 +937,59 @@ mod tests {
         // with the sun straight behind the viewer it is the picture's own row
         let p = cast_point(right, [-0.8, 0.6], 3.0, 13.0);
         assert!((p.0 - 0.6 * 13.0).abs() < 1e-3 && (p.1 - 0.8 * 13.0).abs() < 1e-3);
+    }
+
+    #[test]
+    fn a_painted_shadow_is_as_high_up_as_what_casts_it() {
+        // a point 40 up the picture of something standing on the ground, seen 30 degrees from above
+        let (sn, cs) = 30f32.to_radians().sin_cos();
+        let up = [0.0, cs, -sn];
+        // its shadow falls ART_SHADOW_LEN times its height away, turned ART_SHADOW_UP_DEG from the screen's right
+        let far = 40.0 / cs * ART_SHADOW_LEN;
+        let (s, c) = ART_SHADOW_UP_DEG.to_radians().sin_cos();
+        assert!((painted_height(far * c, far * s * sn, up) - 40.0).abs() < 1e-3);
+        assert_eq!(painted_height(0.0, 0.0, up), 0.0);
+    }
+
+    #[test]
+    fn a_small_shadow_is_cast_in_fewer_bands_of_the_same_outline() {
+        let mids: [f32; BANDS + 1] = std::array::from_fn(|i| i as f32);
+        let bent: [f32; BANDS + 1] = std::array::from_fn(|i| if i % 2 == 0 { 0.0 } else { 9.0 });
+        assert_eq!([8.0, 30.0, 200.0].map(|tall| band_step(&bent, tall, 1.0)), [4, 2, 1]);
+        assert_eq!(band_step(&bent, 200.0, 0.05), 4, "bent by less than can be seen");
+        assert_eq!(band_step(&mids, 200.0, 1.0), 4, "a straight lean");
+        let shapes = |step| picture_shapes(&mids, step, 20.0, 40.0, 35.0, |x, y, m| [x, y, m, 0.0]);
+        let (all, few) = (shapes(1), shapes(4));
+        assert_eq!((all.len(), few.len()), (BANDS + 1, 3));
+        assert_eq!((few[0][0], few[1][2], few[2]), (all[0][0], all[BANDS - 1][2], all[BANDS]), "the same ends and foot");
+        assert_eq!(few[0][2], all[3][2], "and the same middles where they part");
+    }
+
+    #[test]
+    fn a_shadow_lies_in_one_piece_only_on_nearly_level_land() {
+        let mut t = Terrain { w: 8, h: 8, corner: vec![0; 81], ty: vec![0; 64], ..Default::default() };
+        t.corner[4 * 9 + 4] = 2;
+        let (x, z) = t.tile_centre(3, 3);
+        let corners = [[x - 10.0, z, 0.0, 0.0], [x + 10.0, z, 0.0, 0.0]];
+        let level = |most: f32, edge: i32| nearly_level(&t, tiles_of(&t, corners.iter()), |a, _| a <= edge, most);
+        assert!(level(2.0 * HEIGHT_STEP, 7) && !level(1.9 * HEIGHT_STEP, 7));
+        assert!(!level(2.0 * HEIGHT_STEP, 2), "not past the land's end");
+        // in one piece over ground flat enough, else in no more than the tiles, and the same area whole either way
+        let r = TILE_SIZE * 1.9;
+        let shape = [[x - r, z - r, 0.0, 0.0], [x + r, z - r, 1.0, 0.0], [x + r, z + r, 1.0, 1.0], [x - r, z + r, 0.0, 1.0]];
+        let lay = |most: f32| {
+            let (mut n, mut sum) = (0, 0.0);
+            drape_about(&t, &shape, &|_, _| true, most, &mut |c: &[Corner], _: &[f32]| {
+                n += 1;
+                sum += area(c.iter().map(|c| [c[0], c[1]])).abs();
+            });
+            (n, sum / (4.0 * r * r))
+        };
+        let (whole, parts) = (lay(2.0 * HEIGHT_STEP), lay(0.0));
+        assert!(whole.0 == 1 && (2..25).contains(&parts.0), "{parts:?}");
+        assert!((whole.1 - 1.0).abs() < 0.01 && (parts.1 - 1.0).abs() < 0.01, "{parts:?}");
+        let out = [[x - 10.0 * TILE_SIZE, z, 0.0, 0.0]];
+        assert!(!nearly_level(&t, tiles_of(&t, out.iter()), |_, _| true, 1e9), "nor off the map");
     }
 
     #[test]

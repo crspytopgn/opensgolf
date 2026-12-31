@@ -545,6 +545,8 @@ fn set_unfinished(spec: Option<&Spec>) {
 pub enum Offer {
     Make,
     Again,
+    /// The pack there was made by an older version, which left the people out.
+    People,
     Resume,
     /// A run under way, percent done.
     Running(u8),
@@ -584,11 +586,19 @@ impl App {
         let pack = sg_core::fsutil::exists(self.hd.pack_dir.join("manifest.json"));
         Some(if pack && unfinished().is_some() {
             Offer::Resume
+        } else if pack && self.hd_without_people().is_some() {
+            Offer::People
         } else if pack {
             Offer::Again
         } else {
             Offer::Make
         })
+    }
+
+    /// The size and method of a pack that has no people in it, though the player's files do.
+    fn hd_without_people(&self) -> Option<(u32, String)> {
+        let m = Manifest::read(&self.hd.pack_dir).filter(|m| !m.has_people())?;
+        self.staff_clips.iter().flatten().any(|(body, _)| body.is_some()).then_some((m.scale, m.method))
     }
 
     /// The line chosen: the run's progress box, or the question what to make (with the time and space it takes).
@@ -606,6 +616,16 @@ impl App {
             Some(Offer::Resume) => {
                 let mut lines = wrap(tr("STR_HD_MAKE_ASK_RESUME"), 560.0);
                 lines.extend(["STR_HD_MAKE_RESUME", "STR_HD_MAKE_RESTART", "STR_GAME_FILES_NOT_NOW"].map(|k| format!(" {}", tr(k))));
+                self.notice = Some(Notice {
+                    lines,
+                    confirm: Some(Action::HdMake(Choice::Resume)),
+                    alt: Some(Action::HdMake(Choice::Restart)),
+                    sel: Some(0),
+                });
+            }
+            Some(Offer::People) => {
+                let mut lines = wrap(tr("STR_HD_MAKE_ASK_PEOPLE"), 560.0);
+                lines.extend(["STR_HD_MAKE_PEOPLE", "STR_HD_MAKE_RESTART", "STR_GAME_FILES_NOT_NOW"].map(|k| format!(" {}", tr(k))));
                 self.notice = Some(Notice {
                     lines,
                     confirm: Some(Action::HdMake(Choice::Resume)),
@@ -667,7 +687,7 @@ impl App {
         let (scale, method, resume) = match c {
             Choice::Big => (4, Method::Ai, false),
             Choice::Small => (2, Method::Ai, false),
-            _ => match unfinished() {
+            _ => match unfinished().or_else(|| self.hd_without_people()) {
                 Some((scale, name)) => {
                     let m = if name.starts_with("realesrgan") {
                         self.esrgan().unwrap_or(Method::Ai)

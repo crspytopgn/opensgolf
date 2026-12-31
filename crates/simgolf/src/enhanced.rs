@@ -167,10 +167,17 @@ pub struct Settings {
     pub fx_puddle_reflections: bool,
     /// Trees and buildings lit from the sun's side as the day goes on, golden at sunset (fx_relight.rs; the port's own).
     pub fx_sunlit: bool,
+    /// Smoke from the chimneys of the buildings on cold mornings and evenings, drifting with the wind (fx_smoke.rs; the port's
+    /// own).
+    pub fx_chimney_smoke: bool,
+    /// Bunkers lit and shaded as bowls by the sun (fx_bunker.rs).
+    pub fx_bunkers: bool,
     /// Soft beams of light slanting through the trees and the morning mist at dawn and golden hour (fx_shafts.rs; the port's own). Off by default.
     pub fx_sun_shafts: bool,
     /// A wet sheen and drips on buildings, rocks and carts in and after rain (fx_wet.rs; the port's own). Off by default.
     pub fx_wet_shine: bool,
+    /// Golfers hold an umbrella while they walk and wait in the rain (fx_umbrella.rs; the port's own).
+    pub fx_umbrellas: bool,
     /// The rain, snow and heat waves the Weather that matters extra plays are drawn while it is on, with *Rain* and *Heat
     /// waves* off too (fx_light.rs `fx_draws_rain`; the port's own).
     pub fx_played_weather: bool,
@@ -255,8 +262,11 @@ impl Settings {
         fx_life_beyond: true,
         fx_puddle_reflections: false,
         fx_sunlit: true,
+        fx_chimney_smoke: true,
+        fx_bunkers: true,
         fx_sun_shafts: true,
         fx_wet_shine: false,
+        fx_umbrellas: true,
         fx_played_weather: true,
         render_scale: RENDER_AUTO,
     };
@@ -642,16 +652,25 @@ pub const OPTIONS: &[OptionEntry] = &[
     tick!("fx_life_beyond", "STR_ENHANCED_FX_LIFE_BEYOND", EFFECTS, fx_life_beyond),
     tick!("fx_puddle_reflections", "STR_ENHANCED_FX_PUDDLE_REFLECTIONS", WEATHER, fx_puddle_reflections),
     tick!("fx_sunlit", "STR_ENHANCED_FX_SUNLIT", ATMOSPHERE, fx_sunlit),
+    tick!("fx_chimney_smoke", "STR_ENHANCED_FX_CHIMNEY_SMOKE", ATMOSPHERE, fx_chimney_smoke),
+    tick!("fx_bunkers", "STR_ENHANCED_FX_BUNKERS", ATMOSPHERE, fx_bunkers),
     tick!("fx_sun_shafts", "STR_ENHANCED_FX_SUN_SHAFTS", ATMOSPHERE, fx_sun_shafts),
     tick!("fx_wet_shine", "STR_ENHANCED_FX_WET_SHINE", WEATHER, fx_wet_shine),
+    tick!("fx_umbrellas", "STR_ENHANCED_FX_UMBRELLAS", WEATHER, fx_umbrellas),
     tick!("pixel_perfect", "STR_ENHANCED_PIXEL_PERFECT", DISPLAY, pixel_perfect, Reload::Art),
 ];
 
 // ---- the settings file ------------------------------------------------------------------------------------------------------
 
+/// The options that came on by default after 0.9.28: settings saved before them keep them off.
+const ON_SINCE: [&str; 2] = ["fx_bunkers", "fx_umbrellas"];
+
 /// The options that were off by default until 0.9.28 (or came on in it): settings saved before then keep them off.
 const ON_FROM_0_9_28: [&str; 8] =
     ["fx_time_of_day", "fx_night_sky", "fx_fireworks", "fx_tracks", "fx_life_beyond", "fx_sun_shafts", "fx_played_weather", "fx_sunlit"];
+
+/// The same for 1.0's.
+const ON_FROM_1_0: [&str; 1] = ["fx_chimney_smoke"];
 
 /// The settings saved in settings.json (Enhanced off when there are none).
 pub fn saved() -> Settings {
@@ -659,11 +678,11 @@ pub fn saved() -> Settings {
 }
 
 /// The settings of settings.json's `enhanced` value. An option missing there reads as its default, but for those of
-/// `ON_FROM_0_9_28`: a player's saved look does not change with an update.
+/// `ON_FROM_0_9_28`, `ON_FROM_1_0` and `ON_SINCE`: a player's saved look does not change with an update.
 fn from_json(v: &serde_json::Value) -> Settings {
     let mut v = v.clone();
     if let Some(o) = v.as_object_mut() {
-        for k in ON_FROM_0_9_28 {
+        for k in ON_FROM_0_9_28.into_iter().chain(ON_FROM_1_0).chain(ON_SINCE) {
             o.entry(k).or_insert(serde_json::Value::Bool(false));
         }
     }
@@ -884,6 +903,7 @@ fn slower(mut s: Settings, msaa_counts: bool, pixels: f32, built_in: bool) -> Op
         || s.fx_sprite_shadows
         || s.fx_puddle_reflections
         || s.fx_sunlit
+        || s.fx_bunkers
         || s.fx_sun_shafts
         || s.fx_wet_shine;
     if light {
@@ -898,6 +918,7 @@ fn slower(mut s: Settings, msaa_counts: bool, pixels: f32, built_in: bool) -> Op
         s.fx_sprite_shadows = false;
         s.fx_puddle_reflections = false;
         s.fx_sunlit = false;
+        s.fx_bunkers = false;
         s.fx_sun_shafts = false;
         s.fx_wet_shine = false;
         return Some((s, "STR_ENHANCED_SLOW_LIGHT"));
@@ -1041,8 +1062,11 @@ pub fn desc_key(key: &str) -> Option<&'static str> {
         "fx_life_beyond" => "STR_ENHANCED_DESC_FX_LIFE_BEYOND",
         "fx_puddle_reflections" => "STR_ENHANCED_DESC_FX_PUDDLE_REFLECTIONS",
         "fx_sunlit" => "STR_ENHANCED_DESC_FX_SUNLIT",
+        "fx_chimney_smoke" => "STR_ENHANCED_DESC_FX_CHIMNEY_SMOKE",
+        "fx_bunkers" => "STR_ENHANCED_DESC_FX_BUNKERS",
         "fx_sun_shafts" => "STR_ENHANCED_DESC_FX_SUN_SHAFTS",
         "fx_wet_shine" => "STR_ENHANCED_DESC_FX_WET_SHINE",
+        "fx_umbrellas" => "STR_ENHANCED_DESC_FX_UMBRELLAS",
         "fx_played_weather" => "STR_ENHANCED_DESC_FX_PLAYED_WEATHER",
         "fx_mist" => "STR_ENHANCED_DESC_FX_MIST",
         "fx_wind" => "STR_ENHANCED_DESC_FX_WIND",
@@ -1176,6 +1200,7 @@ impl App {
                 g.ctx.delete_texture(t);
             }
         }
+        self.forget_high_art(g);
         self.rebuild_batches(g);
         for s in self.sprites.iter_mut() {
             for t in s.tex.iter_mut().filter_map(Option::take) {
@@ -1786,6 +1811,7 @@ mod tests {
         let old = from_json(&serde_json::json!({ "enabled": true, "fx_time_of_day": true }));
         assert!(old.enabled && old.fx_water);
         assert_eq!(on(&old), [true, false, false, false, false, false, false, false]);
+        assert!(Settings::DEFAULT.fx_chimney_smoke && !old.fx_chimney_smoke);
         assert_eq!(from_json(&serde_json::to_value(Settings::DEFAULT).unwrap()), Settings::DEFAULT);
     }
 }

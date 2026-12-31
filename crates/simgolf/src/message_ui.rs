@@ -350,8 +350,7 @@ impl App {
             self.look_at(at);
             return true;
         }
-        let kind = -self.ticker.speaker;
-        if (6..=14).contains(&kind) {
+        if let Some(kind) = sg_core::facilities::speaker_kind(self.ticker.speaker) {
             let at = self.course.objects.iter().skip(1).find(|o| o.kind == kind).map(|o| (o.a * 1024 + 1024, o.b * 1024 + 1024));
             if let Some(at) = at {
                 self.look_at(at);
@@ -456,6 +455,15 @@ impl App {
                 let p = self.club.roster.get(id).cloned().unwrap_or_default();
                 self.art.ball_head(g, s, p.female(), p.head_index(id), look.unwrap_or_else(|| self.golfer_face(gi)), x - 50.0, y - 40.0);
             }
+        } else if let Some(kind) = sg_core::facilities::speaker_kind(speaker).filter(|&k| k > 14) {
+            // the port's own two, from the world's sheet
+            let col = (sg_core::facilities::K_MINI_GOLF - kind) as f32;
+            s.image_part(g, &self.panel_art.world_layout, x + 8.0, y - 20.0, 75.0 * col, 200.0, 75.0, 100.0);
+        } else if speaker == sg_core::worldfolk::SPEAKER_RIVAL {
+            // a world's star pro, away from the course
+            let id = sg_core::worldfolk::ROSTER_RIVAL;
+            let p = self.club.roster.get(id).cloned().unwrap_or_default();
+            self.art.ball_head(g, s, p.female(), p.head_index(id), look.unwrap_or(1.into()), x - 50.0, y - 40.0);
         } else if (-14..=-6).contains(&speaker) {
             // a building kind's picture (the sprite object 0x53df84 + 0xb0 * (kind - 6)): DERIVED to be the first cut of the
             // theme layout sheet's column for the kind; the colour cut (y 200) is a PLACEHOLDER choice among its four
@@ -469,6 +477,8 @@ impl App {
             if let Some(&(sheet, cut)) = self.land.as_ref().and_then(|l| crate::files_ui::EMBLEM.get(l.slot.property)) {
                 let sy = if sheet == 0 { 396.0 } else { 481.0 };
                 s.image_part(g, &self.title.art.emblems[sheet], x + 8.0, y, 4.0 + 88.0 * cut as f32, sy, 80.0, 80.0);
+            } else if let Some(i) = self.land.as_ref().and_then(|l| self.info.art.worlds.emblem(l.slot.property)) {
+                s.image_part(g, i, x + 8.0, y, 0.0, 0.0, i.w, i.h);
             }
         } else {
             // the PopUpIcons pieces (90 x 80 at x = 90 k): -20 trophy, -3 star, -2 book, -22 exclamation, -21 laurel ball

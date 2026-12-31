@@ -744,10 +744,19 @@ impl App {
                 }
             }
         }
-        [(retain, on_ground), (cliff, on_water), (strata, edge)]
+        // (the light washes out a wall much paler than the original's: those are toned down to what it can bear)
+        const PALE: f32 = 0.66;
+        let bear = |file: &str| {
+            let img = load_art(&self.game_path(&format!("Data/Textures/{}/{file}", crate::app::THEMES[self.theme])));
+            let most = img.and_then(|i| crate::walk_gl::average_colour(&i)).map_or(0.0, |c| c.into_iter().fold(0.0, f32::max));
+            PALE / most.max(PALE)
+        };
+        [(retain, on_ground, "RetainWallA.bmp"), (cliff, on_water, "CliffTest.bmp"), (strata, edge, "strata.bmp")]
             .into_iter()
-            .filter_map(|(tex, v)| {
+            .filter_map(|(tex, mut v, file)| {
                 let tex = tex?;
+                let k = if v.is_empty() { 1.0 } else { bear(file) };
+                v.iter_mut().for_each(|p| p.color = [k, k, k, 1.0]);
                 (!v.is_empty()).then(|| Part { tex, clean: tex, mesh: g.mesh(&v), size: g.ctx.texture_size(tex).0 as f32 })
             })
             .collect()

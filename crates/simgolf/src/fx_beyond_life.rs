@@ -57,7 +57,8 @@ const PAINT: [[f32; 3]; 6] =
 impl App {
     /// After the land past the property is drawn (fx.rs, with its haze): the cars, the train and the night's lights.
     pub(crate) fn fx_life_draw(&mut self, g: &mut Gfx, lit: &Uniforms) {
-        if !crate::fx::settings().life_beyond || !crate::extras::land_beyond() {
+        // (nobody drives where there is no air: a track to the domes, no traffic, trains or town)
+        if !crate::fx::settings().life_beyond || !crate::extras::land_beyond() || self.airless {
             return;
         }
         // unlit: the cars and the train take the hour's light by hand (`shade`), the lights are their own colour

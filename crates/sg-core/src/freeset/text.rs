@@ -202,6 +202,19 @@ making of this game. Several
 were misplaced with feeling.
 
 
+WITH THANKS TO
+
+For code: puddin11, Sqwilly730
+and Zjcompt
+
+For the most bug reports:
+atanasiom and jakko13
+
+And to everyone who reported
+a bug, tested a build, played
+together or bought a coffee
+
+
 SUPPORT
 OpenSGolf is free and made
 in spare time. A coffee keeps

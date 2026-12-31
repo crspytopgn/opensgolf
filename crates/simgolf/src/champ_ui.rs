@@ -22,7 +22,8 @@ impl App {
     /// difficulty chosen in the box is kept whatever the course was saved with.
     pub fn open_championship(&mut self) {
         self.title.files = None;
-        self.open_files(ListKind::Course, false);
+        // the World Tour has its own courses (tour_ui.rs)
+        self.open_files(if self.tour.pending { ListKind::Pro } else { ListKind::Course }, false);
     }
 
     /// Saves the course for championship play (File menu, command 0x43): refused during a tournament.

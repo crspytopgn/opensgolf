@@ -143,6 +143,24 @@
         "line": "Shared clubs",
         "note": "Up to 4 players build and run one course together, live."
       }
+    ],
+    "1.0": [
+      {
+        "line": "Far-Flung Fairways, the free expansion",
+        "note": "Ten new worlds. Get it with its button on the title menu."
+      },
+      {
+        "line": "World Tour",
+        "note": "Beat the star of each new world on their home course, for one trophy."
+      },
+      {
+        "line": "Events, challenges and medals",
+        "note": "Eruptions, carnivals and migrations, and a goal for every new world."
+      },
+      {
+        "line": "Livelier Enhanced graphics",
+        "note": "Hills mirrored in water, sunlit people and bunkers, chimney smoke."
+      }
     ]
   }
 }

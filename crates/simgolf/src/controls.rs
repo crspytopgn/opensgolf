@@ -615,6 +615,55 @@ impl Preset {
     }
 }
 
+/// The settings.json key of the player's own mix of what the presets set, kept when the Options page puts a preset in its
+/// place (options_ui.rs), so the page can bring it back.
+const OWN_KEY: &str = "controls_custom";
+
+/// The preset in use as the Options page shows it: by its keys and mouse options. The smooth camera starts on and is a
+/// matter of Enhanced graphics, so it makes no mix of the player's own.
+pub fn preset_shown(v: &PresetValues) -> Option<Preset> {
+    Preset::ALL.into_iter().find(|p| p.values() == PresetValues { smooth_camera: p.values().smooth_camera, ..v.clone() })
+}
+
+/// The player's own mix last kept (none before one was).
+pub fn own_values() -> Option<PresetValues> {
+    let v = &crate::settings_file::read()[OWN_KEY];
+    let on = |k: &str| v[k].as_bool();
+    Some(PresetValues {
+        keys: serde_json::from_value(v["keys"].clone()).ok()?,
+        zoom_pointer: on("zoom_pointer")?,
+        drag_place: on("drag_place")?,
+        right_drag: on("right_drag")?,
+        smooth_camera: on("smooth_camera")?,
+    })
+}
+
+/// The Options page's Mouse and keys: a preset, or with none the player's own mix last kept, in use and saved. A mix of the
+/// player's own is kept first; the original's controls leave the smooth camera as it is.
+pub fn choose(p: Option<Preset>) {
+    let now = preset_values_now();
+    let own = own_values();
+    if preset_shown(&now).is_none() && own.as_ref() != Some(&now) {
+        let mut v = crate::settings_file::read();
+        v[OWN_KEY] = serde_json::json!({
+            "keys": now.keys,
+            "zoom_pointer": now.zoom_pointer,
+            "drag_place": now.drag_place,
+            "right_drag": now.right_drag,
+            "smooth_camera": now.smooth_camera,
+        });
+        crate::settings_file::write(&v);
+    }
+    let to = match p {
+        Some(Preset::Original) => PresetValues { smooth_camera: now.smooth_camera, ..Preset::Original.values() },
+        Some(p) => p.values(),
+        None => own.unwrap_or(now),
+    };
+    let smooth = crate::enhanced::settings().smooth_camera;
+    put_values(to);
+    save_preset(smooth);
+}
+
 /// The values a preset sets, as they are now.
 pub fn preset_values_now() -> PresetValues {
     let x = crate::extras::settings();
@@ -631,6 +680,11 @@ pub fn preset_values_now() -> PresetValues {
 pub fn apply_preset(p: Preset) {
     let smooth = crate::enhanced::settings().smooth_camera;
     put_preset(p);
+    save_preset(smooth);
+}
+
+/// Saves what a preset sets (`smooth`: the smooth camera as it was before).
+fn save_preset(smooth: bool) {
     save(settings());
     crate::extras::save(&crate::extras::settings());
     if crate::enhanced::settings().smooth_camera != smooth {
@@ -640,7 +694,10 @@ pub fn apply_preset(p: Preset) {
 
 /// Puts a preset in use (not saved): its keys, and its options with every other option left as it is.
 fn put_preset(p: Preset) {
-    let v = p.values();
+    put_values(p.values());
+}
+
+fn put_values(v: PresetValues) {
     set(v.keys);
     let mut x = crate::extras::settings();
     (x.zoom_pointer, x.drag_place, x.right_drag) = (v.zoom_pointer, v.drag_place, v.right_drag);
@@ -675,6 +732,16 @@ mod tests {
         k.keys.bind(action("zoom_in"), Some(plain(KeyCode::G)));
         assert_eq!(Preset::of(&k), None);
         assert_eq!(Preset::of(&PresetValues { drag_place: false, ..m.clone() }), None);
+    }
+
+    #[test]
+    fn the_smooth_camera_makes_no_mix_of_the_players_own() {
+        // a new player's settings, the smooth camera on as it starts, show as the original's controls
+        let new = PresetValues { smooth_camera: true, ..Preset::Original.values() };
+        assert_eq!((Preset::of(&new), preset_shown(&new)), (None, Some(Preset::Original)));
+        assert_eq!(preset_shown(&Preset::Modern.values()), Some(Preset::Modern));
+        // one mouse option changed is a mix
+        assert_eq!(preset_shown(&PresetValues { drag_place: true, ..new }), None);
     }
 
     #[test]

@@ -1,0 +1,98 @@
+# Where the chimneys are in the building art, for their smoke on cold mornings and evenings (fx_smoke.rs): marked by hand,
+# as no rule tells a chimney from a vent or a turret. Places only, none of the art.
+#
+# One line per view of a building: its set and name | the shape of the view's first frame (fx_night.rs, `shape`) | the top
+# of each chimney, x,y from the top left corner of what is drawn. A building without a line has no chimney.
+# Free = the free art set.
+Demo snackA.0 | 54ecefdf594ad39e | 34,12
+Demo snackA.1 | 97b4b8b00edc8700 | 21.5,12
+Demo snackA.2 | b0ae7bdc8bcefad8 | 19.5,24
+Demo snackA.3 | bafaccc3b0687859 | 36,24
+Desert snack.0 | e6fd3b0f22b1449b | 41.5,9
+Desert snack.1 | 30c73c59a3820566 | 15,16
+Desert snack.2 | 895c90ed64e4f998 | 33,35.5
+Desert snack.3 | 277bae6e1c908840 | 48,29
+Desert snackL2.0 | 6b28a25e6bcb8e6e | 41.5,9
+Desert snackL2.1 | aa614b1a8d862efe | 14,16.5
+Desert snackL2.2 | 4ef91ca9ae9ac7b6 | 33.5,35.5
+Desert snackL2.3 | 102d2019b342c037 | 48,30
+Home DesHouseA.0 | c03f5096fe58b71b | 68,2
+Home DesHouseA.1 | 2f13df98b94dd9bf | 26.5,6
+Home DesHouseA.2 | 69ef44abe58b686f | 47.5,24
+Home DesHouseA.3 | ce2a9d38291684f5 | 82,25
+Home LinksHouseB.0 | 9d0d9419abd9d906 | 57,3 79,23
+Home LinksHouseB.1 | 293720785ea6ae8d | 53,4 67,1
+Home LinksHouseB.2 | 670b64a92e525d08 | 53.5,1 29.5,2.5
+Home LinksHouseB.3 | 549a08bed4f97832 | 58,4 41,31
+Home ParkHouseA.0 | 8a70aa2d87e9ce87 | 35.5,1.5
+Home ParkHouseA.1 | 0c83a24481bfa12c | 38.5,18
+Home ParkHouseA.2 | c58d9bd6b7a877e2 | 66,18.5
+Home ParkHouseA.3 | 3de5a27e50eab58b | 72,1.5
+Links HotelL1.0 | 9d50d4173e35f0c1 | 131,12 118,24 152,39
+Links HotelL1.1 | bc8d00ae930bba64 | 113,1 58,20.5 87,25.5 167,38
+Links HotelL1.2 | 509034a890e0b2e3 | 78,1 61,8.5 94,31 83,52
+Links HotelL1.3 | f5d6643b6fcbe28d | 123,32 89,51.5 142,46.5 36,62
+Links PubL1.0 | be0c632b7c3ba31c | 37.5,1.5 53,24
+Links PubL1.1 | 93de7da930906635 | 21.5,11.5 57,1
+Links PubL1.2 | a098c7c3c94351a6 | 12.5,14 26,38
+Links PubL1.3 | 8ca12562f6e247b1 | 72,8 34,17
+Links PubL2.0 | 3f432278cac97198 | 38,1.5 54,24
+Links PubL2.1 | 79fb54d933c4cc4e | 22.5,11 58,1
+Links PubL2.2 | 17044af6d714c4f6 | 12,14 27,37.5
+Links PubL2.3 | 137af65e2cb92f78 | 72,7.5 35,17
+Links clubL1.0 | a4bd3f98f4bfa13e | 105,2 62,12.5 83,44
+Links clubL1.1 | ff277881f050f678 | 53,1.5 104,25 44,47
+Links clubL1.2 | a7310448911b70e4 | 76.5,1 53.5,25 98.5,48.5
+Links clubL1.3 | 37c0ac33a23ad1d1 | 57,40 108,45 118,34.5
+Links clubL2.0 | ea1e9412cafbbf37 | 121.5,19 140,37
+Links clubL2.1 | 602556f966ac227e | 96,1.5 114,1 40,41
+Links clubL2.2 | cfb808fe2694b4bc | 55.5,18.5 75,19
+Links clubL2.3 | 0c8ff9d73cd857a0 | 87,42 70,62.5 146,37
+Parkland HotelL2.0 | a111fdc63d459b6f | 18,78 245,37
+Parkland HotelL2.1 | 49d289f194e6c1df | 41,3 102,147
+Parkland HotelL2.2 | 163bccd16365cb49 | 259,33 33,75
+Parkland HotelL2.3 | fafe227f1eaf68b8 | 120,2 184,145
+Parkland SnackL1.0 | 825f824d9298ebd7 | 35,1
+Parkland SnackL1.1 | 208d66955af12f2d | 22.5,1
+Parkland SnackL1.2 | cc5c5f5d19adb409 | 23.5,13
+Parkland SnackL1.3 | 02210eb81d3f712f | 32,13
+Parkland SnackL2.0 | 1266cdc4b3781da1 | 44,2.5
+Parkland SnackL2.1 | 875f616159e38e38 | 31,2
+Parkland SnackL2.2 | 0347e5274a7548d7 | 28,12
+Parkland SnackL2.3 | 84b825a1d28ed6c6 | 41.5,12
+landmark wmillA.0 | d900cafd16a3d7a5 | 22,12
+landmark wmillA.1 | 4a8cfb36f84bfd44 | 34,7
+landmark wmillA.2 | 9a46083d62789d0c | 23,2
+landmark wmillA.3 | 95137f32b89455f5 | 20,7.5
+Free House_A.0 | 7187c74db14e0cb5 | 48,5.5
+Free House_A.1 | 033a42b74c765e17 | 35.5,1
+Free House_A.2 | aee0e8c3551c325a | 22,13
+Free House_A.3 | 8b88088ff63467b1 | 40,17
+Free House_A_links.0 | 7187c74db14e0cb5 | 48,5.5
+Free House_A_links.1 | 033a42b74c765e17 | 35.5,1
+Free House_A_links.2 | aee0e8c3551c325a | 22,13
+Free House_A_links.3 | 8b88088ff63467b1 | 40,17
+Free Park clubL1.0 | 2afc456a4587d56c | 127,17
+Free Park clubL1.1 | 553cb4a4d557a683 | 90.5,27
+Free Park clubL1.2 | bd83ccb7bdd921a4 | 79,37
+Free Park clubL1.3 | c7bfa77cc9823a3c | 106.6,60.5
+Free Park clubL2.0 | 8dc76d8d8b326f31 | 152,26
+Free Park clubL2.1 | 4efbb988ec792210 | 105,37
+Free Park clubL2.2 | 1cbaa01c5aeebdbb | 84.8,52
+Free Park clubL2.3 | 5f9f3ed00075637d | 128,79
+Free PubL2.0 | 85a374d8b0dc8c36 | 58.5,1
+Free PubL2.1 | 0b49762f422bf1af | 16.3,1
+Free PubL2.2 | 1647b09962fa3438 | 16,20
+Free PubL2.3 | bce8afc89ea90e3b | 49.5,21
+Free Pub_SQ.0 | 71fd42802d17e1f8 | 49.5,1
+Free Pub_SQ.1 | 4c9c6e24fbfbd615 | 16,1
+Free Pub_SQ.2 | 74e8237a2c77495f | 15.7,14
+Free Pub_SQ.3 | 2608c98d08d0836f | 40,16
+Free links clubL1.0 | e2464fb0121791e5 | 121.7,10 87,31
+Free links clubL1.1 | 5a6539711116a668 | 81,10 115.5,31
+Free links clubL1.2 | b8ab68ca2c93454f | 94.5,20.5 60,42
+Free links clubL1.3 | 274f662ef282db9e | 82,34 116,55
+Free links clubL2.0 | 6ed36a2aec49bd09 | 145,15 102,42
+Free links clubL2.1 | fc084b30c47782fc | 93,15 136,42
+Free links clubL2.2 | 96f8cd2eaf23a618 | 115,28 72,55
+Free links clubL2.3 | 16d9b1edc8f4285f | 97,43 140,70

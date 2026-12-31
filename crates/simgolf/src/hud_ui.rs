@@ -248,6 +248,9 @@ impl App {
         if let Some(&e) = self.land.as_ref().and_then(|l| SITE_EMBLEM.get(l.slot.property)) {
             let (sheet, cx, cy) = if e < 8 { (1, e, if e < 4 { 481.0 } else { 480.0 }) } else { (0, e - 8, 395.0) };
             s.image_part(g, &self.title.art.emblems[sheet], 3.0, 3.0, 3.0 + 88.0 * cx as f32, cy, 80.0, 80.0);
+        } else if let Some(i) = self.land.as_ref().and_then(|l| self.info.art.worlds.emblem(l.slot.property)) {
+            // a world pack's course: its own emblem
+            s.image_part(g, i, 3.0, 3.0, 0.0, 0.0, i.w, i.h);
         }
         // Footage of the original (Dolphin Coast at May 2001, June 2003 and July 2007) shows the name in the pills' font,
         // Manual SSi Bold 15, and the date in Arial Bold 10, both white with the black shadow one pixel below; the name's
@@ -313,19 +316,21 @@ impl App {
             s.image_part(g, &self.hud_art, dx, dy, sx, sy, w, h);
         }
         ui::set_face(Some(Face::Manual));
+        // the free set's pills are bars across the middle of their pictures, the original's lie at the foot of theirs
+        let up = if self.on_free_set() { 11.0 } else { 0.0 };
         if !self.econ.sandbox {
             let units = (self.econ.cash / Economy::UNIT) as i64;
             // 0x42dc00: the sign goes after the money sign; the exe adds "*" after cash from the money cheat (not in the port)
             let text = format!("\u{a7}{}{}", if units < 0 { "-" } else { "" }, group(units.unsigned_abs() * 100));
             if units >= 0 {
-                shadowed(s, g, 708.0, 35.0, &text, c15(0x23e8));
+                shadowed(s, g, 708.0, 35.0 - up, &text, c15(0x23e8));
             } else if self.game_tick & 4 != 0 {
-                shadowed(s, g, 708.0, 35.0, &text, c15(0x7d08));
+                shadowed(s, g, 708.0, 35.0 - up, &text, c15(0x7d08));
             }
         }
         let rt = self.club.ratings;
-        shadowed(s, g, 722.0, 78.0, &rt.fun.to_string(), c15(0x7ff0));
-        shadowed(s, g, 732.0, 121.0, &hundredths(rt.skill), c15(0x03ff));
+        shadowed(s, g, 722.0, 78.0 - up, &rt.fun.to_string(), c15(0x7ff0));
+        shadowed(s, g, 732.0, 121.0 - up, &hundredths(rt.skill), c15(0x03ff));
         ui::set_face(None);
     }
 

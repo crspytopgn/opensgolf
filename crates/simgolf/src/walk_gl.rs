@@ -369,8 +369,9 @@ void main() {
             // a golfer's cloth draws its own surface in place of the grain
             float bare = step(uv.y, 63.5);
             o = vec4(cloth(color.rgb, dist) * tint * (1.0 + gr * near * bare), color.a);
-            // window glass (walk_models.rs GLASS) glows warm with the evening's lights
-            if (info.w > 0.0 && abs(uv.y - 385.0) < 0.5) o.rgb = mix(o.rgb, vec3(1.0, 0.80, 0.45), 0.85 * info.w);
+            // window glass (walk_models.rs GLASS) glows warm with the evening's lights, a lamp or a coloured pane in its own
+            // colour
+            if (info.w > 0.0 && abs(uv.y - 385.0) < 0.5) o.rgb = mix(o.rgb, mix(vec3(1.0, 0.80, 0.45), color.rgb, uv.x), 0.85 * info.w);
         }
     } else if (m < 5.5) {
         vec4 c = unpremul(texture2D(tex, uv)) * color;

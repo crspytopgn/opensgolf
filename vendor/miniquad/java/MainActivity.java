@@ -40,6 +40,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 
+import android.media.AudioManager;
+
 import android.graphics.Color;
 import android.graphics.Insets;
 import android.view.inputmethod.InputConnection;
@@ -165,6 +167,11 @@ class QuadSurface
     @SuppressWarnings("deprecation")
     @Override
     public boolean onKey(View v, int keyCode, KeyEvent event) {
+        // OpenSGolf: the phone's volume keys are Android's own; taken here (as upstream does), they did nothing in the game
+        if (keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN
+                || keyCode == KeyEvent.KEYCODE_VOLUME_MUTE) {
+            return false;
+        }
         // a game controller's face, shoulder and stick buttons go to the game's controller code (gamepad.rs) as the bits
         // of the W3C standard gamepad; the d-pad stays the arrow keys
         int bit = padBit(keyCode);
@@ -356,6 +363,8 @@ public class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
 
         this.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        // OpenSGolf: the volume keys set the media volume, also while the game is silent (else they set the ringer's)
+        setVolumeControlStream(AudioManager.STREAM_MUSIC);
 
         view = new QuadSurface(this);
         // Put it inside a parent layout which can resize it using padding

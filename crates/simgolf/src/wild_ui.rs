@@ -49,6 +49,16 @@ impl App {
         s.map(|s| self.sprites[s].s.frames_per_view).unwrap_or(1)
     }
 
+    /// How many ticks an animal's clip (0 walk, 1 stand, 2 down, 3 loop) of `n` frames lasts: as many, but on a world pack's
+    /// property about as many as the original's clip (wildlife::world_steps).
+    fn animal_steps(&self, kind: i32, clip: usize, n: i32) -> i32 {
+        if self.land.as_ref().is_some_and(|l| l.slot.property >= 16) {
+            wildlife::world_steps(kind, clip, n)
+        } else {
+            n
+        }
+    }
+
     /// After the club's tick: tiles retyped by the player may draw wildlife; the animals and the fly-overs move.
     pub fn wildlife_tick(&mut self) {
         let theme = self.exe_theme();
@@ -60,18 +70,10 @@ impl App {
             for (s, n) in row.iter_mut().enumerate() {
                 let clip = KINDS[k].clips[s];
                 let (body, _) = self.animal_sprite(k as i32, clip);
-                *n = self.frames_of(body);
+                *n = self.animal_steps(k as i32, s, self.frames_of(body));
             }
         }
-        let frames = move |kind: i32, state: i32| {
-            let s = match state {
-                wildlife::WALK => 0,
-                wildlife::DOWN => 2,
-                wildlife::LOOP => 3,
-                _ => 1,
-            };
-            table[kind.clamp(0, 8) as usize][s]
-        };
+        let frames = move |kind: i32, state: i32| table[kind.clamp(0, 8) as usize][wildlife::clip_index(state)];
         self.club.wildlife_tick(&mut self.course, &mut self.exe_rng, &frames);
         let tick = self.game_tick;
         // test hook for stills of the fly-overs: SG_FLYER="slot,tile x,tile y,heading" keeps that fly-over in the air there
@@ -86,6 +88,7 @@ impl App {
             }
         }
         self.club.flyers_tick(&self.course, &mut self.exe_rng, tick);
+        self.happenings_sounds();
         for (slot, (x, y)) in std::mem::take(&mut self.club.wildlife.sounds) {
             let (wx, wz) = self.units_to_world(x, y);
             self.slot_sound(slot, wx, wz);
@@ -122,7 +125,7 @@ impl App {
                     z,
                     body,
                     shadow,
-                    frame: a.shown_frame(n),
+                    frame: a.shown_frame(n, self.animal_steps(a.kind, wildlife::clip_index(a.state), n)),
                     heading: DY[k].atan2(DX[k]).to_degrees(),
                     facing: four_view_facing(a.heading),
                     scale: a.scale() as f32 / 4.0,
@@ -201,6 +204,8 @@ impl App {
                 });
             }
         }
+        // a world event's herds, flights and what falls (happenings_ui.rs)
+        add.extend(self.happening_props());
         // Enhanced graphics' tournament crowds (fx_crowd.rs)
         if crate::fx::active() && crate::fx::settings().crowds {
             add.extend(self.fx_spectators());
@@ -297,12 +302,13 @@ impl App {
             // (by the camera's own zoom: the nearest level's put them off the water at the smooth camera's in-between zooms
             // and past the original's closest)
             let k = self.view_zoom() / ZOOM_UNIT / z as f32;
-            // Enhanced graphics draw the falls on the very steps they pour over; the original's stand as pictures of two
-            // heights, whatever the step
-            let fit = crate::fx::active();
+            let fit = self.falls_fit(theme as u8, &wpal);
             self.falls_fitted = fit;
             for a in 0..sg_core::course::n() {
                 for b in 0..sg_core::course::n() {
+                    if self.calm_sea(a, b) {
+                        continue;
+                    }
                     let falls = sg_core::decor::waterfalls(&self.course, a, b, rot, z);
                     if fit {
                         self.fitted_falls(&falls, (a, b), rot, theme as u8, &wpal, tick, &mut add);
@@ -340,6 +346,15 @@ impl App {
 }
 
 impl App {
+    /// Whether the waterfalls are drawn on the very steps they pour over: in Enhanced graphics, and in a world pack that
+    /// brings its own. The original's stand as pictures of two heights, whatever the step.
+    fn falls_fit(&mut self, theme: u8, pal: &str) -> bool {
+        crate::fx::active()
+            || sg_core::decor::fall_file(0x237, theme)
+                .and_then(|file| self.sprite_for(&format!("{file}.flc"), false, Some(pal)))
+                .is_some_and(|si| self.sprites[si].world)
+    }
+
     /// The falls of water tile (a, b), each stretched over its step from the upper water to the lower.
     fn fitted_falls(
         &mut self,
@@ -459,6 +474,12 @@ impl App {
         self.screen_of_world(wx, wz).filter(|&(sx, sy)| (l - 64.0..r + 64.0).contains(&sx) && (t - 42.0..b + 42.0).contains(&sy))
     }
 
+    /// Whether water tile (a, b) is open sea on a pack's own world, where no falls or bank rocks stand (sg_core::decor::at_sea;
+    /// the original's own islands keep theirs).
+    pub(crate) fn calm_sea(&self, a: i32, b: i32) -> bool {
+        self.land.as_ref().is_some_and(|l| sg_core::data::world_at(l.slot.property).is_some()) && sg_core::decor::at_sea(&self.course, a, b)
+    }
+
     /// The rocks on the water banks (sg_core::decor::bank_rocks), cuts of cliffs01.pcx stood upright at their points beside
     /// each water tile's centre, at the scale the exe's queue gives them (zoom / 4). The exe queues them (0x462a30) with the
     /// other sprites, which are drawn in the order of their points' height on the screen, so each rock comes with the depth
@@ -492,6 +513,9 @@ impl App {
             for b in 0..sg_core::course::n() {
                 let i = idx(a, b);
                 if self.course.ty[i] != sg_core::course::t::WATER || self.course.walls[i] == 0 || self.tile_on_screen(a, b).is_none() {
+                    continue;
+                }
+                if self.calm_sea(a, b) {
                     continue;
                 }
                 let (cx, cz) = self.terrain.tile_centre(a, b);

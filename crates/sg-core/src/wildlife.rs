@@ -112,6 +112,34 @@ pub const KINDS: [Kind; 9] = [
     },
 ];
 
+/// The frames of the original's own clips (walk, stand, down, loop) of the two animals world packs redraw, the elk and the
+/// crane.
+const CLIP_FRAMES: [[i32; 4]; 2] = [[9, 15, 13, 17], [17, 12, 15, 10]];
+
+/// Which of a kind's clips (`Kind::clips`) an animation state plays.
+pub fn clip_index(state: i32) -> usize {
+    match state {
+        WALK => 0,
+        DOWN => 2,
+        LOOP => 3,
+        _ => 1,
+    }
+}
+
+/// How many ticks a clip of `frames` pictures lasts on a world pack's property. An animal makes up its mind (to call when
+/// golfers are near, to graze, to move on) each time its clip ends, so a short clip, one picture of an animal standing say,
+/// would have it call many times as often as the original's animals do. It is played over until it has lasted at least as
+/// long as the original's.
+pub fn world_steps(kind: i32, clip: usize, frames: i32) -> i32 {
+    let frames = frames.max(1);
+    match CLIP_FRAMES.get(kind as usize) {
+        // (going down is played once and held)
+        Some(own) if clip == 2 => frames.max(own[2]),
+        Some(own) => frames * ((own[clip] + frames - 1) / frames).max(1),
+        None => frames,
+    }
+}
+
 /// Each kind's standing clip under Flics (the picture of the Buyable animals strip and tool, sg_core::extras).
 pub const STAND_FILES: [&str; 9] = [
     "Animals/ELK_Sq",
@@ -166,21 +194,19 @@ impl Default for Animal {
 
 impl Animal {
     pub fn clip(&self) -> &'static str {
-        let k = &KINDS[self.kind.clamp(0, 8) as usize];
-        match self.state {
-            WALK => k.clips[0],
-            DOWN => k.clips[2],
-            LOOP => k.clips[3],
-            _ => k.clips[1],
-        }
+        KINDS[self.kind.clamp(0, 8) as usize].clips[clip_index(self.state)]
     }
 
-    /// The frame to draw: the down clip runs backwards while getting up.
-    pub fn shown_frame(&self, frames: i32) -> i32 {
+    /// The frame to draw of a clip of `frames` pictures that lasts `steps` ticks ([`world_steps`]; the same number anywhere but
+    /// on a world pack's property): the down clip runs backwards while getting up.
+    pub fn shown_frame(&self, frames: i32, steps: i32) -> i32 {
         if self.t < 0 {
             0
-        } else if self.state == DOWN && self.t & 1 != 0 {
-            (frames - self.frame - 1).max(0)
+        } else if self.state == DOWN {
+            let f = if self.t & 1 != 0 { (steps - self.frame - 1).max(0) } else { self.frame };
+            f.min((frames - 1).max(0))
+        } else if steps > frames {
+            self.frame % frames.max(1)
         } else {
             self.frame
         }
@@ -720,5 +746,44 @@ mod tests {
         let n = w.animals.iter().filter(|a| a.kind == 1).count();
         assert!(n >= 2, "cranes moved in: {n}");
         assert!(w.animals.iter().all(|a| a.kind == -1 || a.kind == 1));
+    }
+
+    /// Calls in `ticks` ticks of an elk with golfers all round it, its clips lasting what `steps` says.
+    fn calls(kind: i32, ticks: usize, steps: &dyn Fn(i32, i32) -> i32) -> usize {
+        let mut c = Course::default();
+        c.ty.iter_mut().for_each(|t| *t = crate::course::t::ROUGH);
+        let mut club = Club::default();
+        club.wildlife.enabled = true;
+        let mut rng = ExeRng::from_clock(5);
+        let mut n = 0;
+        for _ in 0..ticks {
+            // (set back beside the golfer each tick, so that it is never out of their reach)
+            let a = &mut club.wildlife.animals[0];
+            if a.kind == -1 {
+                *a = Animal { kind, state: STAND, leader: -1, t: 0, ..*a };
+            }
+            (a.x, a.y) = (25 << 10, 25 << 10);
+            let g = &mut club.g[0];
+            (g.hole, g.x, g.y, g.timer) = (1, 26 << 10, 25 << 10, 1);
+            club.wildlife_tick(&mut c, &mut rng, steps);
+            n += std::mem::take(&mut club.wildlife.sounds).iter().filter(|s| Some(s.0) == KINDS[kind as usize].call).count();
+        }
+        n
+    }
+
+    /// A world pack's animals, drawn with fewer pictures than the original's, call no oftener than those do.
+    #[test]
+    fn world_animals_call_as_seldom_as_the_originals() {
+        for (kind, own) in CLIP_FRAMES.iter().enumerate() {
+            let k = kind as i32;
+            let original = calls(k, 40_000, &|_, st| own[clip_index(st)]);
+            for art in [[8, 1, 1, 1], [8, 8, 1, 8], [8, 1, 6, 8], [12, 1, 8, 8], [12, 12, 10, 10], *own] {
+                let n = calls(k, 40_000, &|kind, st| world_steps(kind, clip_index(st), art[clip_index(st)]));
+                let raw = calls(k, 40_000, &|_, st| art[clip_index(st)]);
+                println!("{kind} {art:?}: original {original}, ours {n}, untimed {raw}");
+                assert!(n * 10 <= original * 11, "{kind} {art:?}: {n} calls, the original's {original}");
+            }
+            assert_eq!((0..4).map(|c| world_steps(k, c, own[c])).collect::<Vec<_>>(), own, "the original's own clips are as they were");
+        }
     }
 }

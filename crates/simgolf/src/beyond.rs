@@ -1,4 +1,4 @@
-//! Beyond your land (the Extras box's Play page line, interface extras `sky_beyond` and `land_beyond`; docs/PLAYING.md): what shows past
+//! "Outside your land" (a line on the Extras box's Looks page, interface extras `sky_beyond` and `land_beyond`; docs/PLAYING.md): what shows past
 //! the land the club owns. The original leaves it black: Terrain.dll does not draw out-of-bounds tiles (type 20), and the
 //! frame is cleared to black before the course is drawn. With Sky, the sky Enhanced graphics draws behind the course shows
 //! there with Classic graphics too. With Blurred land, the land the property does not own yet is drawn as a soft, blurred
@@ -30,6 +30,9 @@ pub struct Beyond {
     /// The water past the property, its strength as alpha (fading into the haze), drawn over the veil by Enhanced
     /// graphics' water (fx.rs).
     pub(crate) water: Option<Mesh>,
+    /// The middle depths' and the deep water's share of it, in their own pictures over the shallows' (as the course's water
+    /// is by its depth), blurred where the depth changes.
+    pub(crate) deeper: [Option<Mesh>; 2],
     /// The haze again, white with its strength as alpha, drawn over the veil in the sky's colour of the hour (Enhanced
     /// graphics' time of day and weather).
     pub(crate) sky: Option<Mesh>,
@@ -88,6 +91,9 @@ fn desaturate(c: [f32; 3], t: f32) -> [f32; 3] {
     let l = c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11;
     mix(c, [l, l, l], t)
 }
+
+/// What the land past an airless property fades into: the black of its sky (fx_stars.rs `airless_sky`).
+const AIRLESS: [f32; 3] = [0.012, 0.012, 0.026];
 
 /// Smooth value noise in 0..1 (a hash on the integer lattice, interpolated): the patchwork of woods and rough past the map.
 fn noise(x: f32, y: f32) -> f32 {
@@ -157,6 +163,10 @@ fn patch(theme: u8, n: f32, m: f32, kinds: &[(u8, f32)]) -> u8 {
         _ => land::T_ROUGH,
     }
 }
+
+/// The steepest the land past the property is lit as (rise over run): where the ground drops sharply at its edge, the slope
+/// away from the light came out as a black strip.
+const STEEPEST: f32 = 0.2;
 
 /// Tiles past the map's edge that get real (softened) trees; further out the woods are only their canopy's colour.
 const TREE_REACH: f32 = 6.0;
@@ -294,6 +304,41 @@ impl App {
         }
     }
 
+    /// The colour of a wood of one of a pack's own worlds from above: the average of its trees' own pictures, over the
+    /// darkened ground `under` (snow lies on Lapland's, blossom colours Kyoto's). None when no picture could be read.
+    fn beyond_canopy(&mut self, ty: u8, under: [f32; 3]) -> Option<[f32; 3]> {
+        let n = land::mn();
+        let wood = vec![ty; (n * n) as usize];
+        let theme = self.exe_theme();
+        let mut draws = Vec::new();
+        for k in 0..12 {
+            let (x, y) = (n / 2 + k % 4, n / 2 + k / 4);
+            draws.extend(sg_core::decor::trees(&wood, 0, false, x, y, theme, true, &|x, y| self.noise.field(x, y)));
+        }
+        let (mut sum, mut all) = ([0f32; 3], 0f32);
+        let mut seen: HashMap<(usize, usize), ([f32; 3], f32)> = HashMap::new();
+        for d in draws {
+            let Some(si) = self.decor_sprite(d.sprite, d.pal).0 else { continue };
+            let s = &self.sprites[si].s;
+            let i = s.frame_index(d.view.rem_euclid(s.views.max(1)), s.frames_per_view - 1);
+            let (c, a) = *seen.entry((si, i)).or_insert_with(|| {
+                let (mut c, mut a) = ([0f32; 3], 0f32);
+                for px in s.frame(i).px.chunks_exact(4).filter(|px| px[3] > 128) {
+                    for k in 0..3 {
+                        c[k] += px[k] as f32 / 255.0;
+                    }
+                    a += 1.0;
+                }
+                (c, a)
+            });
+            for k in 0..3 {
+                sum[k] += c[k];
+            }
+            all += a;
+        }
+        (all > 0.0).then(|| mix(under.map(|c| c * 0.7), sum.map(|c| c / all), 0.65))
+    }
+
     /// A tile type's plain ground picture, softened: a box blur that wraps round the picture's edges, so tiles still meet
     /// without seams.
     fn beyond_texture(&mut self, g: &mut Gfx, ty: u8, var: u8, set: u8) -> Option<miniquad::TextureId> {
@@ -401,6 +446,7 @@ impl App {
         for m in
             [self.beyond.mesh.take(), self.beyond.sky.take(), self.beyond.far.take(), self.beyond.water.take(), self.beyond.road.take()]
                 .into_iter()
+                .chain(std::mem::take(&mut self.beyond.deeper))
                 .flatten()
         {
             g.delete_mesh(m);
@@ -481,6 +527,10 @@ impl App {
         let [snow, autumn] = self.beyond.season.map(|q| q as f32 / 8.0);
         // the far land under snow too
         haze = mix(haze, [0.88, 0.9, 0.94], 0.7 * snow);
+        // no air, no haze: the land goes off into the dark (app.rs `airless`)
+        if self.airless {
+            haze = AIRLESS;
+        }
         self.beyond.haze = haze;
         self.beyond.trees.clear();
         // shapes on the horizon, well past the map (0..1 where they stand): low mountains behind parkland and tropical courses,
@@ -509,6 +559,43 @@ impl App {
             let o = [-y, y - (h - 1), -x, x - (w - 1)];
             (0..4).max_by_key(|&k| o[k]).unwrap_or(0)
         };
+        // a pack's own world (they all go by the Parkland's rules) takes the colours of its woods and its horizon from its own
+        // pictures: its trees, and its rock
+        let own = self.land.as_ref().is_some_and(|l| sg_core::data::world_at(l.slot.property).is_some());
+        let mid_set = set_at(&self.terrain, w / 2, h / 2);
+        let mut canopy: HashMap<u8, [f32; 3]> = HashMap::new();
+        let mut horizon = if theme == 1 { [0.66, 0.42, 0.28] } else { [0.26, 0.34, 0.30] };
+        if own {
+            for ty in [land::T_TREE, land::T_PINE, land::T_PALM] {
+                if let Some(c) = self.beyond_canopy(ty, rough) {
+                    canopy.insert(ty, c);
+                }
+            }
+            horizon = self.beyond_colour(land::T_ROCKS, 0, mid_set).map(|c| c * 0.9);
+        }
+        // how deep the sea is that goes on past the map (0 shallow, 1, 2 deep): as the water along the map's edge is on
+        // the whole, where it is wide
+        let depth_of = |v: u8| v.min(2) as usize;
+        let mut depths = [0usize; 3];
+        for (k, e) in edges.iter().enumerate() {
+            for (u, _) in e.run.iter().enumerate().filter(|(_, &l)| l >= SEA_RUN) {
+                let u = u as i32;
+                // (the deepest of the four tiles in from the edge: the map's outermost water is often marked shallow)
+                let deep = (0..4)
+                    .map(|i| match k {
+                        0 => (u, i),
+                        1 => (u, h - 1 - i),
+                        2 => (i, u),
+                        _ => (w - 1 - i, u),
+                    })
+                    .map(|(x, y)| self.beyond_real(x.clamp(0, w - 1), y.clamp(0, h - 1)))
+                    .filter(|t| is_water(t.0))
+                    .map(|t| depth_of(t.1))
+                    .max();
+                depths[deep.unwrap_or(0)] += 1;
+            }
+        }
+        let sea_depth = ((depths[1] + 2 * depths[2]) as f32 / depths.iter().sum::<usize>().max(1) as f32).round() as u8;
         // each tile's type and colour on the grown grid
         let mut types = vec![(land::T_ROUGH, 0u8); (gw * gh) as usize];
         let mut cols = vec![[0f32; 3]; (gw * gh) as usize];
@@ -552,6 +639,10 @@ impl App {
                             if !is_water(ty) {
                                 (ty, var) = (land::T_WATER, 0);
                             }
+                            // (the sea keeps one depth out there, whatever the edge's tile here has)
+                            if edges[k].run[e as usize] >= SEA_RUN {
+                                var = sea_depth;
+                            }
                         }
                         None if is_water(ty) => (ty, var) = (land::T_ROUGH, 0),
                         None => {}
@@ -587,8 +678,7 @@ impl App {
                 let m = feature(x, y);
                 if m > 0.0 {
                     // a mountain's darker, bluer green; a mesa's red rock
-                    let tint = if theme == 1 { [0.66, 0.42, 0.28] } else { [0.26, 0.34, 0.30] };
-                    cols[i] = mix(cols[i], tint, m * if theme == 1 { 0.8 } else { 0.55 });
+                    cols[i] = mix(cols[i], horizon, m * if theme == 1 { 0.8 } else { 0.55 });
                 }
                 cover[i] = match ty {
                     land::T_ROUGH => 0.0,
@@ -602,7 +692,10 @@ impl App {
                 if is_trees(ty) && theme != 1 {
                     // a wood from above is its canopy: the trees' green, darker than the rough, turning in the autumn
                     let c = colour(self, land::T_ROUGH, 0, set);
-                    cols[i] = mix([c[0] * 0.55, c[1] * 0.72, c[2] * 0.5], [0.50, 0.33, 0.14], 0.65 * autumn);
+                    cols[i] = match canopy.get(&ty) {
+                        Some(&own) => mix(own, [0.50, 0.33, 0.14], 0.4 * autumn),
+                        None => mix([c[0] * 0.55, c[1] * 0.72, c[2] * 0.5], [0.50, 0.33, 0.14], 0.65 * autumn),
+                    };
                 }
                 if snow > 0.0 && !is_water(ty) {
                     // snow lying hides the ground's picture (the woods' canopy less)
@@ -763,7 +856,7 @@ impl App {
             for gx in 0..cw {
                 let (x, y) = (gx - r, gy - r);
                 let (cx, cy) = (x.clamp(0, w), y.clamp(0, h));
-                let edge = self.terrain.corner_at(cx, cy) as f32;
+                let edge = self.edge_level(cx, cy);
                 let d = (-x).max(x - w).max(-y).max(y - h).max(0) as f32;
                 // the share of water in the tiles round the corner: the land flattens towards the water, so a shore past
                 // the map is a soft beach, not a step
@@ -822,7 +915,9 @@ impl App {
                     hz += fade[((gy + ddy).clamp(0, gh - 1) * gw + (gx + ddx).clamp(0, gw - 1)) as usize] * 0.25;
                 }
                 let k = 1.0 - smoothstep(0.6, 1.0, hz);
-                let n = [-dx / (2.0 * TILE_SIZE) * k, 1.0, -dz / (2.0 * TILE_SIZE) * k];
+                let (sx, sz) = (dx / (2.0 * TILE_SIZE) * k, dz / (2.0 * TILE_SIZE) * k);
+                let ease = STEEPEST / sx.hypot(sz).max(STEEPEST);
+                let n = [-sx * ease, 1.0, -sz * ease];
                 let l = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
                 let mut q = Vert::new(x, hc(gx, gy) + 4.0, z, 0.0, 0.0).col(cc(gx, gy));
                 q.normal = n.map(|k| k / l);
@@ -980,7 +1075,33 @@ impl App {
             }
             s
         };
-        let mut water = Vec::new();
+        // the share of the water at a corner that is at least this deep, blurred over the tiles round it
+        let mut deep = [1u8, 2].map(|k| types.iter().map(|t| (is_water(t.0) && t.1.min(2) >= k) as i32 as f32).collect::<Vec<f32>>());
+        for d in &mut deep {
+            let src = d.clone();
+            for gy in 0..gh {
+                for gx in 0..gw {
+                    let (mut sum, mut all) = (0.0, 0.0);
+                    for k in 0..9 {
+                        let j = ((gy + k / 3 - 1).clamp(0, gh - 1) * gw + (gx + k % 3 - 1).clamp(0, gw - 1)) as usize;
+                        if is_water(types[j].0) {
+                            sum += src[j];
+                            all += 1.0;
+                        }
+                    }
+                    d[(gy * gw + gx) as usize] = if all > 0.0 { sum / all } else { 0.0 };
+                }
+            }
+        }
+        let share = |d: &[f32], gx: i32, gy: i32| {
+            let mut s = 0.0;
+            for (dx, dy) in [(-1, -1), (0, -1), (-1, 0), (0, 0)] {
+                s += d[((gy + dy).clamp(0, gh - 1) * gw + (gx + dx).clamp(0, gw - 1)) as usize] * 0.25;
+            }
+            s
+        };
+        // (each depth lies a hair over the one before, and hides it where it is all there is)
+        let mut water: [Vec<Vert>; 3] = Default::default();
         for gy in 0..gh {
             for gx in 0..gw {
                 if !off_course(gx - r, gy - r) {
@@ -991,16 +1112,27 @@ impl App {
                 if a.iter().all(|&v| v < 0.02) {
                     continue;
                 }
-                let q = [0, 1, 2, 3].map(|i| {
-                    let (x, y, u, v) = k[i];
-                    let c = at_corner[(y * cw + x) as usize];
-                    let mut w = Vert::new(c.pos[0], c.pos[1] + 2.0, c.pos[2], u, v).col([1.0, 1.0, 1.0, a[i].min(1.0)]);
-                    w.normal = [0.0, 1.0, 0.0];
-                    w
-                });
-                water.extend_from_slice(&[q[0], q[2], q[3], q[0], q[3], q[1]]);
+                let shares = [[1.0; 4], k.map(|(x, y, _, _)| share(&deep[0], x, y)), k.map(|(x, y, _, _)| share(&deep[1], x, y))];
+                let whole = |i: usize| shares.get(i).is_some_and(|s| s.iter().all(|&v| v > 0.99));
+                for (layer, out) in water.iter_mut().enumerate() {
+                    if shares[layer].iter().all(|&v| v < 0.02) || whole(layer + 1) || whole(layer + 2) {
+                        continue;
+                    }
+                    let q = [0, 1, 2, 3].map(|i| {
+                        let (x, y, u, v) = k[i];
+                        let c = at_corner[(y * cw + x) as usize];
+                        let up = 2.0 + 0.5 * layer as f32;
+                        let mut w =
+                            Vert::new(c.pos[0], c.pos[1] + up, c.pos[2], u, v).col([1.0, 1.0, 1.0, (a[i] * shares[layer][i]).min(1.0)]);
+                        w.normal = [0.0, 1.0, 0.0];
+                        w
+                    });
+                    out.extend_from_slice(&[q[0], q[2], q[3], q[0], q[3], q[1]]);
+                }
             }
         }
+        let [water, middle, depths] = water;
+        self.beyond.deeper = [middle, depths].map(|v| (!v.is_empty()).then(|| g.mesh(&v)));
         self.beyond.water = Some(g.mesh(&water));
         // no trees standing in that water: the blur spreads it a little past the water's own tiles, over the trees there
         self.beyond.trees.retain(|&(x, y, _, _)| {
@@ -1065,6 +1197,8 @@ impl App {
                 let colour = match theme {
                     1 => [0.62, 0.52, 0.40],
                     3 => [0.50, 0.48, 0.44],
+                    // (a pack's own world has its own ground's dust or snow on it)
+                    _ if own => mix([0.44, 0.42, 0.39], rough, 0.35),
                     _ => [0.44, 0.42, 0.39],
                 };
                 let (px, py) = (-dir.1 as f32, dir.0 as f32);
@@ -1146,8 +1280,8 @@ impl App {
             }
         }
         // a railway past the land: straight along one side of the map 4 tiles out, on the side (not the road's) with the
-        // least water there
-        {
+        // least water there (none where there is no air)
+        if !self.airless {
             let ty_at = |x: i32, y: i32| types[((y + r).clamp(0, gh - 1) * gw + (x + r).clamp(0, gw - 1)) as usize].0;
             let lines = [((-1, 0), -5), ((1, 0), w + 4), ((0, -1), -5), ((0, 1), h + 4)];
             let span = |d: (i32, i32)| if d.0 != 0 { (-r + 8, h + r - 8) } else { (-r + 8, w + r - 8) };
@@ -1178,11 +1312,9 @@ impl App {
         self.beyond.road = Some(g.mesh(&road));
     }
 
-    /// A softened copy of a tree's frame (a box blur weighted by the pixels' alpha), None with a high resolution pack.
+    /// A softened copy of a tree's frame (a box blur weighted by the pixels' alpha). In HD too: soft as it is, the
+    /// classic frame will do.
     pub(crate) fn beyond_soft_tree(&mut self, g: &mut Gfx, si: usize, view: i32, frame: i32) -> Option<miniquad::TextureId> {
-        if crate::hd::active() || self.pack_hires(si) {
-            return None;
-        }
         let i = self.sprites[si].s.frame_index(view, frame);
         if let Some(&t) = self.beyond.soft.get(&(si, i)) {
             return Some(t);
@@ -1320,6 +1452,9 @@ impl App {
     /// The haze as the ground's light leaves it on flat ground (the shader's light in gfx.rs), so the land's far edge meets it
     /// unseen; with the sky's colour of the hour `sky` (Enhanced graphics' time of day), half way to it.
     fn beyond_haze(&self, lit: &Uniforms, sky: Option<[f32; 3]>) -> [f32; 3] {
+        if self.airless {
+            return self.beyond.haze;
+        }
         let m = &lit.mv;
         let n = [m[4], m[5], m[6]];
         let d = n[0] * lit.light_dir[0] + n[1] * lit.light_dir[1] + n[2] * lit.light_dir[2];
@@ -1356,7 +1491,7 @@ impl App {
             g.quad(Mode::Flat, None, &u, [v(-1.0, 1.0, c), v(1.0, 1.0, c), v(1.0, -1.0, c), v(-1.0, -1.0, c)]);
         } else if crate::extras::sky_beyond() && !enhanced_sky {
             let look = crate::fx::theme_look(self.exe_theme());
-            let (top, mid, low) = (look.sky_top, look.sky_low, look.below);
+            let (top, mid, low) = if self.airless { (AIRLESS, AIRLESS, AIRLESS) } else { (look.sky_top, look.sky_low, look.below) };
             g.quad(Mode::Flat, None, &u, [v(-1.0, 1.0, top), v(1.0, 1.0, top), v(1.0, 0.1, mid), v(-1.0, 0.1, mid)]);
             g.quad(Mode::Flat, None, &u, [v(-1.0, 0.1, mid), v(1.0, 0.1, mid), v(1.0, -1.0, low), v(-1.0, -1.0, low)]);
         }

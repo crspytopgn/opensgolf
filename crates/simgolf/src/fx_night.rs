@@ -193,7 +193,7 @@ fn mark(s: &str) -> Option<Mark> {
 /// The shape of what is drawn in a frame, whatever its colours and the clear margin round it, and its top left corner:
 /// what the original's buildings are known by in window_marks.txt (FNV-1a over the size and the solid pixels, eight at a
 /// time along each row).
-fn shape(img: &Rgba) -> Option<(u64, i32, i32)> {
+pub(crate) fn shape(img: &Rgba) -> Option<(u64, i32, i32)> {
     let w = img.w as usize;
     let solid = |x: usize, y: usize| img.px[(y * w + x) * 4 + 3] >= 128;
     let (mut x0, mut x1, mut y0, mut y1) = (usize::MAX, 0, usize::MAX, 0);
@@ -563,11 +563,73 @@ pub fn window_glow(img: &Rgba, salt: u32) -> Option<Rgba> {
     Some(out)
 }
 
+/// Frame `i` of a pack sprite's light sheet, with its halo as far as the frame reaches (None when nothing in it is lit).
+pub(crate) fn glow_frame(sheet: &Rgba, s: &sg_core::sprites::Sprite, i: usize) -> Option<Rgba> {
+    let views = (s.views.max(1) as u32).min(sheet.h.max(1));
+    // (the sheet of an HD picture may be larger than the frame, by the same factor both ways)
+    let scale = (sheet.h / views / (s.h as u32).max(1)).max(1);
+    let columns = (sheet.w / (s.w as u32 * scale).max(1)).max(1);
+    let view = i as u32 / s.frames_per_view.max(1) as u32;
+    let glow = own_glow(sheet, (i as u32 % s.frames_per_view.max(1) as u32 % columns, view.min(views - 1)), (columns, views));
+    let (w, h) = (glow.w as usize - 2 * GLOW_PAD, glow.h as usize - 2 * GLOW_PAD);
+    let mut out = Rgba::new(w as u32, h as u32);
+    for y in 0..h {
+        let k = ((y + GLOW_PAD) * glow.w as usize + GLOW_PAD) * 4;
+        out.px[y * w * 4..(y + 1) * w * 4].copy_from_slice(&glow.px[k..k + w * 4]);
+    }
+    out.px.chunks_exact(4).any(|p| p[3] > 0).then_some(out)
+}
+
+/// A pack sprite's own light (packart.rs: fire, molten rock) of one frame, with a soft halo.
+fn own_glow(sheet: &Rgba, (column, view): (u32, u32), (columns, views): (u32, u32)) -> Rgba {
+    let (w, h) = ((sheet.w / columns) as usize, (sheet.h / views) as usize);
+    let (pw, ph) = (w + 2 * GLOW_PAD, h + 2 * GLOW_PAD);
+    let mut out = Rgba::new(pw as u32, ph as u32);
+    // the light with its colour (premultiplied), and a halo of it: box blurs, wide enough to reach past the outline
+    let mut core = vec![[0f32; 4]; pw * ph];
+    for y in 0..h {
+        for x in 0..w {
+            let k = ((view as usize * h + y) * sheet.w as usize + column as usize * w + x) * 4;
+            let p = &sheet.px[k..k + 4];
+            let a = p[3] as f32 / 255.0;
+            core[(y + GLOW_PAD) * pw + x + GLOW_PAD] = [p[0] as f32 * a, p[1] as f32 * a, p[2] as f32 * a, a];
+        }
+    }
+    let mut halo = core.clone();
+    let r = GLOW_PAD / 2;
+    for _ in 0..2 {
+        for (n, step, lines, gap) in [(pw, 1, ph, pw), (ph, pw, pw, 1)] {
+            for l in 0..lines {
+                let line: Vec<[f32; 4]> = (0..n).map(|i| halo[l * gap + i * step]).collect();
+                for i in 0..n {
+                    let near = &line[i.saturating_sub(r)..=(i + r).min(n - 1)];
+                    halo[l * gap + i * step] = std::array::from_fn(|c| near.iter().map(|q| q[c]).sum::<f32>() / (2 * r + 1) as f32);
+                }
+            }
+        }
+    }
+    for k in 0..pw * ph {
+        let (c, b) = (core[k], halo[k]);
+        let p = &mut out.px[k * 4..k * 4 + 4];
+        let a = c[3] + b[3] * 0.7 * (1.0 - c[3]);
+        if a > 0.0 {
+            for j in 0..3 {
+                p[j] = ((c[j] + b[j] * 0.7 * (1.0 - c[3])) / a).clamp(0.0, 255.0) as u8;
+            }
+            p[3] = (a.min(1.0) * 255.0).round() as u8;
+        }
+    }
+    out
+}
+
 impl App {
     /// The glow of a building frame's lit windows, cached (None when it has none, or it is not a building). The texture is
     /// padded by GLOW_PAD pixels each way.
     pub(crate) fn fx_window_glow(&mut self, g: &mut Gfx, si: usize, frame_index: usize, classic: TextureId) -> Option<TextureId> {
-        if self.fx.atmos.night <= 0.0 || crate::hd::active() || self.pack_hires(si) || !self.fx_has_windows(si) {
+        if self.fx.atmos.night <= 0.0 {
+            return None;
+        }
+        if !self.fx_has_windows(si) && !self.pack_glow.contains_key(&si) {
             return None;
         }
         if let Some(&(src, t)) = self.fx.night.glow.get(&(si, frame_index)) {
@@ -581,7 +643,14 @@ impl App {
         // (the same windows are lit in every frame of a view, as a mill's wheel turns)
         let s = &self.sprites[si].s;
         let view = frame_index as u32 / s.frames_per_view.max(1) as u32;
-        let img = window_glow(&s.frame(frame_index), si as u32 * 7919 + view);
+        // (a pack's own picture of what is lit has its windows too, so none are looked for)
+        let img = match self.pack_glow.get(&si) {
+            Some(sheet) => {
+                let columns = (sheet.w / (self.sprites[si].s.w as u32).max(1)).max(1);
+                Some(own_glow(sheet, (frame_index as u32 % columns, view), (columns, self.sprites[si].s.views.max(1) as u32)))
+            }
+            None => window_glow(&self.sprites[si].s.frame(frame_index), si as u32 * 7919 + view),
+        };
         let t = img.map(|i| {
             let t = g.texture(&i, false);
             crate::fx::plain_texture(t);
@@ -671,6 +740,26 @@ impl App {
         for (x, z) in self.lamp_spots() {
             let y = self.terrain.height_at(x, z) + 0.5;
             POST.pools.iter().for_each(|&(r, a)| pool(&mut v, x, z, y, r * TILE_SIZE, a * k));
+        }
+        // molten rock lights the ground round it (a pack's, app.rs `molten`): the lava field's tiles, a thin
+        // stream of it (land type 10) and what glows by itself
+        if self.molten {
+            let red = [1.0, 0.36, 0.10];
+            for b in 0..self.terrain.h {
+                for a in 0..self.terrain.w {
+                    let glow = match self.terrain.type_at(a, b) {
+                        18 => 0.13,
+                        10 => 0.08,
+                        _ => 0.0,
+                    };
+                    if glow > 0.0 {
+                        let (x, z) = self.terrain.tile_centre(a, b);
+                        let from = v.len();
+                        pool(&mut v, x, z, self.terrain.height_at(x, z) + 0.5, 1.7 * TILE_SIZE, glow * k);
+                        v[from..].iter_mut().for_each(|p| p.color[..3].copy_from_slice(&red));
+                    }
+                }
+            }
         }
         // the windows' light spilling round the buildings (with the lit windows)
         if let Some(l) = self.land.as_ref().filter(|_| s.window_lights) {

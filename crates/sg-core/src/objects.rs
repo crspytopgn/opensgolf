@@ -525,9 +525,40 @@ pub fn building_layers(kind: i32, level: u16, theme: u8) -> Vec<Layer> {
             add(&mut v, 0x248, theme, false, false);
             add(&mut v, 0x249, theme, false, true);
         }
+        // the port's own (crate::facilities), one look a world whatever the theme: the ground, the building, what moves
+        crate::facilities::K_ACADEMY | crate::facilities::K_MINI_GOLF => {
+            v.extend(facility_art(kind, l).map(|(file, flat, animated)| Layer { file, flat, animated }));
+        }
         _ => {}
     }
     v
+}
+
+/// The layers of the golf academy and the mini golf (crate::facilities) at `level`, which a world's pack draws:
+/// (file, flat, animated), bottom first.
+fn facility_art(kind: i32, level: u16) -> [(&'static str, bool, bool); 3] {
+    match (kind == crate::facilities::K_ACADEMY, level) {
+        (true, 0) => [
+            ("bldgs/World/academyL1_base", true, false),
+            ("bldgs/World/academyL1", false, false),
+            ("bldgs/World/academyL1_anim", false, true),
+        ],
+        (true, _) => [
+            ("bldgs/World/academyL2_base", true, false),
+            ("bldgs/World/academyL2", false, false),
+            ("bldgs/World/academyL2_anim", false, true),
+        ],
+        (false, 0) => [
+            ("bldgs/World/minigolfL1_base", true, false),
+            ("bldgs/World/minigolfL1", false, false),
+            ("bldgs/World/minigolfL1_anim", false, true),
+        ],
+        (false, _) => [
+            ("bldgs/World/minigolfL2_base", true, false),
+            ("bldgs/World/minigolfL2", false, false),
+            ("bldgs/World/minigolfL2_anim", false, true),
+        ],
+    }
 }
 
 /// One sprite of a driving range (0x463180 case 10), placed in map units from the range's anchor corner.

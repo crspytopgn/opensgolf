@@ -363,6 +363,35 @@ for (const [page, address] of [["index.html", ""], ["guide.html", "guide.html"],
     });
 }
 
+test("the sound sent ahead stays as long as it is meant to be, however long the game is played", () => {
+    // the page and the audio thread as they are in web/opensgolf.js: the thread plays 128 frames at a time and reports every
+    // 1024, the page tops the sound up 50 times a second; two hours at the rates browsers run at
+    for (const rate of [44100, 48000]) {
+        let posted = 0, sent = 0, recv = 0, left = 0, done = 0, frame = 0, rep = null, gaps = 0, least = Infinity;
+        for (let tick = 0; tick < 2 * 3600 * 50; tick++) {
+            let need = f.sgSoundNeed(0.2, rate, posted, rep, frame / rate);
+            while (need >= 256) {
+                const n = Math.min(need, 4096);
+                assert.ok(Number.isInteger(n), n + " frames");
+                // what a Float32Array of n * 2 samples holds
+                const real = Math.trunc(n * 2) >> 1;
+                posted += n; sent += real; recv += real; left += real;
+                need -= n;
+            }
+            for (const until = (tick + 1) * rate / 50; frame + 128 <= until;) {
+                const k = Math.min(128, left);
+                if (k < 128) gaps++;
+                left -= k; done += k; frame += 128;
+                if (done >= 1024) { rep = [recv, left, frame, 0]; done = 0; }
+            }
+            if (tick > 50) least = Math.min(least, left);
+        }
+        assert.strictEqual(posted, sent);
+        assert.strictEqual(gaps, 0);
+        assert.ok(least > 0.17 * rate, "only " + least + " frames ready");
+    }
+});
+
 test("the sound context sleeps while the game has its sound asleep, and only the game wakes it", () => {
     const act = f.sgSoundAction;
     // asleep (the Pause in the background extra, the window in the background): a running context is suspended, in a

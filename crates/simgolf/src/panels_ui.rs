@@ -14,6 +14,7 @@ use crate::gfx::Gfx;
 use crate::render::Rect;
 use crate::ui::{load_pcx, load_pcx_alpha, rgb, rgba, Image, Screen as Ui};
 use sg_core::economy::{self, Economy};
+use sg_core::facilities;
 use sg_core::land;
 use sg_core::lang::{tr, trf};
 
@@ -72,6 +73,13 @@ const TIP_DELAY_FRAMES: u32 = 10;
 const UNDO_HELP: &str = "STR_PANEL_UNDO_HELP";
 
 // ---- Build Course: the terrain panel -------------------------------------------------------------------------------------------
+
+/// The theme sheets, in the exe's theme order.
+const TERRAIN_SHEETS: [&str; 4] =
+    ["ParkLandTerrainButtons.pcx", "DesertTerrainButtons.pcx", "TropicalTerrainButtons.pcx", "LinksTerrainButtons.pcx"];
+const LAYOUT_SHEETS: [&str; 4] = ["parklands layout.pcx", "desert layout.pcx", "trop layout.pcx", "links layout.pcx"];
+/// The lot pictures of the mini golf and the golf academy (sg_core::facilities), in the sheet of the world that has them.
+const WORLD_LAYOUT_SHEET: &str = "world layout.pcx";
 
 /// The 13 tile buttons: top left corner and the exe's tile id, which is also the port's terrain type. Slot k's art is cell k
 /// of the theme's TerrainButtons sheet: 62 x 54 at x = (k > 6 ? 248 : 0) + state * 62, y = (k % 7) * 54, states normal,
@@ -344,7 +352,7 @@ fn strip_button(i: i32, state: i32) -> Cut {
 /// The English names, costs and descriptions are at most 130 pixels wide.
 const LOT_ROOM: f32 = 150.0;
 
-const LOT_EFFECT: [&str; 9] = [
+const LOT_EFFECT: [&str; 11] = [
     "STR_LOT_PUTTING_GREEN",
     "STR_LOT_SNACK_BAR",
     "STR_LOT_PRO_SHOP",
@@ -354,29 +362,60 @@ const LOT_EFFECT: [&str; 9] = [
     "STR_LOT_MARINA",
     "STR_LOT_RESORT_HOTEL",
     "STR_LOT_AIRSTRIP",
+    "STR_LOT_MINI_GOLF",
+    "STR_LOT_GOLF_ACADEMY",
 ];
+/// The original's lots; the port's own two (sg_core::facilities) come after them, one at the end of each row, on a property
+/// that offers them. The panel is then drawn wider (`WIDE_BODY`), and every lot stands `WIDE_SHIFT` further left.
+const LOTS: usize = 9;
+const WIDE_SHIFT: i32 = 32;
+/// The wide panel, put together from the sheet's own body: (source x, width, where it goes). The two pieces of slabs are cut
+/// a whole lot apart, so their pattern runs on; the dark edges beside them are narrower.
+const WIDE_BODY: [(f32, f32, f32); 6] =
+    [(216.0, 85.0, 216.0), (322.0, 10.0, 301.0), (343.0, 200.0, 311.0), (463.0, 276.0, 511.0), (752.0, 11.0, 787.0), (798.0, 2.0, 798.0)];
 
-/// Hit region of lot i: an ellipse twice as wide as tall over its isometric slab.
-fn lot_hit(i: usize) -> Hit {
-    let (cx, cy) = if i < 5 { (383 + 80 * i as i32, 531) } else { (423 + 80 * (i as i32 - 5), 571) };
-    Hit { cx, cy, r: 40, xs: 1, ys: 2 }
-}
-/// Where lot i's pad is drawn, and its hover and selected cuts (lots 5..8 use the second row of pads).
-fn lot_pad(i: usize) -> (f32, f32, Cut, Cut) {
-    if i < 5 {
-        (343.0 + 80.0 * i as f32, 501.0, (0.0, 0.0, 74.0, 64.0), (100.0, 0.0, 77.0, 64.0))
-    } else {
-        (384.0 + 80.0 * (i - 5) as f32, 542.0, (0.0, 100.0, 77.0, 58.0), (100.0, 100.0, 77.0, 58.0))
+/// The building kind lot i places.
+fn lot_kind(i: usize) -> i32 {
+    match i {
+        9 => facilities::K_MINI_GOLF,
+        10 => facilities::K_ACADEMY,
+        _ => 6 + i as i32,
     }
 }
-/// Lot i's picture on the theme's layout sheet (75 x 100 cells, column i): the exe loads a column's cuts in the order y 0, 200,
-/// 100, 300 and draws number 2 * upgraded + buildable, that is grey, colour, grey upgraded, colour upgraded. It is drawn one
-/// pixel higher while hovered and buildable.
-fn lot_icon(i: usize, upgraded: bool, buildable: bool, lifted: bool) -> (Cut, f32, f32) {
+/// Lot i's column and whether it is in the second row.
+fn lot_place(i: usize) -> (i32, bool) {
+    match i {
+        0..=4 => (i as i32, false),
+        5..=8 => (i as i32 - 5, true),
+        9 => (5, false),
+        _ => (4, true),
+    }
+}
+/// Hit region of lot i: an ellipse twice as wide as tall over its isometric slab.
+fn lot_hit(i: usize, dx: i32) -> Hit {
+    let (col, second) = lot_place(i);
+    let (cx, cy) = if second { (423 + 80 * col, 571) } else { (383 + 80 * col, 531) };
+    Hit { cx: cx - dx, cy, r: 40, xs: 1, ys: 2 }
+}
+/// Where lot i's pad is drawn, and its hover and selected cuts (lots 5..8 use the second row of pads).
+fn lot_pad(i: usize, dx: i32) -> (f32, f32, Cut, Cut) {
+    let (col, second) = lot_place(i);
+    if second {
+        ((384 + 80 * col - dx) as f32, 542.0, (0.0, 100.0, 77.0, 58.0), (100.0, 100.0, 77.0, 58.0))
+    } else {
+        ((343 + 80 * col - dx) as f32, 501.0, (0.0, 0.0, 74.0, 64.0), (100.0, 0.0, 77.0, 64.0))
+    }
+}
+/// Lot i's picture on the theme's layout sheet (75 x 100 cells, column i; the port's own two have the world's sheet, columns
+/// 0 and 1): the exe loads a column's cuts in the order y 0, 200, 100, 300 and draws number 2 * upgraded + buildable, that is
+/// grey, colour, grey upgraded, colour upgraded. It is drawn one pixel higher while hovered and buildable.
+fn lot_icon(i: usize, dx: i32, upgraded: bool, buildable: bool, lifted: bool) -> (Cut, f32, f32) {
     const ROW_Y: [f32; 4] = [0.0, 200.0, 100.0, 300.0];
     let row = ROW_Y[2 * upgraded as usize + buildable as usize];
-    let (x, y) = if i < 5 { (344.0 + 80.0 * i as f32, 453.0) } else { (384.0 + 80.0 * (i - 5) as f32, 493.0) };
-    ((75.0 * i as f32, row, 75.0, 100.0), x, y - lifted as i32 as f32)
+    let (col, second) = lot_place(i);
+    let (x, y) = if second { (384 + 80 * col, 493.0) } else { (344 + 80 * col, 453.0) };
+    let sheet = if i < LOTS { i } else { i - LOTS };
+    ((75.0 * sheet as f32, row, 75.0, 100.0), (x - dx) as f32, y - lifted as i32 as f32)
 }
 const BUILDINGS_TO_ELEVATION: (Hit, Cut, f32, f32) = (hit(236, 526, 16), (150.0, 480.0, 34.0, 34.0), 220.0, 510.0);
 /// Undo on the Buildings panel: hover and armed cuts at the same place.
@@ -461,6 +500,8 @@ pub struct PanelArt {
     pub amenities: Image,
     pub buildings: Image,
     pub layouts: [Image; 4],
+    /// The world's own sheet for the port's two buildings (sg_core::facilities).
+    pub world_layout: Image,
     pub elevation: Image,
     pub employees: Image,
     /// The Player panel (crate::player_panel).
@@ -472,6 +513,15 @@ pub struct PanelArt {
 }
 
 impl PanelArt {
+    /// Loads the theme sheets again (the terrain panel's buttons and the lots' pictures): a world pack can have its own.
+    pub fn reload_sheets(&mut self, g: &mut Gfx, app: &App) {
+        let keyed =
+            |g: &mut Gfx, rel: &str| load_pcx(g, &app.game_path(&format!("Interface/{rel}")), true, Some(0xF800F8)).unwrap_or_default();
+        self.terrain_buttons = TERRAIN_SHEETS.map(|f| keyed(g, f));
+        self.layouts = LAYOUT_SHEETS.map(|f| keyed(g, f));
+        self.world_layout = keyed(g, WORLD_LAYOUT_SHEET);
+    }
+
     pub fn load(g: &mut Gfx, app: &App) -> PanelArt {
         let p = |rel: &str| app.game_path(&format!("Interface/{rel}"));
         let alpha = |g: &mut Gfx, rel: &str| load_pcx_alpha(g, &p(&format!("{rel}.pcx")), &p(&format!("{rel}_A.pcx"))).unwrap_or_default();
@@ -479,20 +529,11 @@ impl PanelArt {
         let keyed = |g: &mut Gfx, rel: &str| load_pcx(g, &p(rel), true, Some(0xF800F8)).unwrap_or_default();
         PanelArt {
             terrain: alpha(g, "BaseTerrainPanel"),
-            terrain_buttons: [
-                keyed(g, "ParkLandTerrainButtons.pcx"),
-                keyed(g, "DesertTerrainButtons.pcx"),
-                keyed(g, "TropicalTerrainButtons.pcx"),
-                keyed(g, "LinksTerrainButtons.pcx"),
-            ],
+            terrain_buttons: TERRAIN_SHEETS.map(|f| keyed(g, f)),
             amenities: alpha(g, "AmenitiesPanel"),
             buildings: alpha(g, "BuildingPanel"),
-            layouts: [
-                keyed(g, "parklands layout.pcx"),
-                keyed(g, "desert layout.pcx"),
-                keyed(g, "trop layout.pcx"),
-                keyed(g, "links layout.pcx"),
-            ],
+            layouts: LAYOUT_SHEETS.map(|f| keyed(g, f)),
+            world_layout: keyed(g, WORLD_LAYOUT_SHEET),
             elevation: alpha(g, "ElevationPanel"),
             employees: alpha(g, "EmployeePanel"),
             player: alpha(g, "JoeCoolPanel"),
@@ -772,7 +813,7 @@ impl App {
             2 if self.panel_art_ready() => {
                 // a lot stays armed only if it still can be built; else the map is free until a lot is clicked
                 let k = self.build_idx as i32;
-                self.edit = self.tool == 4 && (6..=14).contains(&k) && self.lot_buildable((k - 6) as usize);
+                self.edit = self.tool == 4 && self.lots().any(|i| lot_kind(i) == k && self.lot_buildable(i));
             }
             2 => {
                 self.tool = 4;
@@ -794,16 +835,30 @@ impl App {
         self.land.as_ref().and_then(|l| l.objects.iter().find(|o| o.kind == kind)).map(|o| o.sub + 1).unwrap_or(0)
     }
 
+    /// The Buildings panel's lots: the original's nine, and the port's own two where the property offers them.
+    fn lots(&self) -> std::ops::Range<usize> {
+        0..if self.facilities_offered() { LOT_EFFECT.len() } else { LOTS }
+    }
+
+    /// How much further left the lots stand to make room for the two.
+    fn lot_shift(&self) -> i32 {
+        if self.facilities_offered() {
+            WIDE_SHIFT
+        } else {
+            0
+        }
+    }
+
     /// Whether lot i is buildable now: unlocked, not upgraded twice, and upgrades only beyond 9 holes.
     fn lot_buildable(&self, i: usize) -> bool {
-        let kind = 6 + i as i32;
+        let kind = lot_kind(i);
         let level = self.lot_level(kind);
         // EXACT (DECODE_PANELS, Building panel): the exe's picture tests id < unlock - level, so an upgrade looked locked
         // until the next kind unlocked although its click (0x434140) only tests unlock <= id; "Fix original bugs"
         // (docs/FIXES.md 8) offers the upgrade as soon as the building itself is unlocked
         let held = if crate::enhanced::fix_bugs() { 0 } else { level };
         self.build_available(kind as usize)
-            && kind + held < self.unlocked()
+            && (facilities::is_facility(kind) || kind + held < self.unlocked())
             && level < 2
             && (level == 0 || economy::rank(self.hole_numbers.len()) >= 2)
     }
@@ -873,7 +928,7 @@ impl App {
                 if BUILDINGS_UNDO.0.has(px, py) {
                     return -3;
                 }
-                (0..9).find(|&i| lot_hit(i).has(px, py)).map(|i| i as i32).unwrap_or(-1)
+                self.lots().find(|&i| lot_hit(i, self.lot_shift()).has(px, py)).map(|i| i as i32).unwrap_or(-1)
             }
             (2, true) => {
                 if ELEVATION_UNDO.0.has(px, py) {
@@ -1256,7 +1311,14 @@ impl App {
         if tip && h >= 0 {
             self.lot_info(g, s, h as usize);
         }
-        blit(g, s, &art.buildings, BUILDINGS_BODY, BUILDINGS_BODY.0, BUILDINGS_BODY.1);
+        let dx = self.lot_shift();
+        if dx == 0 {
+            blit(g, s, &art.buildings, BUILDINGS_BODY, BUILDINGS_BODY.0, BUILDINGS_BODY.1);
+        } else {
+            for (sx, w, x) in WIDE_BODY {
+                blit(g, s, &art.buildings, (sx, BUILDINGS_BODY.1, w, BUILDINGS_BODY.3), x, BUILDINGS_BODY.1);
+            }
+        }
         if h == -2 {
             blit(g, s, &art.buildings, BUILDINGS_TO_ELEVATION.1, BUILDINGS_TO_ELEVATION.2, BUILDINGS_TO_ELEVATION.3);
         }
@@ -1266,19 +1328,22 @@ impl App {
         } else if h == -3 {
             blit(g, s, &art.buildings, hover, ux, uy);
         }
-        let can: Vec<bool> = (0..9).map(|i| self.lot_buildable(i)).collect();
-        for i in 0..9 {
-            let (x, y, hover, selected) = lot_pad(i);
+        let can: Vec<bool> = self.lots().map(|i| self.lot_buildable(i)).collect();
+        for i in self.lots() {
+            let (x, y, hover, selected) = lot_pad(i, dx);
             if can[i] && h == i as i32 {
                 blit(g, s, &art.buildings, hover, x, y);
             }
-            if self.tool == 4 && self.build_idx == 6 + i {
+            if self.tool == 4 && self.build_idx as i32 == lot_kind(i) {
                 blit(g, s, &art.buildings, selected, x, y);
             }
         }
-        for (i, &ok) in can.iter().enumerate() {
-            let (c, x, y) = lot_icon(i, self.lot_level(6 + i as i32) != 0, ok, ok && h == i as i32);
-            blit(g, s, &art.layouts[theme], c, x, y);
+        // the back row first, so that the front row's pictures stand before it
+        let (front, back): (Vec<usize>, Vec<usize>) = self.lots().partition(|&i| lot_place(i).1);
+        for i in back.into_iter().chain(front) {
+            let ok = can[i];
+            let (c, x, y) = lot_icon(i, dx, self.lot_level(lot_kind(i)) != 0, ok, ok && h == i as i32);
+            blit(g, s, if i < LOTS { &art.layouts[theme] } else { &art.world_layout }, c, x, y);
         }
         if !tip {
             return;
@@ -1296,8 +1361,9 @@ impl App {
     /// "Cost: 15,000" in footage of the original: 0x42dc00 adds no money sign). Lines wider than the box (a translation)
     /// are fitted to `LOT_ROOM`.
     fn lot_info(&self, g: &mut Gfx, s: &Ui, i: usize) {
-        let level = self.lot_level(6 + i as i32);
-        let cx = ((i % 5) as f32 * 80.0 + if i > 4 { 431.0 } else { 391.0 }).clamp(80.0, 720.0);
+        let level = self.lot_level(lot_kind(i));
+        let (col, second) = lot_place(i);
+        let cx = ((col * 80 - self.lot_shift()) as f32 + if second { 431.0 } else { 391.0 }).clamp(80.0, 720.0);
         let f = crate::ui::F_ARIAL10;
         // a description too wide for the box (a translation, issue #164): a little smaller, else on up to three lines,
         // the box moving up 10 pixels for each line more so they all show above the panel (ui.rs fit_lines)
@@ -1308,8 +1374,8 @@ impl App {
         self.popup_frame(g, s, cx - 80.0, y, 160.0, 100.0);
         // the Snack Bar never says "Upgraded" nor shows the upgrade price
         let up = level != 0 && i != 1;
-        let name = land::building_name(6 + i as i32);
-        let units = sg_core::data::buildings()[6 + i].2 as i64;
+        let name = land::building_name(lot_kind(i));
+        let units = sg_core::data::buildings()[lot_kind(i) as usize].2 as i64;
         let dollars = if up { units * 300 / 2 } else { units * 100 };
         let ink = rgb(0.0, 0.0, 0.0);
         let title = if up { trf("STR_LOT_UPGRADED", &[("BUILDING", &name)]) } else { name.to_string() };
@@ -1712,7 +1778,7 @@ impl App {
             -3 => self.arm_undo(),
             i if i >= 0 => {
                 // refused in the exe's order, with the error sound
-                let kind = 6 + i;
+                let kind = lot_kind(i as usize);
                 let level = self.lot_level(kind);
                 let refusal = if (level != 0 && economy::rank(self.hole_numbers.len()) < 2) || level > 1 {
                     Some(tr(if level < 2 { MSG_UPGRADE_EARLY } else { MSG_MAX_LEVEL }).to_string())

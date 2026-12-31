@@ -160,10 +160,18 @@ pub fn plain(h: Hit) -> bool {
     }
 }
 
+/// Other words an option is found by, which its line does not show.
+fn also(h: Hit) -> &'static str {
+    match h {
+        Hit::Extra(ExtrasLine::Beyond) => tr("STR_SEARCH_ALSO_BEYOND"),
+        _ => "",
+    }
+}
+
 /// Whether an option matches the typed words: each of them starts a word of its page's name or its text (any case; "rain"
-/// finds "Rain on some days" and "rainbows", not "Terrain").
+/// finds "Rain on some days" and "rainbows", not "Terrain"), or one of the other words players know it by (`also`).
 pub fn matches(h: Hit, p: &Prefs, query: &str) -> bool {
-    let hay = format!("{} {}", place(h), text(h, p).0).to_lowercase();
+    let hay = format!("{} {} {}", place(h), text(h, p).0, also(h)).to_lowercase();
     let starts_word = |w: &str| hay.match_indices(w).any(|(i, _)| !hay[..i].chars().next_back().is_some_and(|c| c.is_alphanumeric()));
     query.to_lowercase().split_whitespace().all(starts_word)
 }
@@ -205,7 +213,7 @@ impl crate::app::App {
                 p.query.push(c);
                 p.refresh();
             }
-            k if crate::prefs_ui::is_prefs_box(k) && c.is_alphanumeric() => {
+            k if (crate::prefs_ui::is_prefs_box(k) || crate::options_ui::is_options(k)) && c.is_alphanumeric() => {
                 self.pref_query = c.to_string();
                 self.open_prefs_child(k, PopupKind::Search);
             }
@@ -288,6 +296,14 @@ mod tests {
         assert_eq!(search("scorecards", false, &p), vec![Hit::Extra(ExtrasLine::Group(0))]);
         assert!(search("zoom", false, &p).contains(&Hit::Key(controls::action("zoom_in"))));
         assert_eq!(search("text size", false, &p), vec![Hit::TextSize]);
+        // the land outside, by what players call it, whatever it is set to
+        for w in ["blur", "black", "map edge", "boundary", "beyond your land"] {
+            let mut q = p.clone();
+            for _ in 0..3 {
+                assert!(search(w, false, &q).contains(&Hit::Extra(ExtrasLine::Beyond)), "{w}");
+                toggle(Hit::Extra(ExtrasLine::Beyond), &mut q);
+            }
+        }
         assert!(search("no such option at all", false, &p).is_empty());
         assert!(!search("desert ravine", false, &p).contains(&Hit::Extra(ExtrasLine::Ui(23))), "the retired desert art tick");
         // words are matched from their start

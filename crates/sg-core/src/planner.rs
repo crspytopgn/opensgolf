@@ -62,7 +62,7 @@ pub fn max_range(cl: &Club, c: &Course, g: usize) -> i32 {
     } else {
         (gg.level * 0x32) / 3
     };
-    let mut lie = c.lie(gg.bx, gg.by) as i32;
+    let mut lie = c.lie_played(gg.bx, gg.by) as i32;
     if g >= 0x98 {
         lie = if gg.strokes != 0 { 2 } else { 0 };
     }
@@ -204,7 +204,7 @@ pub fn plan_shot(cl: &mut Club, c: &mut Course, rng: &mut ExeRng, g: usize, user
         c.hazard[20] = 0x20;
     }
     let (ba, bb) = (cl.g[g].bx >> 10, cl.g[g].by >> 10);
-    let mut lie: i32 = c.lie_flat(cl.g[g].bx, cl.g[g].by) as i32;
+    let mut lie: i32 = c.lie_played(cl.g[g].bx, cl.g[g].by) as i32;
     if !user {
         cl.g[g].aim_a = cl.holes[h].pin.0;
         cl.g[g].aim_b = cl.holes[h].pin.1;
@@ -377,6 +377,9 @@ pub fn plan_shot(cl: &mut Club, c: &mut Course, rng: &mut ExeRng, g: usize, user
         if diff < 2 {
             cv -= cv / (diff + 2);
         }
+    } else if lie != 1 && cl.g[g].visits & crate::facilities::visit::ACADEMY != 0 {
+        // a wild hitter after a lesson at the port's own golf academy, as the accurate golfers after the pro shop
+        cv /= c.oper_of(crate::facilities::K_ACADEMY) + 2;
     }
     if cl.g[g].flags & flag::WASHED != 0 && cl.g[g].vip() != 0x20 {
         cv -= cv / 3;
@@ -1274,7 +1277,7 @@ pub fn aim_search(cl: &mut Club, c: &mut Course, rng: &mut ExeRng, g: usize) -> 
     let maxr = max_range(cl, c, g);
     let (bx, by) = (cl.g[g].bx, cl.g[g].by);
     let (ba, bb) = (bx >> 10, by >> 10);
-    let lie = c.lie_flat(cl.g[g].bx, cl.g[g].by);
+    let lie = c.lie_played(cl.g[g].bx, cl.g[g].by);
     let entry_mode = cl.planner.mode;
     if cl.planner.mode == 0 && cl.g[g].flags & flag::PENALTY == 0 && (c.h(lie) < 1 || cl.g[g].kind == 0) {
         cl.planner.mode = 1;

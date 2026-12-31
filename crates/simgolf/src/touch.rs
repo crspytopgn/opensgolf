@@ -1771,6 +1771,10 @@ impl App {
         if self.screen != Screen::Play || self.auto_aim != 0 || self.editor.is_some() {
             return None;
         }
+        // a golfer held by the card's Move/Eject takes the next tap (main.rs)
+        if self.card_ui.held.is_some() {
+            return None;
+        }
         if !self.edit {
             return self.club.pro_aiming().map(|_| TargetFor::Aim);
         }

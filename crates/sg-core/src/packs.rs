@@ -186,6 +186,10 @@ pub struct Manifest {
     /// sheets are this many times the original's size (1, 2 or 4). The port's own.
     #[serde(default = "scale_one", skip_serializing_if = "is_scale_one")]
     pub scale: u32,
+    /// A world pack (docs/MODDING.md, "World packs"): the properties.toml id of the property the pack's art and text belong
+    /// to, which it usually adds itself. They count only on a course there; every other course keeps its look.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub world: Option<String>,
     /// The mod API the pack was made for (docs/MODDING.md, section 12): 1 when not given (the packs made before it was
     /// counted). A pack made for a newer one than [`MOD_API`] is not loaded, with a message saying so.
     #[serde(default = "api_one", skip_serializing_if = "is_api_one")]
@@ -194,8 +198,8 @@ pub struct Manifest {
 
 /// The mod API this game offers. It goes up by one whenever a release changes what packs see in a way that can break
 /// one (a data file's or objects.toml's keys, a script hook or function): 1 up to 0.9.3, 2 from the pack objects, tools,
-/// panels and map views, 3 from pack pro name lists (pronames.dta). Old packs are not kept working: one that fails is told it was made for an older game.
-pub const MOD_API: u32 = 3;
+/// panels and map views, 3 from pack pro name lists (pronames.dta), 4 from world packs (pack.toml `world`, new properties). Old packs are not kept working: one that fails is told it was made for an older game.
+pub const MOD_API: u32 = 4;
 
 fn api_one() -> u32 {
     1
@@ -248,6 +252,9 @@ impl Manifest {
         for r in m.requires.iter().chain(&m.conflicts) {
             Requirement::parse(r).map_err(|e| format!("pack.toml: {e}"))?;
         }
+        if let Some(w) = m.world.as_deref().filter(|w| !valid_id(w)) {
+            return Err(format!("pack.toml: bad world \"{w}\" (the id of a property: lower case letters, digits and dashes)"));
+        }
         if !SCALES.contains(&m.scale) {
             return Err(format!("pack.toml: scale = {} (1, 2 or 4)", m.scale));
         }
@@ -291,6 +298,7 @@ impl Manifest {
             requires: Vec::new(),
             conflicts: Vec::new(),
             scale: 1,
+            world: None,
             api: MOD_API,
         }
     }
@@ -306,6 +314,39 @@ pub struct Pack {
     pub location: String,
 }
 
+/// One part of a pack: the pack itself, or one of the worlds it holds in `worlds/<property id>/` (docs/MODDING.md, World
+/// packs). A world's folder is laid out as a pack of its own and counts on its property alone.
+pub struct Part {
+    pub world: Option<String>,
+    pub source: Arc<Source>,
+}
+
+impl Pack {
+    /// The pack's parts: itself first, then its worlds by id.
+    pub fn parts(&self) -> Vec<Part> {
+        let whole = Part { world: self.manifest.world.clone(), source: self.source.clone() };
+        let worlds = self.source.folders("worlds").into_iter().filter(|w| valid_id(w));
+        std::iter::once(whole)
+            .chain(worlds.filter_map(|w| Some(Part { source: Arc::new(self.source.folder(&format!("worlds/{w}"))?), world: Some(w) })))
+            .collect()
+    }
+
+    /// The property ids of the worlds the pack holds, when worlds are all it brings (and pictures for the title screen):
+    /// then a game on any other property is the same with the pack as without it. None for any other pack.
+    pub fn only_worlds(&self) -> Option<Vec<String>> {
+        if self.manifest.kind != Kind::Mod {
+            return None;
+        }
+        let parts = self.parts();
+        let brings = |f: &str| f.contains('/') && !f.starts_with("title/") && !f.starts_with("worlds/");
+        if parts.iter().any(|p| p.world.is_none() && p.source.files().iter().any(|f| brings(&f.to_lowercase()))) {
+            return None;
+        }
+        let worlds: Vec<String> = parts.into_iter().filter_map(|p| p.world).collect();
+        (!worlds.is_empty()).then_some(worlds)
+    }
+}
+
 /// What [`discover`] found: the packs, and the folders or zips that look like packs but could not be read.
 #[derive(Default)]
 pub struct Found {
@@ -318,9 +359,26 @@ fn file_name(p: &Path) -> String {
     p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
 }
 
+/// The list, in a .zip pack, of the files left out because another file of the pack is the same: a line for each, the
+/// file's name, a tab and the name of the one it is the same as.
+pub const SAME_FILES: &str = "same-files.txt";
+
 /// A .zip pack: pack.toml at the archive's root, or in its one top folder.
 pub fn open_zip(data: Vec<u8>) -> Result<(Manifest, Source), String> {
-    let zip = Zip::open(data)?;
+    read_zip(Zip::open(data)?)
+}
+
+/// A .zip pack on the disk. It stays there: its files are read when they are wanted (a pack of pictures at twice the size
+/// is larger than all the rest of the game). In a browser the pack is in the page's memory as it is.
+fn open_zip_at(path: &Path) -> Result<(Manifest, Source), String> {
+    #[cfg(not(target_arch = "wasm32"))]
+    if path.is_file() {
+        return read_zip(Zip::open_file(path)?);
+    }
+    open_zip(crate::fsutil::read_raw(path).ok_or("cannot read the file")?)
+}
+
+fn read_zip(mut zip: Zip) -> Result<(Manifest, Source), String> {
     let toml_name = zip
         .names()
         .filter(|n| n.to_lowercase().ends_with("pack.toml") && n.matches('/').count() <= 1)
@@ -331,6 +389,14 @@ pub fn open_zip(data: Vec<u8>) -> Result<(Manifest, Source), String> {
     let prefix = toml_name[..toml_name.len() - "pack.toml".len()].to_string();
     let text = zip.read(&toml_name).ok_or("cannot read pack.toml in the zip")?;
     let m = Manifest::parse(&String::from_utf8_lossy(&text))?;
+    // files that are the same as another one of the pack are there once (docs/MODDING.md, World packs)
+    if let Some(same) = zip.read(&format!("{prefix}{SAME_FILES}")) {
+        for (name, as_name) in String::from_utf8_lossy(&same).lines().filter_map(|l| l.split_once('\t')) {
+            if !zip.link(&format!("{prefix}{name}"), &format!("{prefix}{as_name}")) {
+                return Err(format!("{SAME_FILES}: there is no {as_name} for {name}"));
+            }
+        }
+    }
     Ok((m, Source::Zip { zip: Arc::new(zip), prefix }))
 }
 
@@ -350,14 +416,15 @@ pub fn discover(dirs: &[PathBuf]) -> Found {
             let got = if crate::fsutil::is_dir(&p) {
                 let toml = crate::fsutil::resolve(&p, "pack.toml");
                 match crate::fsutil::read_raw(&toml) {
+                    // (some browsers unpack what they download: this one would be short of the files on its list)
+                    Some(_) if crate::fsutil::read_raw(crate::fsutil::resolve(&p, SAME_FILES)).is_some() => {
+                        Err("this pack only works as the .zip it was downloaded as, not unpacked".into())
+                    }
                     Some(t) => Manifest::parse(&String::from_utf8_lossy(&t)).map(|m| (m, Source::Dir(p.clone()))),
                     None => Err("no pack.toml in the folder".into()),
                 }
             } else if name.to_lowercase().ends_with(".zip") {
-                match crate::fsutil::read_raw(&p) {
-                    Some(d) => open_zip(d),
-                    None => Err("cannot read the file".into()),
-                }
+                open_zip_at(&p)
             } else {
                 continue;
             };
@@ -418,7 +485,12 @@ impl Settings {
             .map(|p| p.manifest.id.as_str())
             .collect();
         new.sort();
-        s.mods.extend(new.into_iter().map(|id| ModChoice { id: id.into(), enabled: false }));
+        // a private test build (OPENSGOLF_DATA_NAME at build time) starts with its world packs and the expansion's own on
+        let on = |id: &str| {
+            option_env!("OPENSGOLF_DATA_NAME").is_some()
+                && found.packs.iter().any(|p| p.manifest.id == id && (p.manifest.world.is_some() || id == "far-flung-fairways"))
+        };
+        s.mods.extend(new.into_iter().map(|id| ModChoice { id: id.into(), enabled: on(id) }));
         s
     }
 }
@@ -617,6 +689,7 @@ pub fn resolve(found: &Found, settings: &Settings) -> Plan {
             requires: Vec::new(),
             conflicts: Vec::new(),
             scale: 1,
+            world: None,
             api: MOD_API,
         };
         rows.push(Row { manifest, location: loc.clone(), pack: None, status: Status::Error(e.clone()), warnings: Vec::new() });
@@ -635,6 +708,8 @@ pub struct Loaded {
     /// The text the packs carry (`lang/<code>.txt`), in load order, as (pack id, file, text): laid over the string table by
     /// [`apply`].
     pub lang: Vec<(String, String, String)>,
+    /// The world packs' text, as (the property's id, text), in load order: shown on a course there alone.
+    pub worlds: Vec<(String, String)>,
     /// The language a translation pack switches to when it has no file for the player's language (its only one).
     pub language: Option<String>,
 }
@@ -658,12 +733,12 @@ pub fn lang_files(source: &Source) -> Vec<(String, String)> {
 /// The text files of one pack to lay over the string table for `language` (the player's language code): a mod's (and a
 /// base set's) `lang/en.txt` first (the English of its own new keys), then `lang/<language>.txt`. A translation pack gives
 /// its file for the language, else its only (first) file, whose code it returns as the language to use.
-fn pack_lang(p: &Pack, language: &str) -> (Vec<(String, String)>, Option<String>) {
-    let files = lang_files(&p.source);
+fn pack_lang(kind: Kind, source: &Source, language: &str) -> (Vec<(String, String)>, Option<String>) {
+    let files = lang_files(source);
     let find = |code: &str| files.iter().find(|(c, _)| c.eq_ignore_ascii_case(code)).map(|(_, f)| f.clone());
     let mut picked = Vec::new();
     let mut switch = None;
-    if p.manifest.kind == Kind::Translation {
+    if kind == Kind::Translation {
         match find(language) {
             Some(f) => picked.push(f),
             None => {
@@ -679,7 +754,7 @@ fn pack_lang(p: &Pack, language: &str) -> (Vec<(String, String)>, Option<String>
             picked.extend(find(language));
         }
     }
-    let texts = picked.into_iter().filter_map(|f| p.source.read(&f).map(|d| (f, String::from_utf8_lossy(&d).into_owned()))).collect();
+    let texts = picked.into_iter().filter_map(|f| source.read(&f).map(|d| (f, String::from_utf8_lossy(&d).into_owned()))).collect();
     (texts, switch)
 }
 
@@ -689,39 +764,54 @@ pub fn load(found: &Found, plan: &Plan) -> Loaded {
     let mut layers = Vec::new();
     let mut warnings = Vec::new();
     let mut lang = Vec::new();
+    let mut worlds = Vec::new();
     let mut language = None;
+    // the properties the packs' worlds belong to, as (pack id, property id)
+    let mut asked = Vec::new();
     let current = crate::lang::language();
     for &i in &plan.order {
         let p = &found.packs[i];
         let id = &p.manifest.id;
-        let (texts, switch) = pack_lang(p, &current);
-        lang.extend(texts.into_iter().map(|(f, t)| (id.clone(), f, t)));
-        language = language.or(switch);
-        for rel in p.source.files() {
-            let low = rel.to_lowercase();
-            if let Some(f) = low.strip_prefix("data/").and_then(|f| f.strip_suffix(".toml")) {
-                // (objects.toml is read with the pack's scripts: crate::modkit)
-                if !crate::data::FILES.contains(&f) && f != "objects" {
-                    warnings.push((id.clone(), format!("data/{f}.toml is not a data file the engine reads")));
-                }
-            }
-        }
-        for f in crate::data::FILES {
-            if let Some(text) = p.source.read(&format!("data/{f}.toml")) {
-                for w in tables.merge(f, &String::from_utf8_lossy(&text)) {
-                    warnings.push((id.clone(), w));
-                }
-            }
-        }
         // a folder or zip of the free base set holds only the pieces artists have replaced: the drawn set goes under it
         if id == FREE && !matches!(*p.source, Source::Generated) {
             layers.push(Layer::new(id, Arc::new(Source::Generated)));
         }
-        layers.push(Layer::with_scale(id, p.source.clone(), p.manifest.scale));
+        for part in p.parts() {
+            let (texts, switch) = pack_lang(p.manifest.kind, &part.source, &current);
+            // a world pack's text counts on its property alone, like its art
+            match &part.world {
+                Some(w) => worlds.extend(texts.into_iter().map(|(_, t)| (w.clone(), t))),
+                None => lang.extend(texts.into_iter().map(|(f, t)| (id.clone(), f, t))),
+            }
+            language = language.or(switch);
+            for rel in part.source.files() {
+                let low = rel.to_lowercase();
+                if let Some(f) = low.strip_prefix("data/").and_then(|f| f.strip_suffix(".toml")) {
+                    // (objects.toml is read with the pack's scripts: crate::modkit)
+                    if !crate::data::FILES.contains(&f) && f != "objects" {
+                        warnings.push((id.clone(), format!("data/{f}.toml is not a data file the engine reads")));
+                    }
+                }
+            }
+            for f in crate::data::FILES {
+                if let Some(text) = part.source.read(&format!("data/{f}.toml")) {
+                    for w in tables.merge(f, &String::from_utf8_lossy(&text)) {
+                        warnings.push((id.clone(), w));
+                    }
+                }
+            }
+            asked.extend(part.world.iter().map(|w| (id.clone(), w.clone())));
+            layers.push(Layer::with_scale(id, part.source, p.manifest.scale).for_world(part.world));
+        }
     }
     let (data, w) = crate::data::Data::from_tables(&tables);
     warnings.extend(w.into_iter().map(|w| (String::new(), w)));
-    Loaded { layers, data, warnings, lang, language }
+    for (id, w) in asked {
+        if data.world(&w).is_none() && !(0..crate::land::RECORDS.len()).any(|i| crate::data::property_id(i) == w) {
+            warnings.push((id, format!("world = \"{w}\": no pack adds a property with that id (data/properties.toml)")));
+        }
+    }
+    Loaded { layers, data, warnings, lang, worlds, language }
 }
 
 /// Puts the loaded packs in effect: their files over the game folder at `game_dir`, their data as the tables the game
@@ -734,6 +824,7 @@ pub fn apply(game_dir: &Path, loaded: Loaded) {
     for (_, _, text) in &loaded.lang {
         crate::lang::load_overlay(text);
     }
+    crate::lang::set_world_texts(loaded.worlds);
     if loaded.layers.is_empty() {
         crate::vfs::unmount();
         crate::data::reset();
@@ -972,6 +1063,78 @@ mod tests {
         assert_eq!(crate::vfs::overridden_by(&panel).as_deref(), Some("zipped"));
         crate::vfs::unmount();
         assert_eq!(crate::fsutil::read_file(&panel).unwrap(), b"pcx");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// One pack with two worlds in it, as a folder and as a .zip whose equal files are there once.
+    #[test]
+    fn one_pack_holds_many_worlds() {
+        let _lock = crate::vfs::TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let dir = std::env::temp_dir().join(format!("sg-packs-many-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let toml = manifest("many", "mod", "1.0", &[], &[]);
+        let property = |id: &str, index: i32| {
+            format!(
+                "[[property]]\nid = \"{id}\"\nindex = {index}\nname = \"{id}\"\ncourse = \"C\"\nbonus = \"B\"\nmap_x = 9\nmap_y = 8\n\
+                 theme = \"parkland\"\ncoast = \"inland\"\nrelief = \"gentle\"\n"
+            )
+        };
+        let (moon, bay) = (property("moon", 16), property("bay", 17));
+        let files: Vec<(&str, &[u8])> = vec![
+            ("pack.toml", toml.as_bytes()),
+            ("lang/en.txt", b"XTEST_MANY_KEY :all\n"),
+            ("gfx/Interface/Title.png", b"title"),
+            ("worlds/moon/pack.toml", b"left as it was"),
+            ("worlds/moon/data/properties.toml", moon.as_bytes()),
+            ("worlds/moon/lang/en.txt", b"XTEST_MANY_KEY :moon\n"),
+            ("worlds/moon/world/icon.png", b"moon icon"),
+            ("worlds/moon/gfx/Data/Rough.png", b"rough"),
+            ("worlds/bay/data/properties.toml", bay.as_bytes()),
+        ];
+        let extra: (&str, &[u8]) = ("worlds/bay/gfx/Data/Rough.png", b"rough");
+        for (n, d) in files.iter().chain([&extra]) {
+            let p = dir.join("folder/many").join(n);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, d).unwrap();
+        }
+        let same: (&str, &[u8]) = (SAME_FILES, b"worlds/bay/gfx/Data/Rough.png\tworlds/moon/gfx/Data/Rough.png\n");
+        let zip: Vec<(&str, &[u8])> = files.iter().copied().chain([same]).collect();
+        std::fs::create_dir_all(dir.join("zip")).unwrap();
+        std::fs::write(dir.join("zip/many.zip"), crate::zip::write(&zip)).unwrap();
+
+        for kind in ["folder", "zip"] {
+            let f = discover(&[dir.join(kind)]);
+            assert!(f.broken.is_empty(), "{kind}: {:?}", f.broken);
+            let worlds: Vec<Option<String>> = f.packs[0].parts().into_iter().map(|p| p.world).collect();
+            assert_eq!(worlds, [None, Some("bay".into()), Some("moon".into())], "{kind}");
+            let loaded = load(&f, &resolve(&f, &on(&["many"])));
+            assert!(loaded.warnings.is_empty(), "{kind}: {:?}", loaded.warnings);
+            assert_eq!((loaded.data.world("moon"), loaded.data.world("bay")), (Some(16), Some(17)));
+            assert_eq!((loaded.lang.len(), loaded.worlds.len()), (1, 1), "a world's words are its own");
+            let game = dir.join("game");
+            let read = |rel: &str| crate::fsutil::read_file(game.join(rel));
+            crate::vfs::mount(&game, loaded.layers);
+            assert_eq!(crate::vfs::world_file("moon", "world/icon.png").unwrap(), b"moon icon");
+            assert_eq!((read("Interface/Title.pcx").unwrap(), read("Data/Rough.bmp")), (b"title".to_vec(), None));
+            for id in ["moon", "bay"] {
+                crate::vfs::set_world(Some(id));
+                assert_eq!(read("Data/Rough.bmp").unwrap(), b"rough", "{kind}: {id}");
+                assert_eq!(read("Interface/Title.pcx").unwrap(), b"title");
+            }
+            crate::vfs::set_world(None);
+            crate::vfs::unmount();
+        }
+        // a list that names a file that is not there: the pack is broken, not half loaded
+        let bad = crate::zip::write(&[("pack.toml", toml.as_bytes()), (SAME_FILES, b"a\tb\n")]);
+        assert!(open_zip(bad).is_err_and(|e| e.contains(SAME_FILES)));
+        // the .zip unpacked by hand is short of its listed files: said so, not loaded with holes in it
+        for (n, d) in &zip {
+            let p = dir.join("unpacked/many").join(n);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, d).unwrap();
+        }
+        let f = discover(&[dir.join("unpacked")]);
+        assert!(f.broken.len() == 1 && f.broken[0].1.contains(".zip") && !f.packs.iter().any(|p| p.manifest.id == "many"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

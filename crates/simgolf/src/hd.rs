@@ -34,10 +34,44 @@ pub struct HdState {
     pub pack_dir: PathBuf,
     /// HD frames of the loaded sprites, by sprite index.
     pub sprites: HashMap<usize, HdSprite>,
+    /// The frames the Enhanced effects asked for last (`drawn`).
+    pub kept: RefCell<HashMap<(usize, usize), Rgba>>,
     /// The anti-aliased frame target.
     pub msaa: Option<MsaaTarget>,
     /// Remove HD graphics was confirmed: the next frame switches HD off and deletes the pack (hd_make.rs).
     pub remove_pending: bool,
+}
+
+/// How many pixels of frames `HdState::drawn` keeps (four bytes each).
+const KEPT: usize = 12_000_000;
+
+impl HdState {
+    /// Lets go of the sprites' frames: others take their numbers.
+    pub fn forget(&mut self) {
+        self.sprites.clear();
+        self.kept.borrow_mut().clear();
+    }
+
+    /// Lets go of the kept frames of sprite `si`, whose picture is another now.
+    pub fn changed(&self, si: usize) {
+        self.kept.borrow_mut().retain(|k, _| k.0 != si);
+    }
+
+    /// Frame `i` of sprite `si` and how many times the original's size it is, for the Enhanced effects that make a new picture
+    /// of it. The last ones are kept: the same few are lit again and again as the sun moves on.
+    pub fn drawn(&self, si: usize, i: usize) -> Option<(Rgba, u32)> {
+        let s = self.sprites.get(&si).filter(|_| active())?;
+        let mut kept = self.kept.borrow_mut();
+        if let Some(img) = kept.get(&(si, i)) {
+            return Some((img.clone(), s.scale));
+        }
+        let img = s.frame(i)?;
+        if kept.values().map(|k| k.px.len() / 4).sum::<usize>() > KEPT {
+            kept.clear();
+        }
+        kept.insert((si, i), img.clone());
+        Some((img, s.scale))
+    }
 }
 
 struct Entry {
@@ -208,12 +242,14 @@ impl App {
         }
         // terrain: drop the textures and rebuild the meshes, which load them again
         self.curved.forget(g);
+        self.fx.bunkers.forget();
         for t in self.textures.drain().filter_map(|(_, t)| t) {
             g.ctx.delete_texture(t);
         }
         self.rebuild_batches(g);
         // sprites: kept in place (props, clips and queues hold their indices); only their textures and HD frames change
-        self.hd.sprites.clear();
+        self.hd.forget();
+        self.fx_forget_sprites(g);
         self.forget_atlas(g);
         let keys: Vec<(String, usize)> = self.sprite_index.iter().filter_map(|(k, v)| v.map(|i| (k.clone(), i))).collect();
         for (key, i) in keys {
@@ -667,6 +703,33 @@ impl HdSprite {
             }
         }
         Some(img)
+    }
+}
+
+/// The recoloured frames kept at a pack of four times the size (a person's frame is some 160 x 160 there).
+const OUTFITS: usize = 2000;
+
+impl App {
+    /// A person's HD frame in the colours of an outfit, kept with the classic ones; None when there is no HD frame.
+    pub(crate) fn hd_outfit_texture(&mut self, g: &mut Gfx, si: usize, i: usize, o: sg_core::bodies::Outfit) -> Option<TextureId> {
+        if !active() {
+            return None;
+        }
+        self.hd.sprites.get(&si)?;
+        if let Some(&t) = self.outfit_tex.get(&(si, i, o)) {
+            return Some(t);
+        }
+        if !self.outfit_pals.contains_key(&o) {
+            let pal = self.swaps.compose(&o)?;
+            self.outfit_pals.insert(o, pal);
+        }
+        let pal = self.fx_umbrella_colours(si, self.outfit_pals[&o], &o);
+        let s = &self.sprites[si].s;
+        let img = sg_core::sprites::recolour_big(s, i, &pal, &self.hd.sprites[&si].frame(i)?)?;
+        self.thin_outfits(g, OUTFITS);
+        let t = g.texture_hd(&img);
+        self.outfit_tex.insert((si, i, o), t);
+        Some(t)
     }
 }
 

@@ -39,6 +39,10 @@ static HEADLESS: AtomicBool = AtomicBool::new(false);
 pub fn set_headless(on: bool) {
     HEADLESS.store(on, Ordering::Relaxed);
 }
+/// Whether this is a scripted run for a picture.
+pub fn headless() -> bool {
+    HEADLESS.load(Ordering::Relaxed)
+}
 
 /// The required entries `dir` lacks (empty: it holds the game's data).
 pub fn missing(dir: &Path) -> Vec<&'static str> {
@@ -120,7 +124,24 @@ fn write_setting(key: &str, value: serde_json::Value) {
 
 /// The folder the player chose, as saved.
 pub fn saved_dir() -> Option<PathBuf> {
-    crate::settings_file::read()[SETTINGS_KEY].as_str().filter(|s| !s.trim().is_empty()).map(PathBuf::from)
+    crate::settings_file::read()[SETTINGS_KEY].as_str().filter(|s| !s.trim().is_empty()).map(PathBuf::from).or_else(usual_game_dir)
+}
+
+/// A private test build has a data folder of its own: until a game folder is chosen there, the one chosen in the player's
+/// usual OpenSGolf is used (its settings.json is only read, never written).
+#[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
+fn usual_game_dir() -> Option<PathBuf> {
+    crate::app::TEST_DATA_NAME?;
+    let base = save_dir().parent()?.to_path_buf();
+    ["OpenSGolf", "opensgolf", "SimGolf", "simgolf"].iter().find_map(|n| {
+        let v: serde_json::Value = serde_json::from_slice(&std::fs::read(base.join(n).join(crate::hd::SETTINGS_FILE)).ok()?).ok()?;
+        v[SETTINGS_KEY].as_str().filter(|s| !s.trim().is_empty()).map(PathBuf::from)
+    })
+}
+
+#[cfg(any(target_arch = "wasm32", target_os = "android"))]
+fn usual_game_dir() -> Option<PathBuf> {
+    None
 }
 
 /// Saves the folder the player chose.
@@ -286,6 +307,14 @@ pub enum Action {
     HdMake(crate::hd_make::Choice),
     /// Remove HD graphics' OK (hd_make.rs): switched off and deleted at the next frame, which has the graphics to hand.
     HdRemove,
+    /// Get the expansion, or switch it on (expansion.rs).
+    Expansion,
+    /// Stop its download.
+    ExpansionStop,
+    /// In a browser: open the page again to play with it.
+    ExpansionReload,
+    /// Open the donation page from its thank-you box (support.rs).
+    ExpansionDonate,
 }
 
 /// The crash report the box offers to copy.
@@ -445,7 +474,7 @@ fn copy_target() -> PathBuf {
 /// On Unix the program replaces itself (same process: an AppImage stays mounted, the Dock icon stays); on Windows it starts
 /// a new one and leaves. Returns only when that failed.
 fn restart(note: &str) -> std::io::Error {
-    restart_with(note, None)
+    restart_with(note, None, &["--game", "--base"])
 }
 
 /// The variable that names a saved game to load once the program has started again (content_profiles.rs).
@@ -463,7 +492,7 @@ pub fn take_load_after_restart() -> Option<PathBuf> {
 }
 
 /// `restart`, and with `load` the saved game the new program loads once it has started.
-pub fn restart_with(note: &str, load: Option<&Path>) -> std::io::Error {
+pub fn restart_with(note: &str, load: Option<&Path>, forget: &[&str]) -> std::io::Error {
     let exe = match std::env::current_exe() {
         Ok(e) => e,
         Err(e) => return e,
@@ -471,8 +500,8 @@ pub fn restart_with(note: &str, load: Option<&Path>) -> std::io::Error {
     let mut args = Vec::new();
     let mut it = std::env::args_os().skip(1);
     while let Some(a) = it.next() {
-        // a switch of content packs keeps the game folder: only the base set is the saved choice
-        if (a == "--game" && load.is_none()) || a == "--base" {
+        // options (each with a value) whose saved choice counts now
+        if forget.iter().any(|f| a == *f) {
             it.next();
             continue;
         }
@@ -605,6 +634,10 @@ impl App {
             Action::SkipVersion => self.skip_update(),
             Action::HdMake(c) => self.hd_make_answer(c),
             Action::HdRemove => self.hd.remove_pending = true,
+            Action::Expansion => self.expansion_yes(),
+            Action::ExpansionStop => self.expansion_stop(),
+            Action::ExpansionReload => crate::expansion::reload(),
+            Action::ExpansionDonate => self.open_support_page(),
         }
     }
 

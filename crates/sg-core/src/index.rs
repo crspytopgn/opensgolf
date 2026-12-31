@@ -163,13 +163,47 @@ pub fn install(entry: &Entry, data: &[u8], packs_dir: &Path, found: &Found) -> R
             return Err(format!("an older version is installed in the folder {}: remove that folder first", o.display()));
         }
     }
-    if !crate::fsutil::write_file(&dest, data) {
+    if !put(&dest, data) {
         return Err(format!("could not write {}", dest.display()));
     }
     if let Some(o) = old_here.filter(|o| *o != dest) {
         crate::fsutil::remove_file(o);
     }
     Ok(dest)
+}
+
+/// Writes a pack's zip, all of it or nothing. The game reads the one it plays with from the disk as it goes (packs.rs), so
+/// that one is not written over: it is moved out of the way, and stays whole for as long as it is open.
+#[cfg(not(target_arch = "wasm32"))]
+fn put(dest: &Path, data: &[u8]) -> bool {
+    let beside = |end: &str| dest.with_file_name(format!(".{}.{end}", dest.file_name().unwrap_or_default().to_string_lossy()));
+    let (new, old) = (beside("new"), beside("old"));
+    if !crate::fsutil::write_file(&new, data) {
+        // (a full disk: no half a pack is left behind)
+        _ = std::fs::remove_file(&new);
+        return false;
+    }
+    _ = std::fs::remove_file(&old);
+    let had = std::fs::rename(dest, &old).is_ok();
+    let ok = std::fs::rename(&new, dest).is_ok();
+    if ok {
+        _ = std::fs::remove_file(&old);
+    } else {
+        _ = std::fs::remove_file(&new);
+        if had {
+            _ = std::fs::rename(&old, dest);
+        }
+    }
+    ok
+}
+
+#[cfg(target_arch = "wasm32")]
+fn put(dest: &Path, data: &[u8]) -> bool {
+    let ok = crate::fsutil::write_file(dest, data);
+    if !ok {
+        crate::fsutil::remove_file(dest);
+    }
+    ok
 }
 
 /// The address of a pack given in the index: absolute (has a scheme), or relative to the index's own address.

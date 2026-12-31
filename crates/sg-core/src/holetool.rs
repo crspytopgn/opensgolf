@@ -253,7 +253,13 @@ impl Club {
             msg += &self.unlock_text(h);
         }
         // a building unlocked with this hole speaks with its picture (minus its kind), otherwise nobody (0x40e720)
-        let speaker = if self.unlocked != unlocked { -unlocked } else { -1 };
+        let speaker = match self.unlocked {
+            now if now == unlocked => -1,
+            // (the port's own two, sg_core::facilities)
+            16 => crate::facilities::speaker(crate::facilities::K_MINI_GOLF),
+            17 => crate::facilities::speaker(crate::facilities::K_ACADEMY),
+            _ => -unlocked,
+        };
         self.message_by(msg, speaker, 1);
         if b {
             return Some(hu);
@@ -531,6 +537,9 @@ impl Club {
             let name = crate::land::building_name(k);
             s += &trf("STR_UNLOCK_BUILDING", &[("BUILDING", &name), ("WHAT", &tr(UNLOCK_BLURB[(k - 6) as usize]))]);
             self.unlocked += 1;
+        } else if let Some(more) = self.unlock_facility(h) {
+            s += if h & 1 == 0 { tr("STR_UNLOCK_NEW_FACILITIES") } else { tr("STR_UNLOCK_NEW_PLAYERS") };
+            s += &more;
         }
         if h == 18 {
             s += &rank_text(2);

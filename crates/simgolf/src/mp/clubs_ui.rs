@@ -51,6 +51,8 @@ pub struct ClubRow {
     pub players: i64,
     /// Why this game can't play it (empty: it can).
     pub why_not: String,
+    /// The older release it was last played in, which joining brings up to this one (empty: this one).
+    pub from: String,
     /// A private club's code (None: a listed one).
     pub code: Option<String>,
 }
@@ -160,6 +162,7 @@ pub fn why_not(m: &[Mismatch]) -> String {
         Some(Mismatch::Map { .. }) => tr("STR_MP_WHY_MAP").into(),
         Some(Mismatch::Extras) => tr("STR_MP_WHY_EXTRAS").into(),
         Some(Mismatch::Packs { missing, extra }) => match (missing.first(), extra.first()) {
+            (Some(p), _) if why_expansion(p, extra).is_some() => why_expansion(p, extra).unwrap_or_default(),
             (Some(p), _) => trf("STR_MP_WHY_PACK_MISSING", &[("PACK", p)]),
             (None, Some(p)) => trf("STR_MP_WHY_PACK_EXTRA", &[("PACK", p)]),
             _ => tr("STR_MP_WHY_PACKS").into(),
@@ -167,22 +170,53 @@ pub fn why_not(m: &[Mismatch]) -> String {
     }
 }
 
+/// Why a club on one of the expansion's worlds can't be played, by the expansion's name; None for any other pack.
+fn why_expansion(missing: &str, extra: &[String]) -> Option<String> {
+    let id = missing.split('@').next().unwrap_or(missing);
+    let name = crate::expansion::name_of(id)?;
+    let older = extra.iter().any(|e| e.split('@').next() == Some(id));
+    Some(match name {
+        Some(n) if older => trf("STR_MP_WHY_EXPANSION_VERSION", &[("NAME", &n)]),
+        Some(n) => trf("STR_MP_WHY_EXPANSION", &[("NAME", &n)]),
+        None => tr("STR_MP_WHY_WORLD").into(),
+    })
+}
+
+/// The reason the server gave for not letting this game in, by the parts of the record that differ (club.js `mismatches`).
+pub fn why_refused(reason: String, parts: &[String]) -> String {
+    super::texts();
+    let key = match parts.first().map(String::as_str) {
+        Some("playing") => "STR_MP_WHY_PLAYING_OLDER",
+        Some("protocol" | "version" | "log") => "STR_MP_WHY_VERSION_OTHER",
+        Some("rules") => "STR_MP_WHY_RULES",
+        Some("packs") => "STR_MP_WHY_PACKS",
+        _ => return reason,
+    };
+    tr(key).into()
+}
+
 /// One club of the Worker's, checked against this game's record.
-fn read_row(c: &serde_json::Value, ours: &Compat) -> Option<ClubRow> {
+fn read_row(c: &serde_json::Value, ours: &[Compat]) -> Option<ClubRow> {
     let compat: Compat = serde_json::from_value(c.get("compat")?.clone()).ok()?;
     // the course size and gameplay extras come with the club's save (club.rs club_compat)
-    let m = ours.check(&Compat { map: ours.map, extras: ours.extras, ..compat });
+    // (any of this game's records will do; what is wrong is told from the closest)
+    let club = |o: &Compat| Compat { map: o.map, extras: o.extras, ..compat.clone() };
+    let updates = ours.iter().any(|o| o.updates(&club(o)));
+    let players = c.get("players").and_then(|p| p.as_i64()).unwrap_or(0);
+    let m = if updates { Vec::new() } else { ours.iter().map(|o| o.check(&club(o))).min_by_key(|m| m.len())? };
     Some(ClubRow {
         id: c.get("id")?.as_str()?.to_string(),
         name: c.get("name")?.as_str()?.to_string(),
-        players: c.get("players").and_then(|p| p.as_i64()).unwrap_or(0),
-        why_not: why_not(&m),
+        players,
+        // (an older release's club is brought up once its players have left)
+        why_not: if updates && players > 0 { trf("STR_MP_WHY_PLAYING", &[("VERSION", &compat.version)]) } else { why_not(&m) },
+        from: if updates { compat.version.clone() } else { String::new() },
         code: None,
     })
 }
 
 /// The Worker's answer to a code: the private club, or what to tell the player.
-pub fn read_code(body: &[u8], ours: &Compat) -> Result<ClubRow, String> {
+pub fn read_code(body: &[u8], ours: &[Compat]) -> Result<ClubRow, String> {
     let v = serde_json::from_slice::<serde_json::Value>(body).map_err(|_| tr("STR_MP_CHECK_CONNECTION").to_string())?;
     let mut r = v.get("club").and_then(|c| read_row(c, ours)).ok_or_else(|| tr("STR_MP_CLUBS_NO_CODE").to_string())?;
     r.code = Some(code_of(&r.id));
@@ -196,14 +230,21 @@ fn with_mine(l: List) -> List {
         .clubs
         .iter()
         .filter(|c| !rows.iter().any(|r| r.id == c.id))
-        .map(|c| ClubRow { id: c.id.clone(), name: c.name.clone(), players: -1, why_not: String::new(), code: Some(code_of(&c.id)) })
+        .map(|c| ClubRow {
+            id: c.id.clone(),
+            name: c.name.clone(),
+            players: -1,
+            why_not: String::new(),
+            from: String::new(),
+            code: Some(code_of(&c.id)),
+        })
         .collect();
     rows.splice(0..0, mine);
     List::Rows(rows)
 }
 
 /// The Worker's list, checked against this game's record.
-pub fn read_list(body: &[u8], ours: &Compat) -> List {
+pub fn read_list(body: &[u8], ours: &[Compat]) -> List {
     let Ok(v) = serde_json::from_slice::<serde_json::Value>(body) else { return List::Failed("not an answer".into()) };
     if v.get("ok").and_then(|o| o.as_bool()) != Some(true) {
         return List::Failed(v.get("error").and_then(|e| e.as_str()).unwrap_or("no list").to_string());
@@ -221,7 +262,7 @@ fn start_fetch() {
 }
 
 /// Each frame: the list's answer, once it is in.
-pub fn poll(ours: &Compat) {
+pub fn poll(ours: impl Fn() -> Vec<Compat>) {
     let Some(reply) = FETCH.with(|f| {
         let mut f = f.borrow_mut();
         let r = f.as_mut()?.poll()?;
@@ -231,7 +272,7 @@ pub fn poll(ours: &Compat) {
         return;
     };
     let l = match reply {
-        Ok(body) => with_mine(read_list(&body, ours)),
+        Ok(body) => with_mine(read_list(&body, &ours())),
         Err(e) => {
             // the details go to the log; the page says it plainly
             println!("clubs: the list couldn't be fetched: {e}");
@@ -247,7 +288,7 @@ fn start_lookup(code: &str) {
 }
 
 /// A code's answer, once it is in.
-fn poll_lookup(ours: &Compat) -> Option<Result<ClubRow, String>> {
+fn poll_lookup(ours: impl Fn() -> Vec<Compat>) -> Option<Result<ClubRow, String>> {
     let reply = LOOKUP.with(|f| {
         let mut f = f.borrow_mut();
         let r = f.as_mut()?.poll()?;
@@ -256,7 +297,7 @@ fn poll_lookup(ours: &Compat) -> Option<Result<ClubRow, String>> {
     })?;
     change(|p| p.looking = false);
     Some(match reply {
-        Ok(body) => read_code(&body, ours),
+        Ok(body) => read_code(&body, &ours()),
         Err(e) => {
             println!("clubs: the code couldn't be looked up: {e}");
             Err(tr("STR_MP_CLUBS_NO_CODE").into())
@@ -308,6 +349,10 @@ impl App {
         let Some(p) = page() else { return };
         let shown = p.shown();
         let Some(r) = p.picked.and_then(|k| shown.get(k).copied()) else { return };
+        if self.expansion_to_get().is_some_and(|n| r.why_not == trf("STR_MP_WHY_EXPANSION", &[("NAME", &n)])) {
+            self.show_toast(&trf("STR_MP_CLUBS_GET_EXPANSION", &[("CLUB", &r.name), ("WHY", &r.why_not)]));
+            return;
+        }
         if !r.why_not.is_empty() {
             self.show_toast(&trf("STR_MP_CLUBS_CANT_JOIN", &[("CLUB", &r.name), ("WHY", &r.why_not)]));
             return;
@@ -454,8 +499,8 @@ impl App {
 
     pub fn clubs_draw(&mut self, g: &mut Gfx) -> bool {
         let Some(p) = page() else { return false };
-        poll(&self.club_compat());
-        if let Some(r) = poll_lookup(&self.club_compat()) {
+        poll(|| self.club_compats());
+        if let Some(r) = poll_lookup(|| self.club_compats()) {
             match r {
                 Ok(row) => {
                     // the private club found: shown first and picked (Join, or Enter, plays it)
@@ -526,6 +571,9 @@ impl App {
                     }
                     if !r.why_not.is_empty() {
                         s.put_fit(g, F_ARIAL10, x + 450.0, y + 3.0, BOX.w - 498.0, &r.why_not, col);
+                    } else if !r.from.is_empty() && r.from != env!("CARGO_PKG_VERSION") {
+                        let from = trf("STR_MP_CLUBS_FROM_OLDER", &[("VERSION", &r.from)]);
+                        s.put_fit(g, F_ARIAL10, x + 450.0, y + 3.0, BOX.w - 498.0, &from, col);
                     } else if let Some(code) = &r.code {
                         s.put_fit(
                             g,
@@ -582,18 +630,49 @@ mod tests {
         };
         let body = serde_json::json!({ "ok": true, "clubs": [
             { "id": "a", "name": "Pine", "players": 2, "compat": theirs(&ours.version, vec![]) },
-            { "id": "b", "name": "Old", "players": 0, "compat": theirs("0.0.1", vec![]) },
+            { "id": "b", "name": "Newer", "players": 0, "compat": theirs("999.0.0", vec![]) },
             { "id": "c", "name": "Modded", "players": 0, "compat": theirs(&ours.version, vec!["big@1.0.0"]) },
             { "id": "d", "name": "Broken" },
         ]});
-        let List::Rows(r) = read_list(body.to_string().as_bytes(), &ours) else { panic!() };
+        let List::Rows(r) = read_list(body.to_string().as_bytes(), std::slice::from_ref(&ours)) else { panic!() };
         assert_eq!(r.len(), 3, "a row without its record is left out");
         assert_eq!((r[0].players, r[0].why_not.as_str()), (2, ""), "the course size and extras come with the save");
-        assert_eq!(r[1].why_not, "needs version 0.0.1");
+        assert_eq!(r[1].why_not, "needs version 999.0.0");
         assert_eq!(r[2].why_not, "needs the pack big@1.0.0");
         assert!(
-            matches!(read_list(br#"{"ok":false,"error":"no shared clubs here"}"#, &ours), List::Failed(e) if e == "no shared clubs here")
+            matches!(read_list(br#"{"ok":false,"error":"no shared clubs here"}"#, std::slice::from_ref(&ours)), List::Failed(e) if e == "no shared clubs here")
         );
+    }
+
+    #[test]
+    fn a_club_of_an_older_release_can_be_joined() {
+        crate::mp::texts();
+        let ours = Compat::new(true, false, 0, 0, vec!["a@1.0.0".into()]);
+        let on = |n: i32, c: Compat| {
+            let club = serde_json::json!({ "id": "a", "name": "Pine", "players": n, "compat": c });
+            read_row(&club, std::slice::from_ref(&ours)).unwrap()
+        };
+        let row = |c: Compat| on(0, c);
+        let old = row(Compat { version: "0.0.1".into(), ..ours.clone() });
+        assert_eq!((old.why_not.as_str(), old.from.as_str()), ("", "0.0.1"));
+        assert_eq!(on(1, Compat { version: "0.0.1".into(), ..ours.clone() }).why_not, "being played in 0.0.1: wait until they leave");
+        assert_eq!((on(1, ours.clone()).why_not, row(ours.clone()).from), (String::new(), String::new()));
+        let newer = row(Compat { version: "999.0.0".into(), ..ours.clone() });
+        assert_eq!((newer.why_not.as_str(), newer.from.as_str()), ("needs version 999.0.0", ""));
+        assert_ne!(row(Compat { version: "0.0.1".into(), fix_bugs: false, ..ours.clone() }).why_not, "");
+    }
+
+    #[test]
+    fn a_club_on_a_new_world_says_what_it_needs() {
+        crate::mp::texts();
+        let with = |packs: &[&str]| Compat::new(true, false, 0, 0, packs.iter().map(|p| p.to_string()).collect());
+        let why = |ours: &[&str], club: &[&str]| why_not(&with(ours).check(&with(club)));
+        assert_eq!(why(&[], &["far-flung-fairways@0.1.0"]), "needs Far-Flung Fairways");
+        assert_eq!(why(&["far-flung-fairways@0.1.0"], &["far-flung-fairways@0.1.2"]), "has another version of Far-Flung Fairways");
+        // the odder worlds are a secret until they are found
+        assert_eq!(why(&[], &["way-off-course@0.1.0"]), "on a world you haven't found yet");
+        assert_eq!(why_refused("a different game".into(), &["packs".into()]), "its worlds or packs are not the same as yours");
+        assert_eq!(why_refused("the club is full".into(), &[]), "the club is full");
     }
 
     #[test]
@@ -601,7 +680,14 @@ mod tests {
         let mut a = App::with_clock(std::path::PathBuf::new(), 1);
         a.open_clubs_page();
         FETCH.with(|f| *f.borrow_mut() = None);
-        let row = |id: &str, why: &str| ClubRow { id: id.into(), name: id.into(), players: 1, why_not: why.into(), code: None };
+        let row = |id: &str, why: &str| ClubRow {
+            id: id.into(),
+            name: id.into(),
+            players: 1,
+            why_not: why.into(),
+            from: String::new(),
+            code: None,
+        };
         change(|p| p.list = List::Rows(vec![row("a", "needs version 0.0.1"), row("b", "")]));
         let y = LIST_TOP + ROW_H * 1.5;
         assert!(a.clubs_click(400.0, y));
@@ -623,7 +709,14 @@ mod tests {
         let mut a = App::with_clock(std::path::PathBuf::new(), 1);
         a.open_clubs_page();
         FETCH.with(|f| *f.borrow_mut() = None);
-        let row = |name: &str| ClubRow { id: name.into(), name: name.into(), players: 0, why_not: String::new(), code: None };
+        let row = |name: &str| ClubRow {
+            id: name.into(),
+            name: name.into(),
+            players: 0,
+            why_not: String::new(),
+            from: String::new(),
+            code: None,
+        };
         let mut rows: Vec<ClubRow> = (0..30).map(|i| row(&format!("Club {i}"))).collect();
         rows.push(row("Pine Valley"));
         change(|p| p.list = List::Rows(rows));
@@ -649,9 +742,9 @@ mod tests {
         assert_eq!(code_of(&id), "3FA9C21B");
         assert!(is_code("3fa9C21B") && !is_code("Pine Val") && !is_code("3fa9c21"));
         let body = serde_json::json!({ "ok": true, "club": { "id": id, "name": "Hidden", "players": 1, "compat": ours } });
-        let r = read_code(body.to_string().as_bytes(), &ours).unwrap();
+        let r = read_code(body.to_string().as_bytes(), std::slice::from_ref(&ours)).unwrap();
         assert_eq!((r.name.as_str(), r.code.as_deref(), r.why_not.as_str()), ("Hidden", Some("3FA9C21B"), ""));
-        assert!(read_code(br#"{"ok":false,"error":"no club has that code"}"#, &ours).is_err());
+        assert!(read_code(br#"{"ok":false,"error":"no club has that code"}"#, std::slice::from_ref(&ours)).is_err());
         // a row found by its code shows when the search is that code
         let p = Page {
             list: List::Rows(vec![r]),

@@ -217,6 +217,11 @@ uniform vec4 fx4;
 uniform sampler2D shmask;
 uniform vec4 shade;
 
+// a bunker's bowl under this pixel (`bunker`): how much more or less of the sun its side takes by its lean, and how much of
+// it the lip lets by
+float lean = 1.0;
+float lip = 1.0;
+
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 p) {
     vec2 i = floor(p);
@@ -244,7 +249,7 @@ vec3 misty(vec3 c, vec4 lm) {
 
 // the decoded light, per pixel or as the vertex computed it, with the sun's visibility and the occlusion applied
 vec3 light(vec4 lm) {
-    float sun = mix(1.0, lm.r, params.y) * cloud_sun();
+    float sun = mix(1.0, lm.r, params.y) * cloud_sun() * lip * lean;
     float ao = mix(1.0, lm.g, params.z);
     vec3 dir = v_dir;
     if (params.x > 0.5 && fx3.y > 0.5 && up_n > 0.5) {
@@ -278,8 +283,9 @@ vec3 light(vec4 lm) {
 /// frost, dew); fx3.w the sparkle's cells per world unit; fx3.z above 1.5 the shoreline's wet band (fx_water.rs); `fxmap` r
 /// the puddle potential, g grass.
 pub fn terrain_fs() -> String {
+    let (depth, lean) = (crate::fx_bunker::DEPTH, crate::fx_bunker::LEAN);
     format!(
-        "{FRAG_HEAD}{GROUND_FS_HEAD}{}",
+        "{FRAG_HEAD}{GROUND_FS_HEAD}const float BOWL_DEPTH = {depth:.2};\nconst float BOWL_LEAN = {lean:.2};\n{}",
         r#"// the grass through the year: fresher in spring, a little golden in autumn (green pixels of grass ground only)
 vec3 seasonal(vec3 c, float grass) {
     float gm = grass * clamp((c.g - max(c.r, c.b)) * 8.0, 0.0, 1.0) * smoothstep(0.6, 0.85, up_n);
@@ -410,8 +416,31 @@ vec3 mown(vec3 c) {
     float gm = clamp((c.g - max(c.r, c.b)) * 10.0, 0.0, 1.0) * smoothstep(0.6, 0.85, up_n);
     return c * (1.0 + fx4.x * v * gm);
 }
+// the bunkers' bowls (fx_bunker.rs): `shmask` is their map here (the terrain does not read the cast shadows): rg the lean,
+// b the depth, a the ground in reach of sand. shade = (towards the light along the ground, 1 / the map's width and
+// depth).
+void bunker() {
+    vec2 q = w_pos.xz * shade.zw + 0.5;
+    vec4 m = texture2D(shmask, q);
+    if (m.a < 0.004) return;
+    // the sun's height; near the horizon it is taken a little higher, so the far side of a bowl always keeps its light
+    float rise = max(light_w.y / max(length(light_w.xz), 0.001), 0.36);
+    float t = dot((m.rg - 128.0 / 255.0) * 2.0 * BOWL_LEAN, shade.xy) / rise;
+    // (a high sun lights the level sand nearly full already: its bright side gains less)
+    lean = clamp(1.0 + 0.6 * t * (t > 0.0 ? 0.36 * 0.8 / rise : 1.0), 0.44, 1.48);
+    // up from here towards the sun: the lip stands between where the ground on the way is higher than the ray
+    float reach = BOWL_DEPTH * m.b / rise;
+    float over = 0.0;
+    for (int i = 1; i <= 8; i++) {
+        float s = reach * float(i) / 8.0;
+        float d = texture2D(shmask, q + shade.xy * s * shade.zw).b;
+        over = max(over, (m.b - d) * BOWL_DEPTH - s * rise);
+    }
+    lip = 1.0 - 0.8 * params.y * smoothstep(0.0, 12.0, over);
+}
 void main() {
     vec4 lm = texture2D(lmap, lm_uv);
+    if (shade.z > 0.0) bunker();
     vec4 c = texture2D(tex, uv) * color;
     if (c.a <= params.w) discard;
     if (fx4.x > 0.0) c.rgb = mown(c.rgb);
@@ -420,7 +449,10 @@ void main() {
         dm = texture2D(fxmap, lm_uv);
         if (fx2.x + fx2.y > 0.0) c.rgb = seasonal(c.rgb, dm.g);
     }
+    vec3 raw = c.rgb;
     c.rgb *= light(lm);
+    // a pack's molten rock (app.rs `molten`) keeps its own light, whatever the hour
+    if (water.z > 0.0) c.rgb = mix(c.rgb, max(c.rgb, raw), water.z * smoothstep(0.42, 0.68, raw.r - raw.b) * smoothstep(0.55, 0.8, raw.r));
     if (fx2.z + fx2.w > 0.0) c.rgb = frosty(c.rgb, dm.g, lm);
     if (fx1.x > 0.0) c.rgb = wetted(c.rgb, dm.r, lm);
     if (fx3.z > 1.5 && lm.b < 0.5) {
@@ -537,6 +569,9 @@ void main() {
     // texture's own middle colour, read from a small mip level
     vec3 ref = texture2D(tex, vec2(0.5, 0.5), 5.0).rgb;
     float wet = own ? 1.0 : 1.0 - smoothstep(0.10, 0.26, length(tc.rgb - ref));
+    // a frozen property's lake (fx_winter.rs `FROZEN`): its tiles are drawn as ice, so it is lit as the land is, dry
+    bool solid = fx1.z > 1.0;
+    if (solid) wet = 0.0;
     float sd = (lm.b - 0.5) * 6.0; // tiles into the water from the shore (fx.rs: up to three)
     float t = water.x;
     bool truer = fx3.w > 0.0;
@@ -685,7 +720,11 @@ void main() {
         c.rgb = mix(c.rgb, vec3(0.95, 0.98, 1.0) * light(lm) * lies, lap * fx3.z * 0.6);
         c.rgb += (1.0 - smoothstep(0.0, lw, sd)) * on * 0.07 * fx3.z;
     }
-    if (ice > 0.0) {
+    if (solid) {
+        // only the sheen, as below
+        float sheen_i = smoothstep(0.55, 0.85, noise(w_pos.xz * vec2(0.007, 0.022) + vec2(t * 0.002, 0.0)));
+        c.rgb = mix(c.rgb, mix(sky_low, vec3(1.0), 0.5) * min(light(lm), vec3(1.0)), sheen_i * 0.16);
+    } else if (ice > 0.0) {
         // ice: pale and see-through, thicker and whiter towards the bank, patches of clear dark ice and of a dusting of
         // snow, a broad sheen, a few cracks, and a thin broken lip of light where it meets the open water
         vec3 lit = min(light(lm) * 1.2 + 0.08, vec3(1.0)) * lies;

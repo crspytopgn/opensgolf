@@ -7,6 +7,7 @@ use miniquad::TextureId;
 use sg_core::action::Action;
 use sg_core::course::Course;
 use sg_core::economy::{self, Economy};
+use sg_core::facilities;
 use sg_core::fsutil::resolve;
 use sg_core::golfer::{self as golf, Club};
 use sg_core::land::{self, ExeRng, Land, Noise, Slot};
@@ -64,6 +65,8 @@ pub const GOLFER_CLIPS: [(i32, &str); 25] = [
 pub struct GlSprite {
     pub s: Sprite,
     pub tex: Vec<Option<TextureId>>,
+    /// Whether its picture is one the world in play (a world pack) draws itself.
+    pub world: bool,
 }
 
 /// A placed object. Sprites are billboards anchored on the ground at (x, z).
@@ -97,7 +100,7 @@ pub struct Prop {
     pub hidden: bool,
     /// Scenery regenerated from the terrain after edits.
     pub tree: bool,
-    /// A tree on the land past the property (the Beyond your land line's blurred land, beyond.rs): how far it has faded into
+    /// A tree on the land past the property (the Outside your land line's blurred land, beyond.rs): how far it has faded into
     /// the haze (0 for everything on the course). Only drawn, softened, on the course view.
     pub beyond: f32,
     /// A scenic tree (and the flowers round its foot) on a scenic tile: hidden with the trees by the clear view
@@ -114,6 +117,8 @@ pub struct Prop {
     pub resident: Option<usize>,
     /// Ambient life and water effects (animals, fly-overs, splash, ripples, rocks, dolphins), rebuilt every update.
     pub ambient: bool,
+    /// How much of it cannot be seen (0..1): one of a world event's herd coming on to the course or leaving it.
+    pub fade: f32,
     /// Lies level rather than standing up (the blimp): Enhanced graphics' water reflection draws it the right way up at its
     /// mirrored height, as a level shape's reflection runs along the same line on the ground (fx_reflect.rs; issue #147).
     pub level: bool,
@@ -201,6 +206,7 @@ impl Default for Prop {
             decor: false,
             resident: None,
             ambient: false,
+            fade: 0.0,
             level: false,
             scale: 1.0,
             lift: 0.0,
@@ -270,7 +276,8 @@ pub const PAINT: [PaintEntry; 24] = [
 /// Building kinds the Add Buildings panel offers, in the exe's order (kind numbers of `sg_core::data::buildings()`): benches, flower beds,
 /// ball washers, then the amenities as holes unlock them. Paths have their own tool; landmarks and home sites need donations and
 /// members first.
-pub const OFFERED_KINDS: [i32; 16] = [1, 2, 3, 16, 19, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14];
+/// The last two are the port's own, for a property that offers them (sg_core::facilities).
+pub const OFFERED_KINDS: [i32; 18] = [1, 2, 3, 16, 19, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 20, 21];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Screen {
@@ -336,9 +343,16 @@ pub enum Screen {
     Review,
     /// OpenSGolf extras: the challenges (challenges.rs).
     Challenges,
+    /// Information > World Challenge: the medal to be won on a world pack's property (medals.rs).
+    Medal,
+    /// The World Tour's page, over the title picture (tour_ui.rs).
+    Tour,
     /// The course editor's box over the course (editor.rs; the port's own).
     Editor,
 }
+
+/// The data folder's name in a private test build (set by building with OPENSGOLF_DATA_NAME); None in every other build.
+pub const TEST_DATA_NAME: Option<&str> = option_env!("OPENSGOLF_DATA_NAME");
 
 /// Where saved games, championship courses and pros, accomplishment snapshots, packs and settings go. The browser keeps them
 /// in its own storage under plain names; Android in the app's internal data folder; on the desktop they go in the user's data folder (OPENSGOLF_SAVE_DIR, or the older
@@ -373,6 +387,10 @@ pub fn save_dir() -> PathBuf {
             (env("XDG_DATA_HOME").or_else(|| env("HOME").map(|h| h.join(".local/share"))), "opensgolf", "simgolf")
         };
         let Some(base) = base else { return PathBuf::new() };
+        // a private test build (OPENSGOLF_DATA_NAME at build time) keeps to a folder of its own, away from the player's saves
+        if let Some(name) = TEST_DATA_NAME {
+            return base.join(name);
+        }
         let (new, old) = (base.join(new), base.join(old));
         if !new.exists() && old.is_dir() {
             return old;
@@ -480,6 +498,9 @@ fn is_original_size(n: &i32) -> bool {
     *n == sg_core::mapsize::ORIGINAL
 }
 
+/// The tallest step the original's heights can make, in map units: 10 levels.
+const EXE_FACE: f32 = 10.0 * sg_core::terrain::HEIGHT_STEP;
+
 /// Terrain.dll's normals for the faces on a tile's sides (0x10063c40: north (y - 1), south, west, east, 0x18 bytes each), the
 /// first for views 0 and 2, the second for 1 and 3. Shared by the property's cliff and the retaining walls; not unit length.
 pub(crate) const EDGE_NORMALS: [[[f32; 3]; 2]; 4] = [
@@ -491,6 +512,9 @@ pub(crate) const EDGE_NORMALS: [[[f32; 3]; 2]; 4] = [
 
 /// Reads a whole game saved by `App::save_game` (also used for the Load screen's preview of a save).
 pub fn read_save(path: &Path) -> Result<SaveGame, String> {
+    if let Some(s) = crate::ready_ui::by_path(path) {
+        return s;
+    }
     let data = sg_core::fsutil::read_file(path).ok_or_else(|| trf("STR_ERROR_FILE_NOT_FOUND", &[("FILE", &path.display())]))?;
     read_save_bytes(&data, &path.display().to_string())
 }
@@ -546,7 +570,7 @@ pub fn original_save(g: sg_core::sve::Game, game_dir: &Path) -> SaveGame {
     }
     let mut rng = ExeRng::from_clock(g.tick ^ g.course_id as u32);
     let noise = g.noise.unwrap_or_else(|| Noise::new(&mut rng));
-    let mut bought = vec![-1; sg_core::data::properties().len()];
+    let mut bought = vec![-1; 16];
     if let Some(b) = bought.get_mut(g.land.slot.property) {
         *b = (g.tick >> 13) as i32;
     }
@@ -635,14 +659,14 @@ pub struct App {
     /// Paths not joined to the clubhouse, drawn as mud tracks (manual p. 18).
     pub mud_batches: Vec<Batch>,
     pub wall_batches: Vec<Batch>,
-    /// The Rock and snow on high ground extra's overlays (high_ground.rs), and its snow picture once made.
+    /// The Rock and snow on high ground extra's overlays (high_ground.rs), and its pictures once made.
     pub high_batches: Vec<Batch>,
     /// Which tiles higher land hides from the camera (behind.rs).
     pub behind: crate::behind::Behind,
-    pub high_snow: Option<TextureId>,
+    pub high_art: Option<crate::high_ground::Art>,
     /// The extra's tick when the ground was last built.
     pub high_ground_on: bool,
-    /// The Beyond your land line's blurred land past the property (beyond.rs).
+    /// The Outside your land line's blurred land past the property (beyond.rs).
     pub beyond: crate::beyond::Beyond,
     pub last_report: String,
     pub econ: Economy,
@@ -666,6 +690,24 @@ pub struct App {
     pub unreadable_at: f64,
     /// Sprites drawn from a content pack's high-resolution or person's sheet, by sprite index (packart.rs).
     pub pack_art: HashMap<usize, sg_core::hires::SheetSprite>,
+    /// The added property's slot whose sheets the panels have (0: the theme's own).
+    pub panel_world: usize,
+    /// What glows by itself after dark in a content pack's sprites (packart.rs), by sprite.
+    pub pack_glow: HashMap<usize, sg_core::assets::Rgba>,
+    /// Whether the property is a pack's that says the orange in its ground is molten rock, which glows after dark.
+    pub molten: bool,
+    /// Whether it is one that says fog lies over it most dry mornings and evenings.
+    pub foggy: bool,
+    /// Whether it is a pack's where winter never ends: the lakes are ice and the rain falls as snow (fx_winter.rs).
+    pub frozen: bool,
+    /// Whether it is a pack's without air: a black sky by day too and no weather (fx_stars.rs).
+    pub airless: bool,
+    /// Whether it is a pack's whose climate says it never snows: its mornings have no frost either (fx_light.rs).
+    pub frostless: bool,
+    /// Whether it is one on whose high ground no snow lies (high_ground.rs).
+    pub bare_peaks: bool,
+    /// The game tick something of a world event was last heard to land at (happenings_ui.rs).
+    pub happening_heard: u32,
     pub props: Vec<Prop>,
     pub show_props: bool,
     /// The clear view (Shift+X, the port's own): trees and scenic trees are not drawn (`scenery_hidden`); buildings,
@@ -681,6 +723,8 @@ pub struct App {
     /// The terrain came from outside the hole tool (demo course, saved terrain, scripted edits): its painted tee and green
     /// pairs become holes at the next course sync.
     pub adopt_holes: bool,
+    /// The ready-made course the next new game starts on (ready_ui.rs).
+    pub ready_next: Option<Box<SaveGame>>,
     /// The Second course extra (sg_core::second): the hole panel's A/B switch is on Course B, so the hole tools and the hole
     /// reports work on it (`App::hole_b`). Not saved: a loaded game starts on Course A.
     pub hole_b_view: bool,
@@ -718,7 +762,10 @@ pub struct App {
     pub noise: Noise,
     /// This game's deal of properties to offer slots, and the slot each property is in.
     pub offer: [Slot; 16],
-    pub slot_of: [usize; 16],
+    pub slot_of: [usize; sg_core::data::PROPERTY_SLOTS],
+    /// The deals of the properties packs added (slots 16 and up), beside the exe's sixteen: which offer slot's price and
+    /// ground each comes with, from a deal of its own (`deal_worlds`).
+    pub world_offer: [Slot; 16],
     /// The land of the current game, when it was generated (None for the demo course or a loaded course file).
     pub land: Option<Land>,
     /// Course staff, the tile flags they work on (weeds), what they know of each golfer, and the game tick that drives them.
@@ -826,12 +873,18 @@ pub struct App {
     pub popup: Option<crate::popup_ui::Popup>,
     /// The content packs found and loaded (docs/MODDING.md), for Preferences > Content.
     pub content: crate::content::ContentState,
+    /// The expansion's download (expansion.rs).
+    pub expansion: crate::expansion::State,
+    /// The World Tour's page (tour_ui.rs).
+    pub tour: crate::tour_ui::State,
     /// Preferences > Keyboard controls (keys_ui.rs): the page shown and the screen to go back to.
     pub keys_page: usize,
     pub keys_back: Screen,
     /// The Preferences boxes to go back to (prefs_ui.rs): a box, screen or search opened from Preferences or one of its
     /// boxes returns to it when done.
     pub prefs_stack: Vec<crate::popup_ui::PopupKind>,
+    /// The desktop window is full screen (main.rs keeps it; the Options page shows it).
+    pub full_screen: bool,
     /// The OpenSGolf extras' state (extras.rs).
     pub xs: crate::extras::State,
     /// Quick save and load, the comfort pauses and the staff areas (comfort.rs).
@@ -882,6 +935,8 @@ pub struct App {
     pub title_mo: Image,
     /// The highlight art split per title menu button (0..5) and for the logo (6).
     pub title_mo_parts: Vec<crate::ui::Image>,
+    /// An expansion's own title screen (title_pack.rs), drawn in place of the game's.
+    pub title_pack: Option<crate::title_pack::TitlePack>,
     /// The swap palettes golfers are recoloured from, the palettes composed so far and the recoloured frames (sprite, frame,
     /// outfit), dropped wholesale when the cache grows large.
     pub swaps: sg_core::bodies::Swaps,
@@ -897,7 +952,7 @@ pub struct App {
     pub tool_tiles: [Image; 4],
     /// The rocks the frame stands along water banks (cliffs01.pcx, cut by 0x445970; see wild_ui's bank rocks).
     pub cliffs: Image,
-    /// The waterfalls are drawn on their steps (wild_ui.rs `fitted_falls`), and the bank rocks stand clear of them.
+    /// The waterfalls are drawn on their steps (wild_ui.rs `falls_fit`), and the bank rocks stand clear of them.
     pub falls_fitted: bool,
     pub world_base: Image,
     /// The main screen's course badge and rating pills (Interface/courseinfo.pcx with its alpha sheet).
@@ -1050,6 +1105,8 @@ pub struct App {
     pub sound_log: bool,
     pub music_on: bool,
     pub ambience: i32,
+    /// The property whose own sounds the ambience and the M key's music were started from (`follow_world_sounds`).
+    pub sounds_of: Option<String>,
     /// The title tune (slot 0x80) while it plays, and whether the last frame was on the title screens (None: not yet known).
     pub title_music: i32,
     pub music_screen: Option<bool>,
@@ -1104,7 +1161,7 @@ impl App {
         let noise = Noise::new(&mut exe_rng);
         let offer = land::deal_offer(&mut exe_rng, false);
         let slot_of = slots_of(&offer);
-        App {
+        let mut app = App {
             game_dir,
             theme: 0,
             seed: 7,
@@ -1125,7 +1182,7 @@ impl App {
             wall_batches: Vec::new(),
             high_batches: Vec::new(),
             behind: Default::default(),
-            high_snow: None,
+            high_art: None,
             high_ground_on: false,
             beyond: Default::default(),
             last_report: String::new(),
@@ -1144,6 +1201,15 @@ impl App {
             unreadable_said: false,
             unreadable_at: 0.0,
             pack_art: HashMap::new(),
+            pack_glow: HashMap::new(),
+            panel_world: 0,
+            molten: false,
+            foggy: false,
+            frozen: false,
+            airless: false,
+            frostless: false,
+            bare_peaks: false,
+            happening_heard: 0,
             props: Vec::new(),
             show_props: true,
             hide_scenery: false,
@@ -1152,6 +1218,7 @@ impl App {
             course: Course::default(),
             hole_numbers: Vec::new(),
             adopt_holes: true,
+            ready_next: None,
             hole_b_view: false,
             plan_made_on: None,
             keep_plan_on_load: false,
@@ -1169,6 +1236,7 @@ impl App {
             noise,
             offer,
             slot_of,
+            world_offer: [Slot { property: 0, acres: 0 }; 16],
             land: None,
             employees: Vec::new(),
             staff_tiles: TileState::new(0, 0),
@@ -1203,9 +1271,12 @@ impl App {
             float_next: 0,
             popup: None,
             content: Default::default(),
+            expansion: Default::default(),
+            tour: Default::default(),
             keys_page: 0,
             keys_back: Screen::Play,
             prefs_stack: Vec::new(),
+            full_screen: false,
             xs: Default::default(),
             comfort: Default::default(),
             support: Default::default(),
@@ -1259,6 +1330,7 @@ impl App {
             title_un: Image::default(),
             title_mo: Image::default(),
             title_mo_parts: Vec::new(),
+            title_pack: None,
             swaps: Default::default(),
             outfit_pals: HashMap::new(),
             outfit_tex: HashMap::new(),
@@ -1352,6 +1424,7 @@ impl App {
             sound_log: false,
             music_on: false,
             ambience: -1,
+            sounds_of: None,
             title_music: -1,
             music_screen: None,
             jingle: None,
@@ -1365,7 +1438,9 @@ impl App {
             exe_frame: 0,
             sprouts: HashMap::new(),
             sprout_tick: 0,
-        }
+        };
+        app.deal_worlds(false);
+        app
     }
 
     /// Counts the exe's frames that have passed since the last drawn frame (exe_steps), for the per-frame delays and blinks.
@@ -1542,9 +1617,14 @@ impl App {
     /// of the painting tune: a counter that only ever counts up (0x5a9cdc) picks one of 36 notes (the table at 0x4c2fa4,
     /// "Jesu, Joy of Man's Desiring"), `(note - 5) * 100` cents, at volume sy / 12 + 50. EXACT.
     fn slot_play(&mut self, slot: i32, at: Option<(f32, f32)>, delay_ms: u32, tune: bool) -> i32 {
+        let Some(file) = sg_core::sounds::slot_file(slot) else { return -1 };
+        self.file_play(slot, file, at, delay_ms, tune)
+    }
+
+    /// `slot_play` with the file named: a sound that is not one of the exe's has a slot number past them.
+    fn file_play(&mut self, slot: i32, file: &str, at: Option<(f32, f32)>, delay_ms: u32, tune: bool) -> i32 {
         const TUNE: [i8; 36] =
             [0, 2, 4, 7, 5, 5, 9, 7, 7, 12, 11, 12, 7, 4, 0, 2, 4, 5, 7, 9, 7, 5, 4, 2, 4, 0, -1, 0, 2, -5, -1, 2, 5, 4, 2, 4];
-        let Some(file) = sg_core::sounds::slot_file(slot) else { return -1 };
         let (sx, sy, gain) = match at {
             // in the walk camera a sound is placed by where it is from the eye, not by the overhead view (which is not
             // shown and stays where it was): heard within the distance the overhead view spans, panned by its bearing
@@ -1613,6 +1693,9 @@ impl App {
             }
         }
         let title = self.on_title();
+        if !title {
+            self.follow_world_sounds();
+        }
         if self.music_screen == Some(title) {
             return;
         }
@@ -1667,12 +1750,33 @@ impl App {
     pub fn on_title(&self) -> bool {
         matches!(
             self.screen,
-            Screen::Menu | Screen::Scenarios | Screen::Difficulty | Screen::Property | Screen::Themes | Screen::Credits
+            Screen::Menu | Screen::Scenarios | Screen::Difficulty | Screen::Property | Screen::Themes | Screen::Credits | Screen::Tour
         ) || (self.screen == Screen::Files && !self.title.over_game())
             // the support box over the title menu (support.rs)
             || self.popup_over_title()
             // Mods... from the title menu (content.rs)
             || (self.screen == Screen::Content && self.content.from_title)
+    }
+
+    /// The course in play now stands on a property with sounds of its own (a world pack's), or no longer does: the ambience
+    /// and the M key's music change to that place's.
+    fn follow_world_sounds(&mut self) {
+        let Some(m) = self.mixer.clone() else { return };
+        let world = m.world();
+        if self.sounds_of == world {
+            return;
+        }
+        self.sounds_of = world;
+        if self.ambience >= 0 {
+            m.fade_out(self.ambience, 1000);
+            self.ambience = -1;
+            self.start_ambience();
+        }
+        if self.music_on {
+            self.toggle_music();
+            self.music_idx = 0;
+            self.toggle_music();
+        }
     }
 
     pub fn start_ambience(&mut self) {
@@ -1734,6 +1838,15 @@ impl App {
     pub(crate) fn open_water_texture(&mut self, g: &mut Gfx) -> Option<TextureId> {
         let water = self.catalog.pick(sg_core::terrain::TT_WATER_SHALLOW as i32, 0, 0).cloned()?;
         self.texture_for(g, &water)
+    }
+
+    /// The theme's plain middle-depth and deep water (Beyond your land's, by its depth).
+    pub(crate) fn deeper_water_textures(&mut self, g: &mut Gfx) -> [Option<TextureId>; 2] {
+        [1, 2].map(|depth| {
+            let ty = sg_core::terrain::plain_texture_type(&self.terrain, sg_core::land::T_WATER as i32, depth);
+            let water = self.catalog.pick(ty, 0, 0).cloned()?;
+            self.texture_for(g, &water)
+        })
     }
 
     /// The Shore corners extra's picture of a water tile (`sg_core::terrain::shore_picture`) for a set and `shore_mask`,
@@ -1818,6 +1931,8 @@ impl App {
         let mut edge: BTreeMap<usize, (TextureId, Vec<Vert>)> = BTreeMap::new();
         // the Curved ground extra: the tiles with a border in them, from pictures of their own
         let curved = self.curved_tiles(g);
+        // and the hills behind the water, for its reflections (fx_hills.rs)
+        self.fx_hills_begin();
         for y in 0..self.terrain.h {
             for x in 0..self.terrain.w {
                 tris.clear();
@@ -1854,7 +1969,9 @@ impl App {
                         let key = *order.entry(Some(wet.tex)).or_insert(next);
                         edge.entry(key).or_insert_with(|| (wet.tex, Vec::new())).1.extend(on(wet, 0.5));
                     }
-                    map.entry(key).or_insert_with(|| (cell.ground.tex, Vec::new())).1.extend(on(&cell.ground, 0.0));
+                    let ground = on(&cell.ground, 0.0);
+                    self.fx_hills_tile(x, y, cell.ground.tex, &ground);
+                    map.entry(key).or_insert_with(|| (cell.ground.tex, Vec::new())).1.extend(ground);
                     continue;
                 }
                 for t in &tris {
@@ -1868,10 +1985,13 @@ impl App {
                     let key = *order.entry(tex).or_insert(next);
                     let m = if fx_water && crate::fx::is_water_tex(t.tex_type) { &mut water } else { &mut map };
                     let e = m.entry(key).or_insert_with(|| (tex.unwrap_or(g.white), Vec::new()));
-                    e.1.extend(t.v.iter().map(Self::to_vert));
+                    let v = t.v.each_ref().map(Self::to_vert);
+                    e.1.extend(v);
+                    self.fx_hills_tile(x, y, tex.unwrap_or(g.white), &v);
                 }
             }
         }
+        self.fx_hills_end();
         self.batches = Self::upload(g, map);
         if crate::fx::active() || self.fx.has_water() {
             let water = Self::upload(g, water);
@@ -2076,7 +2196,101 @@ impl App {
                 });
             }
         }
+        self.level_calm_sea(&mut out);
         self.terrain.tile_corner = out;
+    }
+
+    /// The open sea round a pack's own island lies without steps: the hills the sea was laid over stay under it, and each
+    /// tile at its own level (above) left dark lines across the water. The open sea lies at its lowest tile's level, and
+    /// meets the shore's water at that water's own.
+    fn level_calm_sea(&self, corners: &mut [[i8; 4]]) {
+        let (w, h) = (self.terrain.w, self.terrain.h);
+        let calm: Vec<bool> = (0..w * h).map(|i| self.calm_sea(i % w, i / w)).collect();
+        let was = corners.to_vec();
+        let Some(sea) = (0..was.len()).filter(|&i| calm[i]).map(|i| was[i][0]).min() else { return };
+        for (i, tile) in corners.iter_mut().enumerate().filter(|(i, _)| calm[*i]) {
+            let (a, b) = (i as i32 % w, i as i32 / w);
+            for (k, level) in tile.iter_mut().enumerate() {
+                let (x, y) = (a + k as i32 % 2, b + k as i32 / 2);
+                let shore = [(-1, -1), (0, -1), (-1, 0), (0, 0)]
+                    .into_iter()
+                    .map(|(dx, dy)| (x + dx, y + dy))
+                    .filter(|&(x, y)| self.terrain.inside(x, y))
+                    .map(|(x, y)| (y * w + x) as usize)
+                    .filter(|&j| !calm[j])
+                    .map(|j| was[j][0])
+                    .min();
+                *level = shore.unwrap_or(sea);
+            }
+        }
+    }
+
+    /// The level of a corner of the map as the land past the property meets it (beyond.rs): the owned tiles' own there (a
+    /// tile's corners can lie off the shared one, as the sea's do, and left a gap to see through between it and the water
+    /// outside), the water's first.
+    pub(crate) fn edge_level(&self, x: i32, y: i32) -> f32 {
+        let (mut water, mut dry) = (None::<i32>, None::<i32>);
+        for (dx, dy, c) in [(-1, -1, 3), (0, -1, 2), (-1, 0, 1), (0, 0, 0)] {
+            let (tx, ty) = (x + dx, y + dy);
+            if self.terrain.inside(tx, ty) && self.terrain.type_at(tx, ty) != 20 {
+                let l = self.terrain.tile_levels(tx, ty)[c];
+                if self.terrain.type_at(tx, ty) == 17 {
+                    water = Some(water.map_or(l, |v| v.min(l)));
+                } else {
+                    dry = Some(dry.map_or(l, |v| v.max(l)));
+                }
+            }
+        }
+        water.or(dry).unwrap_or_else(|| self.terrain.corner_at(x, y)) as f32
+    }
+
+    /// With the blurred land past the property: a face where a tile's edge stands off that land, beside a stream or a
+    /// flattened tile at the edge, which left a hole to see through. The retaining wall's picture, as on the land side.
+    fn build_land_end_walls(&mut self, g: &mut Gfx) {
+        let Some(tex) = self.theme_texture(g, "RetainWallA.bmp") else { return };
+        let t = &self.terrain;
+        let view = ((self.rot / 90.0).round() as i32).rem_euclid(4);
+        let odd = (view & 1) as usize;
+        let (ox, oz) = (-t.w as f32 * TILE_SIZE * 0.5, -t.h as f32 * TILE_SIZE * 0.5);
+        // (neighbour step, the views that see the side from outside, its normals, its two corners as tile_levels numbers them)
+        type Side = ((i32, i32), [i32; 2], usize, [usize; 2]);
+        const SIDES: [Side; 4] =
+            [((0, -1), [1, 2], 0, [0, 1]), ((0, 1), [0, 3], 1, [2, 3]), ((-1, 0), [0, 1], 2, [0, 2]), ((1, 0), [2, 3], 3, [1, 3])];
+        let mut batch = Vec::new();
+        for ty in 0..t.h {
+            for tx in 0..t.w {
+                if t.type_at(tx, ty) == 20 {
+                    continue;
+                }
+                let l = t.tile_levels(tx, ty);
+                for ((dx, dy), views, normal, ends) in SIDES {
+                    let (nx, ny) = (tx + dx, ty + dy);
+                    if t.inside(nx, ny) && t.type_at(nx, ny) != 20 {
+                        continue;
+                    }
+                    let at = ends.map(|k| (tx + k as i32 % 2, ty + k as i32 / 2));
+                    let own = ends.map(|k| l[k] as f32);
+                    let past = at.map(|(x, y)| self.edge_level(x, y));
+                    let over = own[0] - past[0] + own[1] - past[1];
+                    // (seen from outside where the tile stands higher, from its own side where the land past it does)
+                    if over == 0.0 || views.contains(&view) != (over > 0.0) {
+                        continue;
+                    }
+                    let vert = |e: usize, level: f32, v: f32| {
+                        let (x, z) = (ox + at[e].0 as f32 * TILE_SIZE, oz + at[e].1 as f32 * TILE_SIZE);
+                        let mut q = Vert::new(x, level * sg_core::terrain::HEIGHT_STEP, z, e as f32, v);
+                        q.normal = EDGE_NORMALS[normal][odd];
+                        q
+                    };
+                    let (top, foot) = if over > 0.0 { (own, past) } else { (past, own) };
+                    let (a, b, c, d) = (vert(0, top[0], 0.0), vert(1, top[1], 0.0), vert(0, foot[0], 1.0), vert(1, foot[1], 1.0));
+                    batch.extend_from_slice(&[a, c, d, a, d, b]);
+                }
+            }
+        }
+        if !batch.is_empty() {
+            self.wall_batches.push(Batch { tex, mesh: g.mesh(&batch) });
+        }
     }
 
     /// Retaining walls (Terrain.dll 0x1000f7f0, drawn with every tile). golf.exe sets them where the ground steps (0x449540): a
@@ -2130,6 +2344,10 @@ impl App {
                     if !t.wall_at(tx, ty, dir as i32) || !t.inside(na, nb) || !views.contains(&view) || step_curves(t, (tx, ty), (na, nb)) {
                         continue;
                     }
+                    // (the open sea round a pack's island has no steps: level_calm_sea)
+                    if t.type_at(tx, ty) == 17 && t.type_at(na, nb) == 17 && (self.calm_sea(tx, ty) || self.calm_sea(na, nb)) {
+                        continue;
+                    }
                     let (own, theirs) = (t.patch_heights(tx, ty), t.patch_heights(na, nb));
                     let n = EDGE_NORMALS[*normal][odd];
                     // the neighbour's vertex on the same spot: across a north or south side the other row, else the other column
@@ -2152,7 +2370,23 @@ impl App {
                         })
                         .collect();
                     let out = if t.type_at(tx, ty) == 17 { &mut on_water } else { &mut on_ground };
-                    out.extend_from_slice(&[q[0], p[0], p[1], q[0], p[1], q[1], q[1], p[1], p[2], q[1], p[2], q[2]]);
+                    // a step taller than any of the original's (a Giant map) repeats the picture's middle down it
+                    // (between the grass at its top and foot, which hangs lower on the water's)
+                    let body = if t.type_at(tx, ty) == 17 { (0.28, 0.8) } else { (0.1, 0.8) };
+                    let tall = p.iter().zip(&q).map(|(p, q)| (q.pos[1] - p.pos[1]).abs()).fold(0.0, f32::max);
+                    for (a, b, va, vb) in sg_core::terrain::face_pieces(tall, EXE_FACE, body) {
+                        let row = |s: f32, v: f32| -> Vec<Vert> {
+                            let down = |(p, q): (&Vert, &Vert)| {
+                                let mut o = *q;
+                                o.pos[1] += (p.pos[1] - q.pos[1]) * s;
+                                o.uv[1] = v;
+                                o
+                            };
+                            p.iter().zip(&q).map(down).collect()
+                        };
+                        let (q, p) = (row(a, va), row(b, vb));
+                        out.extend_from_slice(&[q[0], p[0], p[1], q[0], p[1], q[1], q[1], p[1], p[2], q[1], p[2], q[2]]);
+                    }
                 }
             }
         }
@@ -2171,9 +2405,10 @@ impl App {
     /// and 3, -x in views 0 and 1, +x in views 2 and 3, the view being the camera's quarter turns. Each side's normal comes
     /// from a table at 0x10063c40, one of two by the view's parity, and is not unit length (OpenGL does not normalise it).
     /// The map's own border has no neighbour, so no cliff. Built for the current view: a quarter turn rebuilds the batches.
-    /// With the Beyond your land line's blurred land (beyond.rs) the land goes on past the property, so there is no cliff.
+    /// With the Outside your land line's blurred land (beyond.rs) the land goes on past the property, so there is no cliff.
     fn build_edge_walls(&mut self, g: &mut Gfx) {
         if crate::extras::land_beyond() {
+            self.build_land_end_walls(g);
             return;
         }
         let Some(tex) = self.theme_texture(g, "strata.bmp") else { return };
@@ -2223,11 +2458,15 @@ impl App {
                         _ => (l[1], l[3]),
                     };
                     // the bitmaps are bottom-up in OpenGL, so v 1 is the picture's top row (the port's images are top-down)
-                    let top0 = vn(x0, y0, z0, 0.0, 0.0);
-                    let bot0 = vn(x0, BOTTOM, z0, 0.0, 1.0);
-                    let bot1 = vn(x1, BOTTOM, z1, 1.0, 1.0);
-                    let top1 = vn(x1, y1, z1, 1.0, 0.0);
-                    batch.extend_from_slice(&[top0, bot0, bot1, top0, bot1, top1]);
+                    // (repeated down a cliff taller than any of the original's, as the retaining walls are)
+                    for (a, b, va, vb) in sg_core::terrain::face_pieces(y0.max(y1) - BOTTOM, EXE_FACE - BOTTOM, (0.28, 0.95)) {
+                        let at = |y: f32, s: f32| y + (BOTTOM - y) * s;
+                        let top0 = vn(x0, at(y0, a), z0, 0.0, va);
+                        let bot0 = vn(x0, at(y0, b), z0, 0.0, vb);
+                        let bot1 = vn(x1, at(y1, b), z1, 1.0, vb);
+                        let top1 = vn(x1, at(y1, a), z1, 1.0, va);
+                        batch.extend_from_slice(&[top0, bot0, bot1, top0, bot1, top1]);
+                    }
                 }
             }
         }
@@ -2244,7 +2483,12 @@ impl App {
         }
         let path = self.game_path(&format!("Flics/{rel}"));
         let pal_path = pal.map(|p| self.game_path(&format!("Flics/{p}")));
-        let r = match load_sprite(&path, shadow, pal_path.as_deref()) {
+        // a world's own event, celebrity, scenery or building (sg_core::happenings, worldcelebs, decor, facilities) has no
+        // original behind it: a pack's sheet and
+        // its .json say it all (a pack's other art too, where the game folder is the demo's, which lacks much of the original's)
+        let own = (rel.starts_with("Events/") || !path.exists()) && sg_core::vfs::art(&path).is_some_and(|a| a.sheet);
+        let loaded = if own { Ok(sg_core::sprites::Sprite::blank(shadow)) } else { load_sprite(&path, shadow, pal_path.as_deref()) };
+        let r = match loaded {
             Ok(s) => {
                 let s = self.pack_sheet(&path, pal_path.as_deref(), s);
                 let n = s.frames.len();
@@ -2253,7 +2497,7 @@ impl App {
                         self.hd.sprites.insert(self.sprites.len(), h);
                     }
                 }
-                self.sprites.push(GlSprite { s, tex: vec![None; n] });
+                self.sprites.push(GlSprite { s, tex: vec![None; n], world: sg_core::vfs::from_world(&path) });
                 Some(self.sprites.len() - 1)
             }
             Err(e) => {
@@ -2261,8 +2505,9 @@ impl App {
                     // (many objects simply have no shadow file, so those are not said)
                     crate::bugreport::warn(&format!("sprite: {e}"));
                     // a whole copy reads every one: a file it cannot is missing or damaged (the free set's art is the
-                    // game's own and is not counted)
-                    if !self.on_free_set() && !self.unreadable.iter().any(|f| f == rel) {
+                    // game's own and is not counted, nor a world's celebrity whose pack is away: resident_sprites)
+                    let worlds = rel.strip_prefix("Celebs/").is_some_and(|f| !sg_core::celebs::TYPES.iter().any(|t| f.starts_with(t)));
+                    if !worlds && !self.on_free_set() && !self.unreadable.iter().any(|f| f == rel) {
                         self.unreadable.push(rel.to_string());
                         self.unreadable_at = self.clock;
                     }
@@ -2589,6 +2834,10 @@ impl App {
 
     /// A locked building's message: the original's `key`, or with the What unlocks it extra the holes that open it.
     pub fn locked_text(&self, kind: i32, key: &'static str) -> String {
+        if crate::extras::unlock_info() && facilities::is_facility(kind) {
+            let (what, need) = (land::building_name(kind), facilities::holes_needed(kind));
+            return trf("STR_UNLOCK_AT_HOLES", &[("WHAT", &what), ("NEED", &need), ("HAVE", &self.hole_numbers.len())]);
+        }
         if crate::extras::unlock_info() && (6..=17).contains(&kind) {
             let have = self.hole_numbers.len();
             if let Some(need) = (have + 1..=36).find(|&n| land::unlocked_kinds(n, false) > kind) {
@@ -2597,6 +2846,11 @@ impl App {
             }
         }
         tr(key).to_string()
+    }
+
+    /// Whether the course's property offers the golf academy and the mini golf (sg_core::facilities).
+    pub fn facilities_offered(&self) -> bool {
+        facilities::offered(self.land.as_ref().map(|l| l.slot.property))
     }
 
     pub fn build_available(&self, kind: usize) -> bool {
@@ -2611,6 +2865,9 @@ impl App {
         if k == land::K_HOME_SITE && self.club.homesite_demand < 1 && !self.econ.sandbox && !self.club.extras.unlock_all && !self.econ.free
         {
             return false;
+        }
+        if facilities::is_facility(k) {
+            return self.facilities_offered() && facilities::open(k, self.unlocked(), self.hole_numbers.len());
         }
         OFFERED_KINDS.contains(&k) && (k <= 5 || k == land::K_WILLOW || k == land::K_BRIDGE || k < self.unlocked())
     }
@@ -2660,13 +2917,15 @@ impl App {
             }
         }
         self.load_staff_sprites();
-        self.adopt_holes = true;
+        // (a ready-made course brings its own record of its holes)
+        self.adopt_holes = self.ready_next.is_none();
         self.golfer_clips.clear();
         let roster = std::mem::take(&mut self.club.roster);
         let stories = std::mem::take(&mut self.club.stories);
         let celebrities = std::mem::take(&mut self.club.celebrities);
         let pros = std::mem::take(&mut self.club.pros);
         let pack = self.pack_folder();
+        let held = self.club.world_records();
         self.club = Club::new(if roster.is_empty() { sg_core::roster::load(&self.game_dir, &pack) } else { roster });
         self.club.stories = stories;
         self.club.celebrities = celebrities;
@@ -2684,6 +2943,10 @@ impl App {
                 .unwrap_or(0)
         };
         self.club.new_game(&mut self.exe_rng);
+        // a world pack's own people (sg_core::worldfolk)
+        let world = self.land.as_ref().and_then(|l| sg_core::data::world_at(l.slot.property)).map(|w| w.id.clone());
+        let dir = self.game_dir.clone();
+        self.club.settle(world.as_deref(), &held, || sg_core::roster::load(&dir, &pack));
         self.course = Course::default();
         self.staff_golfers.clear();
         // what was showing of the old course: its floating money, a golfer's card, the shot analysis
@@ -2705,6 +2968,18 @@ impl App {
 
     pub fn load_theme(&mut self, g: &mut Gfx, theme: usize) -> bool {
         let dir = self.game_path(&format!("Data/Textures/{}", THEMES[theme]));
+        let world = self.land.as_ref().map(|l| l.slot.property).filter(|&p| p >= 16).unwrap_or(0);
+        if world != self.panel_world {
+            self.panel_world = world;
+            let mut art = std::mem::take(&mut self.panel_art);
+            art.reload_sheets(g, self);
+            self.panel_art = art;
+        }
+        let own = self.land.as_ref().and_then(|l| sg_core::data::world_at(l.slot.property));
+        (self.molten, self.foggy, self.frozen, self.airless) =
+            own.map_or((false, false, false, false), |w| (w.molten, w.foggy, w.frozen, w.airless));
+        self.bare_peaks = own.is_some_and(|w| w.bare_peaks);
+        self.frostless = own.is_some_and(|w| w.never_snows());
         let cat = match TextureCatalog::load(&dir) {
             Ok(c) => c,
             Err(e) => {
@@ -2714,9 +2989,11 @@ impl App {
         };
         self.clear_batches(g);
         self.curved.forget(g);
+        self.fx.bunkers.forget();
         for t in self.textures.drain().filter_map(|(_, t)| t) {
             g.ctx.delete_texture(t);
         }
+        self.forget_high_art(g);
         self.catalog = cat;
         self.theme = theme;
         sg_core::land::set_name_theme(self.exe_theme());
@@ -2730,15 +3007,17 @@ impl App {
             g.ctx.delete_texture(t);
         }
         self.forget_atlas(g);
+        self.fx.figures.clear();
         self.sprite_index.clear();
         self.beds.forget();
-        self.hd.sprites.clear();
+        self.hd.forget();
         self.pack_art.clear();
+        self.pack_glow.clear();
         self.fx_forget_sprites(g);
         for (_, t) in self.red_tex.drain() {
             g.ctx.delete_texture(t);
         }
-        // and the Beyond your land line's softened trees and ground pictures (beyond.rs)
+        // and the Outside your land line's softened trees and ground pictures (beyond.rs)
         self.forget_beyond(g);
         let lighting = sg_core::fsutil::read_file(self.game_path(&format!("{}Lighting.txt", THEMES[theme])))
             .map(|d| sg_core::terrain::parse_lighting(&sg_core::formats::latin1(&d)))
@@ -3085,6 +3364,7 @@ impl App {
             // the exe holds a sandbox's cash at 10000 units every frame
             self.econ.cash = 10000.0 * Economy::UNIT;
         }
+        self.club.good_times = self.land.as_ref().and_then(|l| sg_core::data::world_at(l.slot.property)).is_some_and(|w| w.good_times);
         self.club.las_vegas = self.land.as_ref().is_some_and(|l| l.slot.property == land::P_LAS_VEGAS);
         self.club.island = self.land.as_ref().map(|l| l.slot.record().coast == 2).unwrap_or(false);
         // every tract bought (docs/FIXES.md 18): the commissioner stops coming (vips.rs `vip_check`), and an approval
@@ -3146,6 +3426,8 @@ impl App {
         self.club.course_theme = self.exe_theme();
         // where the course is, for the Weather that matters extra (sg_core::weather; unused while it is off)
         self.club.place = self.weather_place();
+        // and its world events (happenings_ui.rs)
+        self.happenings_before_tick();
         self.pro_round_tick();
         // what the screen hands the simulation before the tick (logged, and a replay's from the log: replay.rs)
         let flags = self.tick_flags();
@@ -3197,6 +3479,7 @@ impl App {
         sg_core::ratings::pass(&mut self.club, self.difficulty);
         self.pro_after_tick();
         self.board_tick();
+        self.medal_page_due();
         // the month's history entry (the year-end report reads it): written at each charge and again at every month start
         // (the main frame's tick & 0x3ff == 0 block, 0x40f5c0); on Medium and Expert the charge interval (341, 204 ticks)
         // never lands on a month start, so without the second write the year-end slot stayed empty (all zero, in red)
@@ -3217,7 +3500,7 @@ impl App {
                 .objects
                 .iter()
                 .skip(1)
-                .filter(|o| (6..=14).contains(&o.kind) && o.flags & 0x40 == 0)
+                .filter(|o| facilities::needs_path(o.kind) && o.flags & 0x40 == 0)
                 .map(|o| (land::building_name(o.kind).to_string(), (o.a * 1024 + 1024, o.b * 1024 + 1024)))
                 .collect();
             for (name, at) in cut {
@@ -3242,6 +3525,7 @@ impl App {
         }
         self.wildlife_tick();
         self.tourney_after_tick();
+        self.tour_after_tick();
         self.weeds_from_course();
         let events: Vec<golf::Event> = self.club.out.drain(..).collect();
         for e in events {
@@ -3326,7 +3610,11 @@ impl App {
                     // test hook: SG_THOUGHTS=1 prints every golfer thought as it is raised, with the golfer's mood
                     if std::env::var_os("SG_THOUGHTS").is_some() {
                         let line = self.club.thought(&self.course, id, arg & 0x3fff, g);
-                        println!("thought golfer {g} type {id:#x} arg {arg} mood {}: {}", self.club.g[g].mood, line.text);
+                        let (x, y) = (self.club.g[g].x as f32 / 1024.0, self.club.g[g].y as f32 / 1024.0);
+                        println!(
+                            "[{:6.1}s] thought golfer {g} at {x:.2},{y:.2} type {id:#x} arg {arg} mood {}: {}",
+                            self.sim_time, self.club.g[g].mood, line.text
+                        );
                     }
                     if crate::extras::people() {
                         self.keep_thought(g, id, arg);
@@ -3463,7 +3751,16 @@ impl App {
         if self.club_on() {
             self.sim_time = to;
         }
-        while self.sim_time < to && self.great_shot.is_none() && !self.comfort.hold {
+        // test hook SG_PLAY_ON=1: a scripted run (`--time`) plays its whole time in one go, so a great shot's photo, which
+        // waits to be drawn, is let go at once instead of standing in the way of the rest
+        let play_on = self.great_shot.is_none() && std::env::var_os("SG_PLAY_ON").is_some();
+        while self.sim_time < to && !self.comfort.hold {
+            if self.great_shot.is_some() {
+                if !play_on {
+                    break;
+                }
+                self.great_shot_release();
+            }
             let t0 = now();
             self.step_game(1.0 / 60.0);
             tick_bench_add(now() - t0);
@@ -3535,6 +3832,8 @@ impl App {
             p.outfit = Some(outfit);
             p.mirror = mirror;
         }
+        // Enhanced graphics only: umbrellas for those out in the rain (fx_umbrella.rs)
+        self.fx_umbrellas_up();
         self.update_staff_props();
         self.update_resident_props();
         self.update_ambient_props();
@@ -3602,13 +3901,22 @@ impl App {
         let _size = sg_core::mapsize::scoped(self.course_size);
         self.offer = land::deal_offer(&mut self.exe_rng, sandbox);
         self.slot_of = slots_of(&self.offer);
+        self.deal_worlds(sandbox);
     }
 
     /// Swaps property `k` with the one in the cheapest slot it may hold (0 for Parkland, else 1).
     pub fn cheap_slot(&mut self, k: usize) {
-        let to = if sg_core::data::properties()[k].theme == 0 { 0 } else { 1 };
+        // test hook: SG_SLOT=n (0 to 15) deals the scripted start's property with that slot's acres and price instead
+        let to = std::env::var("SG_SLOT").ok().and_then(|n| n.parse::<usize>().ok()).filter(|&n| n < 16);
+        let to = to.unwrap_or(if sg_core::data::properties()[k].theme == 0 { 0 } else { 1 });
         let from = self.slot_of[k];
         if from == to {
+            return;
+        }
+        if k >= 16 {
+            let _size = sg_core::mapsize::scoped(self.course_size);
+            self.slot_of[k] = to;
+            self.world_offer[k - 16] = Slot { property: k, acres: land::slot_acres(to as i32, k, self.econ.sandbox) };
             return;
         }
         let other = self.offer[to].property;
@@ -3616,7 +3924,16 @@ impl App {
         let _size = sg_core::mapsize::scoped(self.course_size);
         self.offer[to] = Slot { property: k, acres: land::slot_acres(to as i32, k, sandbox) };
         self.offer[from] = Slot { property: other, acres: land::slot_acres(from as i32, other, sandbox) };
-        self.slot_of = slots_of(&self.offer);
+        self.slot_of[..16].copy_from_slice(&slots_of(&self.offer)[..16]);
+    }
+
+    /// The deal of property `k` in this game's offer: its acres (`slot_of` has its price's slot).
+    fn deal_of(&self, k: usize) -> Slot {
+        if k < 16 {
+            self.offer[self.slot_of[k]]
+        } else {
+            self.world_offer[k - 16]
+        }
     }
 
     /// Acres and price (in money) of a property in this game's offer. On a larger course size the price grows with the map's
@@ -3627,7 +3944,7 @@ impl App {
         // the Hardcore extra's dearer land (nothing when it is off): the game's own extras when the club moves (F6), else
         // the next new game's
         let extras = if self.world_move { self.club.extras } else { self.extras_next };
-        (self.offer[slot].acres, extras.land(price as f64) as i32)
+        (self.deal_of(prop_idx).acres, extras.land(price as f64) as i32)
     }
 
     pub fn start_game(&mut self, g: &mut Gfx, prop_idx: usize, sandbox: bool) {
@@ -3643,7 +3960,11 @@ impl App {
         if self.course_id.is_none() {
             self.course_id = Some(self.exe_rng.below(0xffff));
         }
-        let (acres, price) = self.offer_for(prop_idx);
+        if self.ready_next.is_some() {
+            // a ready-made course is on a map of the original's size, and so are its price and the funds
+            self.course_size = sg_core::mapsize::ORIGINAL;
+        }
+        let (mut acres, price) = self.offer_for(prop_idx);
         // the map in play takes the chosen course size (sg_core::mapsize; the original's 50 x 50 by default)
         sg_core::mapsize::set(self.course_size);
         self.econ.sandbox = sandbox;
@@ -3665,10 +3986,19 @@ impl App {
             self.econ.start_cash = (self.econ.start_cash / 2.0).round();
         }
         let slot_index = self.slot_of[prop_idx];
-        let land = land::generate(slot_index, self.offer[slot_index], self.difficulty, sandbox, &mut self.exe_rng, &self.noise);
+        let mut land = land::generate(slot_index, self.deal_of(prop_idx), self.difficulty, sandbox, &mut self.exe_rng, &self.noise);
         self.terrain = land.to_terrain();
+        if let Some((s, l)) = self.ready_next.as_mut().and_then(|s| s.land.take().map(|l| (s, l))) {
+            land = l;
+            land.slot.property = prop_idx;
+            acres = land.slot.acres;
+            land.mark_upgrade_rings();
+            self.terrain = std::mem::take(&mut s.terrain);
+            land.green_looks_to(&mut self.terrain);
+        }
         self.land = Some(land);
         self.course_name = p.course().to_string();
+        self.enter_world();
         self.load_theme(g, p.theme);
         self.club.course_name = self.course_name.clone();
         self.club.course_theme = self.exe_theme();
@@ -3683,6 +4013,9 @@ impl App {
         self.panel = 1;
         self.pstate.alt = false;
         self.reset_staff();
+        if let Some(s) = self.ready_next.take() {
+            self.lay_ready(*s);
+        }
         self.load_story();
         self.reset_clock = true;
         // the game opens on the clubhouse
@@ -3702,6 +4035,7 @@ impl App {
         self.begin_game_scripts();
         // the action log starts again from the new game (replay.rs)
         self.log_restart();
+        self.fx_fireworks_opened();
     }
 
     /// "Return to Main Menu." at the end of a career, the way the exe leaves a game (0x420e0f): the game is saved as
@@ -3816,6 +4150,7 @@ impl App {
         self.load_save_with(g, s, false)?;
         // the action log starts again from the game loaded (replay.rs)
         self.log_restart();
+        self.fx_fireworks_opened();
         Ok(())
     }
 
@@ -3838,6 +4173,11 @@ impl App {
         if let Some(l) = &mut self.land {
             l.mark_upgrade_rings();
             l.green_looks_to(&mut self.terrain);
+            // test hook for stills of a world pack's art (docs/MODDING.md): SG_LAND=ID opens the save's course as if it
+            // stood on that property, which must be of the course's own theme
+            if let Some(p) = std::env::var("SG_LAND").ok().and_then(|id| sg_core::data::property_index(&id)) {
+                l.slot.property = p;
+            }
         }
         self.course_name = s.course_name;
         self.difficulty = s.difficulty;
@@ -3846,7 +4186,7 @@ impl App {
         if self.bought.iter().all(|&y| y < 0) {
             // a game saved before the purchases were kept: its own property, bought in a year not recorded (shown as 2001)
             if let Some(p) = self.land.as_ref().map(|l| l.slot.property) {
-                self.bought = vec![-1; sg_core::data::properties().len()];
+                self.bought = vec![-1; 16.max(p + 1)];
                 if let Some(b) = self.bought.get_mut(p) {
                     *b = 0;
                 }
@@ -3854,8 +4194,10 @@ impl App {
         }
         self.adopt_holes = false;
         self.hole_b_view = false;
+        // (the scratch copy leaves the art of the game in play alone)
+        let world = g.is_some() && self.enter_world();
         match g.as_deref_mut() {
-            Some(g) if keep_art && s.theme == self.theme => {
+            Some(g) if keep_art && !world && s.theme == self.theme => {
                 self.rebuild_batches(g);
                 self.populate_props();
             }
@@ -3873,6 +4215,13 @@ impl App {
             // new game reads them (every game saved by the game itself has them)
             let pack = self.pack_folder();
             self.club.roster = sg_core::roster::load(&self.game_dir, &pack);
+            // and a world's own people move in, as they do there in a new game (a ready-made course)
+            let world = self.land.as_ref().and_then(|l| sg_core::data::world_at(l.slot.property)).map(|w| w.id.clone());
+            self.club.settle(world.as_deref(), &[], Vec::new);
+        }
+        // (the same test hook: with that property's people, as a new game there would have)
+        if let Some(id) = std::env::var("SG_LAND").ok().filter(|_| self.club.regulars.is_empty()) {
+            self.club.settle(Some(&id), &[], Vec::new);
         }
         // (the scratch copy keeps the portraits' heads as saved, which are the live game's)
         if let Some(g) = g.as_deref_mut() {
@@ -3916,6 +4265,7 @@ impl App {
         // the Weather that matters extra's day as the save left it (sg_core::weather; nothing with the extra off)
         self.club.place = self.weather_place();
         self.club.weather_restore();
+        self.club.world = self.land.as_ref().map(|l| l.slot.property);
         self.sim_time = 0.0;
         self.tick_acc = 0.0;
         self.reset_clock = true;
@@ -3950,6 +4300,12 @@ impl App {
         for i in 0..self.club.roster.len() {
             let Some(rel) = self.club.roster[i].portrait.clone() else { continue };
             let female = self.club.roster[i].female();
+            if sg_core::worldfolk::is_world_portrait(&rel) {
+                // (without its pack, or room for it, the person has a stock head)
+                let h = self.art.world_head(g, &rel, female).unwrap_or((i % 19) as u8);
+                self.club.roster[i].head = Some(h);
+                continue;
+            }
             if let Some(h) = self.art.portrait_head(g, &self.game_path(&rel), female) {
                 self.club.roster[i].head = Some(h);
             }
@@ -4024,6 +4380,7 @@ impl App {
         }
         self.club.celebrities = celebs;
         self.club.pros = pros;
+        self.club.settle_tables();
         // last week's weekly challenge winner joins the tournament fields (mp/champion.rs)
         #[cfg(feature = "multiplayer")]
         self.apply_champion();
@@ -5042,6 +5399,8 @@ impl App {
         self.turned(quarters as f32 * 90.0);
         // the sand traps' pictures turn with the view (Terrain.dll's phase)
         self.dirty |= self.terrain.ty.contains(&7);
+        // the hills mirrored in the water are laid out for the side the view is from (fx_hills.rs)
+        self.dirty |= self.fx_hills_wanted();
         // so does the cliff round the property (only the sides facing the camera are built)
         self.dirty |= self.terrain.ty.contains(&20);
         // the flower beds pick their pieces by how their neighbours lie on the screen (decor::flower_bed), and landmark 3
@@ -5057,6 +5416,10 @@ impl App {
     pub fn welcome_text(&self) -> String {
         let n = &self.course_name;
         let k = (self.econ.cash / Economy::UNIT) as i64 * 100 / 1000;
+        // (the port's own words for a world's ready-made course, which has its holes)
+        if self.xs.kept.ready {
+            return trf("STR_WELCOME_READY_MADE", &[("COURSE", &n), ("THOUSANDS", &k)]);
+        }
         match self.exe_theme() {
             1 => trf("STR_WELCOME_DESERT", &[("COURSE", &n), ("THOUSANDS", &k)]),
             2 => trf("STR_WELCOME_TROPICAL", &[("COURSE", &n)]),
@@ -5187,8 +5550,8 @@ pub fn clock_ms() -> u32 {
     (miniquad::date::now() * 1000.0) as u64 as u32
 }
 
-fn slots_of(offer: &[Slot; 16]) -> [usize; 16] {
-    let mut out = [0; 16];
+fn slots_of(offer: &[Slot; 16]) -> [usize; sg_core::data::PROPERTY_SLOTS] {
+    let mut out = [0; sg_core::data::PROPERTY_SLOTS];
     for (i, s) in offer.iter().enumerate() {
         out[s.property] = i;
     }
@@ -5578,6 +5941,9 @@ impl App {
     }
 }
 
+/// The voice slots of a world pack's own celebrities (`App::file_play`), past the exe's: one for each row of the table.
+const OWN_VOICES: i32 = 0x1000;
+
 /// A resident celebrity's colours as the exe composes them (0x46212f): skin and hair from the male swap palettes skin + 1
 /// and hair + 6 (the hair in the hat's entries 60..79), shirt and trousers as a golfer's, the hands always swap 5; the male
 /// swaps for every type. A celebrity record that is missing reads as the first colours.
@@ -5593,22 +5959,38 @@ impl App {
         let tournament = self.club.game & golf::game::TOURNAMENT != 0;
         for i in 0..self.club.residents.len() {
             let r = self.club.residents[i];
-            let name = sg_core::celebs::TYPES[r.kind.clamp(0, 11) as usize];
-            let suffix = match r.state {
-                sg_core::celebs::WALK => "Walk",
-                sg_core::celebs::ACTION => "Char",
-                _ => "SQ",
-            };
-            let frames = self
-                .sprite_for(&format!("Celebs/{name}_{suffix}.flc"), false, None)
-                .map(|s| self.sprites[s].s.frames_per_view)
-                .unwrap_or(1);
+            let frames = self.resident_sprites(&r).0.map(|s| self.sprites[s].s.frames_per_view).unwrap_or(1);
             let voice = self.club.residents[i].step(&mut self.deco_rng, frames, true, self.paused, tournament);
             if let Some(slot) = voice {
                 let (wx, wz) = self.units_to_world(r.world().0, r.world().1);
-                self.slot_sound(slot, wx, wz);
+                // a world pack's own celebrity makes a sound of their own
+                let row = (r.owner - 1).max(0);
+                match self.club.celebrities.get(row as usize).and_then(|c| c.own.as_ref()).and_then(|o| o.sound.clone()) {
+                    Some(file) => self.file_play(OWN_VOICES + row, &file, Some((wx, wz)), 0, false),
+                    None => self.slot_sound_after(slot, Some((wx, wz)), 0),
+                };
             }
         }
+    }
+
+    /// The picture and the shadow of what a resident is doing, and whether the figure is a world pack's own (drawn in its
+    /// own colours). Without the pack's art the original's figure of their stand-in type.
+    fn resident_sprites(&mut self, r: &sg_core::celebs::Actor) -> (Option<usize>, Option<usize>, bool) {
+        let suffix = match r.state {
+            sg_core::celebs::WALK => "Walk",
+            sg_core::celebs::ACTION => "Char",
+            _ => "SQ",
+        };
+        let own = self.club.celebrities.get((r.owner - 1).max(0) as usize).and_then(|c| c.own.as_ref());
+        if let Some(figure) = own.map(|o| o.figure.clone()) {
+            let body = self.sprite_for(&format!("Celebs/{figure}_{suffix}.flc"), false, None);
+            if body.is_some() {
+                return (body, self.sprite_for(&format!("Celebs/{figure}_{suffix}Shadow.flc"), true, None), true);
+            }
+        }
+        let name = sg_core::celebs::TYPES[r.kind.clamp(0, 11) as usize];
+        let body = self.sprite_for(&format!("Celebs/{name}_{suffix}.flc"), false, None);
+        (body, self.sprite_for(&format!("Celebs/{name}_{suffix}Shadow.flc"), true, None), false)
     }
 
     fn update_resident_props(&mut self) {
@@ -5627,21 +6009,14 @@ impl App {
         for pi in 0..self.props.len() {
             let Some(ri) = self.props[pi].resident else { continue };
             let r = self.club.residents[ri];
-            let name = sg_core::celebs::TYPES[r.kind.clamp(0, 11) as usize];
-            let suffix = match r.state {
-                sg_core::celebs::WALK => "Walk",
-                sg_core::celebs::ACTION => "Char",
-                _ => "SQ",
-            };
-            let body = self.sprite_for(&format!("Celebs/{name}_{suffix}.flc"), false, None);
-            let shadow = self.sprite_for(&format!("Celebs/{name}_{suffix}Shadow.flc"), true, None);
+            let (body, shadow, own) = self.resident_sprites(&r);
             let (wx, wz) = self.units_to_world(r.world().0, r.world().1);
             let k = (r.facing & 7) as usize;
             let outfit = resident_outfit(self.club.celebrities.get((r.owner - 1).max(0) as usize));
             let p = &mut self.props[pi];
             // the clips carry the golfers' template palette (blue skin, #141): the exe recolours each resident from its
             // celebrity's colours as it draws it (0x4017d0, palette slot 0x9c + celebrity, composed at 0x46212f)
-            p.outfit = Some(outfit);
+            p.outfit = (!own).then_some(outfit);
             p.hidden = body.is_none() || r.hold >= 128;
             p.body = body;
             p.shadow = shadow;
@@ -5963,6 +6338,13 @@ impl App {
         if !self.terrain.inside(t.0, t.1) {
             return;
         }
+        // a golfer held by the card's Move/Eject comes before everything else a click does
+        if self.golfer_held() {
+            let o = if sg_core::course::inside(t.0, t.1) { self.course.object_at(t.0, t.1) } else { -1 };
+            let clubhouse = o >= 0 && self.course.objects.get(o as usize).is_some_and(|ob| ob.kind == land::K_CLUBHOUSE);
+            self.golfer_put_down(t, clubhouse);
+            return;
+        }
         // a click on the cup green of a hole not yet open opens it, as in the exe
         if self.moving_employee.is_none() && sg_core::course::inside(t.0, t.1) {
             let fl = self.course.flags[sg_core::course::idx(t.0, t.1)];
@@ -6057,6 +6439,48 @@ mod tests {
         a.sync_course();
         a.game_tick = 1;
         a
+    }
+
+    /// The golfer card's Move/Eject: whatever tool is in hand the next click puts the golfer down, on the clubhouse for good;
+    /// on land the club does not own he stays in the hand, and one who has left is let go.
+    #[test]
+    fn a_golfer_held_by_move_eject_takes_the_next_click() {
+        let mut a = building_game();
+        a.screen = Screen::Play;
+        a.course.objects = vec![land::Object { kind: land::K_CLUBHOUSE, a: 3, b: 22, dir: 0, flags: 0x40, sub: 0, val: 0 }];
+        for x in 3..7 {
+            for y in 22..26 {
+                a.course.ty[sg_core::course::idx(x, y)] = sg_core::course::t::BUILDING;
+            }
+        }
+        a.course.ty[sg_core::course::idx(0, 0)] = sg_core::course::t::OUT;
+        a.course.refresh();
+        let click = |a: &mut App, x: i32, y: i32| {
+            let (wx, wz) = a.terrain.tile_centre(x, y);
+            a.course_click(wx, wz);
+        };
+        // throwing a tantrum on the 1st, with the terrain panel's brush in hand
+        a.edit = true;
+        let g = &mut a.club.g[4];
+        (g.hole, g.x, g.y, g.roster) = (1, 20 * 1024 + 512, 20 * 1024 + 512, 5);
+        g.flags |= golf::flag::LEAVING;
+        a.hold_golfer(4);
+        assert!(a.golfer_held() && a.toast.contains("clubhouse"), "{}", a.toast);
+        click(&mut a, 0, 0);
+        assert!(a.golfer_held(), "not on land the club does not own");
+        click(&mut a, 30, 12);
+        assert!(!a.golfer_held());
+        assert_eq!((a.club.g[4].x, a.club.g[4].y, a.club.g[4].hole), (30 * 1024 + 512, 12 * 1024 + 512, 1));
+        // the cup of a hole not open yet is a spot like any other
+        a.hold_golfer(4);
+        click(&mut a, 10, 30);
+        assert_eq!((a.club.g[4].x >> 10, a.club.g[4].y >> 10, a.club.holes[1].par), (10, 30, 0));
+        a.hold_golfer(4);
+        click(&mut a, 4, 23);
+        assert_eq!(a.club.g[4].hole, 19, "sent home from the clubhouse");
+        a.hold_golfer(4);
+        a.club.g[4].hole = 0;
+        assert!(!a.golfer_held(), "gone meanwhile");
     }
 
     /// What the plan of the hole being built leaves in the game.

@@ -18,7 +18,8 @@ pub const VIP: usize = 3;
 pub const LAND: usize = 4;
 /// The Sandbox switches of the Extras box (sg_core::extras::OPTION_KEYS 7, 8 and 9), shortcuts to the same ticks.
 pub const SWITCHES: [usize; 3] = [5, 6, 7];
-pub const DONE: usize = 8;
+/// A world event now: the line is only there on a course whose property has events (sg_core::happenings), before Done.
+pub const EVENT: usize = 8;
 
 /// The Extras options the switch lines stand for.
 const SWITCH_OPTIONS: [usize; 3] = [7, 8, 9];
@@ -58,6 +59,9 @@ impl App {
             tr("STR_CHEATS_LAND").to_string(),
         ];
         v.extend((0..SWITCHES.len()).map(switch));
+        if self.has_happenings() {
+            v.push(tr("STR_CHEATS_EVENT").to_string());
+        }
         v.push(tr("STR_CHEATS_DONE").to_string());
         let mut disabled = 0;
         if !cheats::vip_possible(&self.club) {
@@ -66,7 +70,19 @@ impl App {
         if self.land.as_ref().is_none_or(|l| cheats::tracts_for_sale(l).is_empty()) {
             disabled |= 1 << LAND;
         }
+        if self.has_happenings() && (self.club.happenings.now.is_some() || !cheats::event_possible(&self.club)) {
+            disabled |= 1 << EVENT;
+        }
         (v, disabled)
+    }
+
+    /// The box's last line, Done.
+    pub fn cheats_done(&self) -> usize {
+        if self.has_happenings() {
+            EVENT + 1
+        } else {
+            EVENT
+        }
     }
 
     /// Option `k` of the box picked (not Done): the cheat is used, with a word on the ticker line.
@@ -97,6 +113,12 @@ impl App {
                 }
             }
             LAND => self.cheat_buy_land(),
+            EVENT => {
+                if self.has_happenings() && cheats::event_possible(&self.club) {
+                    self.club.happenings.asked = true;
+                    self.club.cheated = true;
+                }
+            }
             _ => {
                 if let Some(i) = SWITCHES.iter().position(|&s| s == k) {
                     // the same tick as the Extras box's (this game's only)

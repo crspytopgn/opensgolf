@@ -38,6 +38,9 @@ pub enum Line {
     Enhanced,
     PixelPerfect,
     EnhancedSettings,
+    /// The Extras box open on this page (extras_ui.rs PAGES): the Looks page on Graphics, the others on the boxes of the
+    /// More options page (options_ui.rs)
+    Page(u8),
     // Preferences > Game files
     Files,
     Content,
@@ -99,7 +102,15 @@ const NOTE: char = '\t';
 /// The boxes laid out here.
 pub fn is_prefs_box(kind: PopupKind) -> bool {
     matches!(kind, PopupKind::Prefs | PopupKind::PrefsGraphics | PopupKind::PrefsFiles | PopupKind::PrefsMore)
+        || matches!(kind, PopupKind::OptionsHelpers | PopupKind::OptionsMouse)
 }
+
+/// The Extras box's pages the lines here open (extras_ui.rs PAGES).
+const LOOKS: u8 = 3;
+const INFO: u8 = 4;
+const PLAY: u8 = 5;
+const SAVES: u8 = 6;
+const MOUSE: u8 = 7;
 
 /// A box's options, in order.
 pub fn items(kind: PopupKind, c: &Ctx) -> Vec<Line> {
@@ -112,7 +123,7 @@ pub fn items(kind: PopupKind, c: &Ctx) -> Vec<Line> {
             .into_iter()
             .chain(c.make_hd.map(|_| MakeHd))
             .chain(c.remove_hd.then_some(RemoveHd))
-            .chain([Enhanced, PixelPerfect, EnhancedSettings])
+            .chain([Enhanced, PixelPerfect, EnhancedSettings, Page(LOOKS)])
             .collect(),
         PopupKind::PrefsFiles => c.files.map(|_| Files).into_iter().chain([Content]).chain(c.languages.then_some(Language)).collect(),
         PopupKind::PrefsMore => [FixBugs, UpdateCheck]
@@ -122,6 +133,8 @@ pub fn items(kind: PopupKind, c: &Ctx) -> Vec<Line> {
             .chain(c.play_count.then_some(PlayCount))
             .chain(c.multiplayer.then_some(Multiplayer))
             .collect(),
+        PopupKind::OptionsHelpers => vec![Page(INFO), Page(PLAY), Page(SAVES)],
+        PopupKind::OptionsMouse => vec![Page(MOUSE), Controls],
         _ => Vec::new(),
     }
 }
@@ -132,6 +145,8 @@ fn title_key(kind: PopupKind) -> &'static str {
         PopupKind::PrefsGraphics => "STR_PREFS_GRAPHICS_TITLE",
         PopupKind::PrefsFiles => "STR_PREFS_FILES_TITLE",
         PopupKind::PrefsMore => "STR_PREFS_MORE_TITLE",
+        PopupKind::OptionsHelpers => "STR_OPTIONS_HELPERS",
+        PopupKind::OptionsMouse => "STR_OPTIONS_MOUSE",
         _ => "STR_MENU_PREFS_TITLE",
     }
 }
@@ -160,6 +175,7 @@ pub fn label(l: Line, c: &Ctx, text: u32) -> String {
             return match c.make_hd {
                 Some(Offer::Running(p)) => trf("STR_PREFS_MAKE_HD_RUNNING", &[("PCT", &p)]),
                 Some(Offer::Again) => tr("STR_PREFS_MAKE_HD_AGAIN").to_string(),
+                Some(Offer::People) => tr("STR_PREFS_MAKE_HD_PEOPLE").to_string(),
                 Some(Offer::Resume) => tr("STR_PREFS_MAKE_HD_RESUME").to_string(),
                 _ => tr("STR_PREFS_MAKE_HD").to_string(),
             };
@@ -168,6 +184,11 @@ pub fn label(l: Line, c: &Ctx, text: u32) -> String {
         Enhanced => "STR_MENU_PREFS_ENHANCED_ON",
         PixelPerfect => "STR_ENHANCED_PIXEL_PERFECT",
         EnhancedSettings => "STR_MENU_PREFS_ENHANCED",
+        Page(INFO) => "STR_OPTIONS_PAGE_INFO",
+        Page(PLAY) => "STR_OPTIONS_PAGE_PLAY",
+        Page(SAVES) => "STR_OPTIONS_PAGE_SAVES",
+        Page(MOUSE) => "STR_OPTIONS_PAGE_MOUSE",
+        Page(_) => "STR_OPTIONS_PAGE_LOOKS",
         Files => return format!(" {}", c.files.map_or("", |f| f.0)),
         Content => "STR_MENU_PREFS_CONTENT",
         Language => {
@@ -247,6 +268,11 @@ pub fn desc_key(l: Line, c: &Ctx) -> Option<&'static str> {
         Enhanced => "STR_PREFS_DESC_ENHANCED",
         PixelPerfect => "STR_PREFS_DESC_PIXEL_PERFECT",
         EnhancedSettings => "STR_PREFS_DESC_ENHANCED_SETTINGS",
+        Page(INFO) => "STR_OPTIONS_PAGE_INFO_DESC",
+        Page(PLAY) => "STR_OPTIONS_PAGE_PLAY_DESC",
+        Page(SAVES) => "STR_OPTIONS_PAGE_SAVES_DESC",
+        Page(MOUSE) => "STR_OPTIONS_PAGE_MOUSE_DESC",
+        Page(_) => "STR_OPTIONS_PAGE_LOOKS_DESC",
         Files if c.files.is_some_and(|f| f.1) => "STR_PREFS_DESC_FILES_FREE",
         Files => "STR_PREFS_DESC_FILES_MINE",
         Content => "STR_PREFS_DESC_CONTENT",
@@ -289,7 +315,7 @@ pub fn foot_text(kind: PopupKind, c: &Ctx, k: Option<usize>, armed: bool) -> (St
 pub fn place_key(l: Line) -> &'static str {
     use Line::*;
     match l {
-        Hd | MakeHd | RemoveHd | Enhanced | PixelPerfect | EnhancedSettings => "STR_SEARCH_PLACE_GRAPHICS",
+        Hd | MakeHd | RemoveHd | Enhanced | PixelPerfect | EnhancedSettings | Page(_) => "STR_SEARCH_PLACE_GRAPHICS",
         Files | Content | Language => "STR_SEARCH_PLACE_FILES",
         FixBugs | UpdateCheck | UpdateNow | Search | Report | Launcher | WhatsNew | Support | Discord | PlayCount | Multiplayer => {
             "STR_SEARCH_PLACE_MORE"
@@ -389,9 +415,12 @@ mod tests {
     #[test]
     fn every_box_has_every_line_and_a_description() {
         let none = Ctx::default();
-        assert_eq!(items(PopupKind::PrefsGraphics, &none), [Hd, Enhanced, PixelPerfect, EnhancedSettings]);
+        assert_eq!(items(PopupKind::PrefsGraphics, &none), [Hd, Enhanced, PixelPerfect, EnhancedSettings, Page(LOOKS)]);
         // Make HD graphics only with the original files in use
-        assert_eq!(items(PopupKind::PrefsGraphics, &ALL), [Hd, MakeHd, RemoveHd, Enhanced, PixelPerfect, EnhancedSettings]);
+        assert_eq!(items(PopupKind::PrefsGraphics, &ALL), [Hd, MakeHd, RemoveHd, Enhanced, PixelPerfect, EnhancedSettings, Page(LOOKS)]);
+        // More options' own two boxes
+        assert_eq!(items(PopupKind::OptionsHelpers, &ALL), [Page(INFO), Page(PLAY), Page(SAVES)]);
+        assert_eq!(items(PopupKind::OptionsMouse, &ALL), [Page(MOUSE), Controls]);
         assert!(opens(RemoveHd));
         let running = Ctx { make_hd: Some(crate::hd_make::Offer::Running(42)), ..ALL };
         assert!(label(MakeHd, &running, 100).contains("42"));

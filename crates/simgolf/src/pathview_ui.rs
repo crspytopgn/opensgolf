@@ -59,7 +59,7 @@ impl App {
         }
         let mut marks = Vec::new();
         for o in self.course.objects.iter().skip(1) {
-            if (6..=14).contains(&o.kind) && o.flags & 0x40 == 0 {
+            if sg_core::facilities::needs_path(o.kind) && o.flags & 0x40 == 0 {
                 let name = sg_core::land::building_name(o.kind);
                 marks.push(Mark { at: (o.a * 1024 + 1024, o.b * 1024 + 1024), label: name.to_string() });
             }

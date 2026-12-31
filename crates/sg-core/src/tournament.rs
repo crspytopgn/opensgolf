@@ -304,6 +304,12 @@ impl Club {
         self.tee_counter = 100;
         let n = self.holes_open();
         let mut used = [false; 100];
+        // a world's star (worldfolk.rs) always plays: beside the pro, or on hole 2 when last week's winner does
+        let star = self.rival.as_ref().map(|r| r.row).filter(|&r| (0..100).contains(&r) && (r as usize) < self.pros.len());
+        let star_slot = if self.champion.is_some() && self.holes[2].par != 0 { 2 } else { 0 };
+        if let Some(r) = star {
+            used[r as usize] = true;
+        }
         let (da, db) = c.door;
         for h in 1..19 {
             if self.holes[h].par == 0 {
@@ -345,7 +351,11 @@ impl Club {
                         g.skills[i] = self.pro_skill[i];
                     }
                 } else {
-                    let u = self.pick_field_pro(rng, s, &mut used, cash);
+                    let mut u = self.pick_field_pro(rng, s, &mut used, cash);
+                    let star = star.filter(|_| s == star_slot);
+                    if let Some(r) = star {
+                        u = r as usize;
+                    }
                     let pro = self.pros.get(u).cloned().unwrap_or_default();
                     g.kind = 0x20;
                     g.famous = u as i32;
@@ -358,7 +368,9 @@ impl Club {
                         (Some(c), 0) => c.clone(),
                         _ => pro.name.clone(),
                     };
-                    if let Some(p) = self.roster.get_mut(r) {
+                    if let (Some(_), Some(p)) = (star, self.roster.get(crate::worldfolk::ROSTER_RIVAL).cloned()) {
+                        self.roster[r] = p;
+                    } else if let Some(p) = self.roster.get_mut(r) {
                         p.name = name;
                         p.job = tr("STR_JOB_GOLF_PRO").to_string();
                         p.b21 = if pro.body >= 4 { 0x89 } else { 9 };

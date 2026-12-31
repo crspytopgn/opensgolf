@@ -244,7 +244,7 @@ fn restart_button() -> Rect {
 }
 
 /// Whether this program can start itself again for Restart now.
-const CAN_RESTART: bool = cfg!(not(any(target_arch = "wasm32", target_os = "android")));
+pub const CAN_RESTART: bool = cfg!(not(any(target_arch = "wasm32", target_os = "android")));
 
 /// The title menu's Mods... button's hover value (after welcome::DISCORD_HOVER).
 pub const TITLE_HOVER: i32 = 13;
@@ -292,7 +292,7 @@ impl App {
     fn content_restart(&mut self) {
         println!("content: restarting on the packs chosen");
         self.release_audio();
-        let e = crate::gamefiles::restart_with(tr("STR_CONTENT_RESTARTED"), None);
+        let e = crate::gamefiles::restart_with(tr("STR_CONTENT_RESTARTED"), None, &["--game", "--base"]);
         eprintln!("restart: {e}");
         self.show_notice(tr("STR_GAME_FILES_RESTART"));
     }
@@ -516,9 +516,9 @@ impl App {
         self.content.index = None;
         if std::mem::take(&mut self.content.from_title) {
             self.screen = Screen::Menu;
-            return;
+        } else {
+            self.screen = Screen::Play;
         }
-        self.screen = Screen::Play;
         self.return_to_prefs();
     }
 
@@ -862,7 +862,7 @@ impl App {
     }
 
     /// Switches mod `id` on in the saved choices (true when it was found and is now on).
-    fn content_switch_on(&mut self, id: &str) -> bool {
+    pub fn content_switch_on(&mut self, id: &str) -> bool {
         let Some(m) = self.content.settings.mods.iter_mut().find(|m| m.id == id) else { return false };
         m.enabled = true;
         save_settings(&self.content.settings);

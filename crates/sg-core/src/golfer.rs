@@ -190,6 +190,13 @@ pub struct Golfer {
     /// The Second course extra (sg_core::second): the golfer plays Course B; saved only when set.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub course_b: bool,
+    /// The golf academy and the mini golf (sg_core::facilities::visit): where the golfer has been, saved only when set.
+    #[serde(default, skip_serializing_if = "no_visits")]
+    pub visits: u8,
+}
+
+fn no_visits(v: &u8) -> bool {
+    *v == 0
 }
 
 impl Golfer {
@@ -413,6 +420,9 @@ pub struct Club {
     /// fixed (`pair_setup`). Not saved: the game sets it from the land.
     #[serde(skip)]
     pub las_vegas: bool,
+    /// The same bonus at a property a pack added (`World::good_times`), whatever the setting.
+    #[serde(skip)]
+    pub good_times: bool,
     pub sandbox: bool,
     /// Building kinds unlocked (0x5a6364): kinds below it may be built. Starts at 6, 17 in sandbox; only ever grows.
     pub unlocked: i32,
@@ -539,6 +549,18 @@ pub struct Club {
     /// once a visitor has come.
     #[serde(default, skip_serializing_if = "crate::visitors::Visits::is_zero")]
     pub visits: crate::visitors::Visits,
+    /// The roster records a world pack's regulars took, and the property's star pro (sg_core::worldfolk): none on any other
+    /// property, and nothing saved then.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub regulars: Vec<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rival: Option<crate::worldfolk::Rival>,
+    /// The World Tour's match in play (sg_core::tour): only while there is one, and nothing saved then.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tour: Option<crate::tour::Match>,
+    /// The celebrities of a world pack's property (sg_core::worldcelebs), laid in `celebrities` each session.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub world_celebs: Vec<crate::vips::Celebrity>,
     /// The Keep the land offer extra (sg_core::extras): the County commissioner has approved an expansion and no land has
     /// been bought since, so the Information menu's Buy land line opens the land screen; saved only while it waits.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -560,6 +582,13 @@ pub struct Club {
     /// Hole boundaries (sg_core::bounds, the Hole boundaries extra): each hole's playing area; saved only once one is drawn.
     #[serde(default, skip_serializing_if = "crate::bounds::Bounds::is_empty")]
     pub bounds: crate::bounds::Bounds,
+    /// The slot of the property the course stands on (sg_core::data), for its world events. The game sets it before each
+    /// tick, like `place`.
+    #[serde(skip)]
+    pub world: Option<usize>,
+    /// World events (sg_core::happenings); saved only once a pack's property has had one's turn.
+    #[serde(default, skip_serializing_if = "crate::happenings::Happenings::is_empty")]
+    pub happenings: crate::happenings::Happenings,
 }
 
 impl Default for Club {
@@ -610,6 +639,7 @@ impl Club {
             island: false,
             land_sold_out: false,
             las_vegas: false,
+            good_times: false,
             sandbox: false,
             unlocked: 6,
             celebrities: Vec::new(),
@@ -668,6 +698,12 @@ impl Club {
             announced: None,
             lamps: Vec::new(),
             visits: Default::default(),
+            regulars: Vec::new(),
+            world_celebs: Vec::new(),
+            rival: None,
+            tour: None,
+            world: None,
+            happenings: Default::default(),
             land_kept: false,
             course_b: None,
             b_shown: false,
@@ -1043,6 +1079,8 @@ impl Club {
             0x2c | 0x2e => 1,
             0x2f => -2,
             0x33..=0x35 => (diff == 0) as i32,
+            crate::facilities::THOUGHT_ACADEMY => (diff == 0) as i32,
+            crate::facilities::THOUGHT_MINI_GOLF => 1,
             0x36 => (diff < 2) as i32,
             0x3a => {
                 self.sound(if male != 0 { 0xa5 } else { 0x5a }, Some((x, y)));
@@ -1261,7 +1299,7 @@ impl Club {
         let pick = ties[rng.below(ties.len() as i32) as usize % ties.len()];
         self.kind_counts[pick] += 1;
         for _ in 0..999 {
-            let r = rng.below(75) + 1;
+            let r = self.regular_arrives(rng).unwrap_or_else(|| rng.below(75) + 1);
             self.g[s].roster = r;
             let kind = self.roster.get(r as usize).map(|p| p.kind(s)).unwrap_or(7);
             self.g[s].class = kind;
@@ -1303,6 +1341,8 @@ impl Club {
                 if c.oper[9] != 0 {
                     mood = c.oper[9] + 4;
                 }
+                // the mini golf (sg_core::facilities): the family looks forward to the day too
+                mood += c.oper_of(crate::facilities::K_MINI_GOLF);
                 self.g[s].mood = mood;
                 if c.oper[11] != 0 {
                     self.g[s].flags |= flag::MAY_CART;
@@ -1379,7 +1419,7 @@ impl Club {
         // Las Vegas's bonus, one more mood for a golfer of the pair (0x45edb5). The exe adds it at a golfer index left over
         // from an earlier loop, 152, one past the last golfer (or 5, whoever holds that place, when the pair was made by
         // hand), so nobody of the pair ever got it: docs/FIXES.md 20 gives it to the pair's first golfer.
-        if self.las_vegas && crate::fixes::on() {
+        if self.good_times || self.las_vegas && crate::fixes::on() {
             self.g[p1].mood += 1;
         }
         let owner = if self.g[p1].flags & flag::STORY != 0 { p1 } else { p2 };
@@ -1419,6 +1459,10 @@ impl Club {
     /// The main frame's arrivals: a waiting pair goes to the first tee when it is free, and a new golfer arrives whenever fewer
     /// than two are queued, or every 128 ticks, up to eight queued.
     pub fn arrivals(&mut self, c: &mut Course, rng: &mut ExeRng) {
+        // a World Tour match (sg_core::tour) has the course to itself
+        if self.tour.is_some() {
+            return;
+        }
         let mut queue = 0;
         let mut waiting_pair: i32 = -1;
         let mut on_hole1 = 0;
@@ -1483,6 +1527,10 @@ impl Club {
         }
         // Weather that matters: fewer golfers come in foul weather
         if want && self.today.is_some() && !self.weather_turnout() {
+            want = false;
+        }
+        // a world event may keep them away
+        if want && self.happenings.now.is_some() && !self.happening_turnout() {
             want = false;
         }
         if want && !tournament && self.holes[1].par != 0 {
@@ -1790,9 +1838,16 @@ impl Club {
         if self.extras.weather || self.today.is_some() {
             self.weather_tick(c);
         }
+        // a pack's property may have events of its own (the port's own; nothing on the original's)
+        if self.world.is_some_and(|w| w >= 16) || self.happenings.now.is_some() {
+            self.happenings_tick(c, rng);
+        }
         // the month start goes by the date (sg_core::extras::Calendar; the game tick itself with the extras off)
         if self.date() > 0 && self.cal.new_month(tick) {
             self.month_decay();
+            if self.cal.new_year(tick) {
+                self.academy_year(c);
+            }
             // the month's event log slot starts empty (records.rs clear_month_event: no event of 500 months before)
             self.clear_month_event();
             // the Golfers who quit come back extra (the port's own; no draw with it off)
@@ -1891,6 +1946,13 @@ impl Club {
             }
             return;
         }
+        // a world event: a golfer stands and stares while a herd goes by
+        if self.startled(g) && (1..19).contains(&self.g[g].hole) {
+            if self.g[g].flags & flag::BALL_MOVING != 0 {
+                self.ball(c, rng, g, &l);
+            }
+            return;
+        }
         if self.g[g].pause < 0 {
             if tick & 1 == 1 {
                 self.g[g].pause += 1;
@@ -1910,7 +1972,7 @@ impl Club {
             return;
         }
         let p = self.partner(g);
-        if self.g[p].hole == 0 && self.g[g].strokes == 0 && self.g[g].hole != 19 {
+        if self.g[p].hole == 0 && self.g[g].strokes == 0 && self.g[g].hole != 19 && !self.star_match_open(g) {
             self.round_end(rng, g);
         }
         let (me, pp) = (&self.g[g], &self.g[p]);
@@ -2241,7 +2303,12 @@ impl Club {
                     tx -= DX[d3] * 0x400;
                     ty -= DY[d3] * 0x400;
                 }
-                let chosen = self.detours(c, g, queue, &mut building);
+                let chosen = if let Some((b, at)) = self.mini_golf_way(c, g) {
+                    building = b;
+                    Some(at)
+                } else {
+                    self.detours(c, g, queue, &mut building)
+                };
                 if let Some((x, y)) = chosen {
                     tx = x;
                     ty = y;
@@ -2289,6 +2356,10 @@ impl Club {
             }
             tx = c.door.0 * UNIT + 512;
             ty = c.door.1 * UNIT + 512;
+            if let Some((b, at)) = self.mini_golf_way(c, g) {
+                building = b;
+                (tx, ty) = at;
+            }
         }
         self.walk_to(c, rng, g, l, (tx, ty), building, queue, can_start, yield_, tee_pos);
         let _ = diff;
@@ -2345,6 +2416,10 @@ impl Club {
             return None;
         }
         self.g[g].club = 0;
+        if let Some((b, at)) = self.academy_way(c, g) {
+            *building = b;
+            return Some(at);
+        }
         let gi = g as i32 & 1;
         let gg = &self.g[g];
         if gg.flags & flag::VISITED_PUTTING == 0 && gg.class & 4 != 0 && gg.kind == 0 && c.oper[6] != 0 {
@@ -2414,7 +2489,13 @@ impl Club {
         let (x, y) = (self.g[g].x, self.g[g].y);
         let dist = len(tx - x, ty - y);
         // Arrival radius: 2/16 of a tile at a spot or a bench by the exe's reading, half a tile at a building.
-        let radius = if building == -1 || (building >= 0 && c.objects.get(building as usize).map(|o| o.kind) == Some(1)) { 2 } else { 8 };
+        let radius = if building == -1 || (building >= 0 && c.objects.get(building as usize).map(|o| o.kind) == Some(1)) {
+            2
+        } else if building >= 0 && c.objects.get(building as usize).is_some_and(|o| crate::facilities::is_facility(o.kind)) {
+            4 // on the mat or at the hole
+        } else {
+            8
+        };
         if dist < radius * 0x40 {
             self.g[g].anim = anim::STAND;
             if self.g[g].bx != 0 {
@@ -2426,7 +2507,11 @@ impl Club {
                 return;
             }
             let h = self.g[g].hole;
-            if h == 19 {
+            let facility =
+                c.objects.get(building.max(0) as usize).map(|o| o.kind).filter(|&k| building > 0 && crate::facilities::is_facility(k));
+            if let Some(kind) = facility {
+                self.at_facility(c, rng, g, kind);
+            } else if h == 19 {
                 self.g[g].hole = 0;
             } else if building == -2 {
                 self.g[g].pause = (self.g[g].fatigue * -8) / 20;
@@ -3601,7 +3686,8 @@ impl Club {
                 while s < lw {
                     let px = crate::geom::sinr(hd, s) + gg.ox;
                     let py = gg.oy - crate::geom::cosr(hd, s);
-                    let tp = c.tile_type(px, py);
+                    // (with Curved ground the ground as it is drawn, as the ball lies on it: a land tile's shore is water)
+                    let tp = c.lie(px, py);
                     if (s == 0 || dw <= tdist(px, py, pin.0, pin.1)) && tp != t::WATER && tp != t::RAVINE {
                         let sc = s - 4 * c.h(tp);
                         if best < sc {
@@ -4211,6 +4297,84 @@ pub(crate) mod tests {
         // from the rough the oval is refused while aiming: a straight shot
         let (opt, ty, spin, ..) = first_shot(3, (29, 17));
         assert_eq!((opt, ty, spin), (0, 0, false));
+    }
+
+    /// Curved ground: a ball dropped after a splash lies on dry land as it is drawn, not on the part of a land tile the curved
+    /// shore gives to the water, and a ball lying there already (an older save, the extra ticked during a round) is played
+    /// off the tile's own ground. Played as from under water, the shots left up to 80 degrees off the aim, mostly left.
+    #[test]
+    fn shots_by_a_curved_shore_go_where_they_are_aimed() {
+        let lake = |curved: bool| {
+            let (mut c, mut club) = test_course();
+            club.extras.curves = curved;
+            c.curved = curved;
+            for a in 22..30 {
+                for b in 22..30 {
+                    if a >= 25 || b >= 26 {
+                        c.ty[idx(a, b)] = t::WATER;
+                    }
+                }
+            }
+            c.refresh();
+            (c, club)
+        };
+        // the pro on the shore of tile 24,25, aimed eight ways
+        let (c, _) = lake(true);
+        let shore = (24 * 1024 + 1000, 25 * 1024 + 1000);
+        assert_eq!((c.tile_type(shore.0, shore.1), c.lie(shore.0, shore.1)), (t::FAIRWAY, t::WATER));
+        for d in 0..8usize {
+            for seed in 0..4u32 {
+                let (mut c, mut club) = lake(true);
+                let mut rng = ExeRng { state: 777 + seed * 91 };
+                club.new_game(&mut rng);
+                club.pro_mask = 0x3ff;
+                club.pro_skill = [3; 16];
+                assert!(club.request_pro_round(false));
+                club.start_pro_round(&c, &mut rng, (8 * 1024, 25 * 1024), 2);
+                let g = club.gary as usize;
+                let (mut want, mut off) = (None, None);
+                for tick in 1..3000u32 {
+                    for gl in club.g.iter_mut().take(SLOTS) {
+                        gl.sx = 400;
+                        gl.sy = 300;
+                    }
+                    club.tick(&mut c, &mut rng, tick);
+                    club.out.clear();
+                    if club.pro_aiming().is_some() && want.is_none() {
+                        let gg = &mut club.g[g];
+                        (gg.bx, gg.by, gg.x, gg.y, gg.strokes) = (shore.0, shore.1, shore.0, shore.1, 1);
+                        gg.flags |= flag::PENALTY;
+                        let at = (24 + DX[d] * 7, 25 + DY[d] * 7);
+                        club.aim_frame(&c, at, false);
+                        if club.commit_aim() {
+                            want = Some(angle(at.0 * 1024 + 512 - shore.0, at.1 * 1024 + 512 - shore.1));
+                        }
+                        continue;
+                    }
+                    let gg = &club.g[g];
+                    if let (Some(w), true) = (want, gg.speed != 0 && len(gg.bx - gg.ox, gg.by - gg.oy) > 1500) {
+                        off = Some(adiff(angle(gg.bx - gg.ox, gg.by - gg.oy), w).unsigned_abs() / (u32::MAX / 360));
+                        break;
+                    }
+                }
+                assert!(off.is_some_and(|o| o < 6), "direction {d}, seed {seed}: {off:?} degrees off");
+            }
+        }
+        // the drop: balls sunk all round the lake
+        for curved in [false, true] {
+            for k in 0..200 {
+                let (mut c, mut club) = lake(curved);
+                let mut rng = ExeRng { state: 5 + k as u32 };
+                let gg = &mut club.g[2];
+                gg.hole = 1;
+                (gg.ox, gg.oy) = (12 * 1024 + 512 + k * 37 % 9000, 19 * 1024 + 512 + k * 53 % 6000);
+                (gg.bx, gg.by) = (25 * 1024 + 512 + k * 71 % 4000, 26 * 1024 + 512 + k * 29 % 3000);
+                club.rest(&mut c, &mut rng, 2, false);
+                let gg = &club.g[2];
+                assert!(gg.flags & flag::PENALTY != 0, "a splash");
+                assert_ne!(c.lie(gg.bx, gg.by), t::WATER, "curved {curved}, ball {k} dropped at {},{}", gg.bx, gg.by);
+            }
+        }
     }
 
     /// A left-hander's shot bends the other way: the same swing (the same draws from the generator) aimed the same way

@@ -42,6 +42,11 @@ pub fn fog_at(p: f32) -> f32 {
     }
 }
 
+/// The same for a foggy property's evening: rising at dusk and staying for the night.
+pub fn evening_fog_at(p: f32) -> f32 {
+    0.8 * smoothstep(0.7, 0.86, p)
+}
+
 /// How hard it hails at `f` of the way through a hail day whose burst comes at `at` (0..1): a burst of about an
 /// eighteenth of the day, rising and dying quickly.
 pub fn hail_at(f: f32, at: f32) -> f32 {
@@ -55,6 +60,19 @@ pub fn dust_at(p: f32, n: f32) -> f32 {
 }
 
 impl App {
+    /// Whether fog comes on day `day`, on a share `odds` of them.
+    fn fog_day(&self, day: u32, odds: f32) -> bool {
+        unit(hash(&[self.fx_seed(), day, FOG])) < odds || std::env::var_os("SG_FX_FOG").is_some()
+    }
+
+    /// The fog of a property a pack says is foggy (app.rs `foggy`): thicker than elsewhere on most dry mornings and
+    /// evenings, with or without the wilder weather.
+    pub(crate) fn fx_foggy_property(&self, a: &mut Atmos, day: u32, phase: f32, rain: f32) {
+        if rain <= 0.0 && self.fog_day(day, 0.7) {
+            a.fog_bank = 1.8 * fog_at(phase).max(evening_fog_at(phase));
+        }
+    }
+
     /// The wilder weather's part of this moment's atmosphere, after the rain, the clouds and the mist: `day` and `f` the
     /// weather's day and how far through it, `phase` the light's (None without the time of day), `rain` the day's rain.
     pub(crate) fn fx_wild_weather(&self, a: &mut Atmos, day: u32, f: f32, phase: Option<f32>, rain: f32) {
@@ -79,8 +97,7 @@ impl App {
         }
         // fog banks: about one dry morning in six, not in the desert, with the time of day
         if let Some(p) = phase {
-            let fog_day = unit(hash(&[seed, day, FOG])) < 0.17 || std::env::var_os("SG_FX_FOG").is_some();
-            if fog_day && rain <= 0.0 && theme != 1 {
+            if self.fog_day(day, 0.17) && rain <= 0.0 && theme != 1 {
                 a.fog_bank = fog_at(p);
             }
         }
@@ -254,6 +271,8 @@ mod tests {
         assert!(fog_at(0.15) > 0.2 && fog_at(0.15) < 0.9);
         assert_eq!(fog_at(0.5), 0.0);
         assert!(fog_at(0.97) > 0.8);
+        assert_eq!(evening_fog_at(0.5), 0.0);
+        assert!(evening_fog_at(0.86) > 0.7);
     }
 
     #[test]

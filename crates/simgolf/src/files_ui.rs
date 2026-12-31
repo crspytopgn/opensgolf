@@ -427,7 +427,11 @@ impl App {
                 }
                 v
             }
-            ListKind::Course => list(&self.championship_dir(), crate::champ_ui::COURSE_EXT),
+            ListKind::Course => {
+                let mut v = list(&self.championship_dir(), crate::champ_ui::COURSE_EXT);
+                v.extend(crate::ready_ui::championship_courses());
+                v
+            }
             ListKind::Pro => {
                 let mut v = list(&self.championship_dir(), "pro");
                 v.extend(list(&self.game_path("Themes/Championship"), "pro"));
@@ -622,7 +626,11 @@ impl App {
             ListKind::Pro => {
                 self.title.files = None;
                 self.screen = Screen::Menu;
-                if let (Some(course), Some(pro)) = (course, pro) {
+                if std::mem::take(&mut self.tour.pending) {
+                    if let Some(pro) = pro {
+                        self.open_tour(pro);
+                    }
+                } else if let (Some(course), Some(pro)) = (course, pro) {
                     if let Err(e) = self.start_championship(g, &course, &pro) {
                         self.show_toast(&trf("STR_TOAST_COULD_NOT_LOAD_COURSE", &[("ERROR", &e)]));
                         self.screen = Screen::Menu;
@@ -1123,6 +1131,8 @@ impl App {
         if let Some(&(sheet, cut)) = i.property.and_then(|p| EMBLEM.get(p)) {
             let sy = if sheet == 0 { 396.0 } else { 481.0 };
             s.image_part(g, &art.emblems[sheet], 84.0, 32.0, 4.0 + 88.0 * cut as f32, sy, 80.0, 80.0);
+        } else if let Some(e) = i.property.and_then(|p| self.info.art.worlds.emblem(p)) {
+            s.image_part(g, e, 84.0, 32.0, 0.0, 0.0, e.w, e.h);
         }
         let (grey, label, fun, skill) = (c15(0x4210), c15(0x2108), c15(0x1284), c15(0x0210));
         const X: [f32; 3] = [66.0, 125.0, 184.0];
@@ -1172,7 +1182,10 @@ impl App {
             top(s, g, 756.0 - text_width(t, 13.0), 442.0, t, 13.0, rgb(1.0, 0.55, 0.45));
         }
         top(s, g, 388.0, 442.0, &trf("STR_FILES_THEME", &[("THEME", &i.theme)]), 13.0, WHITE);
-        top(s, g, 388.0, 458.0, &trf("STR_FILES_DESIGNED_BY", &[("DESIGNER", &i.designer)]), 13.0, WHITE);
+        // (a world pack's ready-made course names nobody)
+        if !i.designer.is_empty() {
+            top(s, g, 388.0, 458.0, &trf("STR_FILES_DESIGNED_BY", &[("DESIGNER", &i.designer)]), 13.0, WHITE);
+        }
         if i.record > 0 && i.shared && !i.cheated {
             // the Course sharing extra: the sharer's record is the one to beat (share.rs)
             let t = trf("STR_FILES_CHALLENGE", &[("DESIGNER", &i.designer), ("SCORE", &i.record)]);
