@@ -603,7 +603,7 @@ along its top; a click on a tab, Left and Right or Tab turn them), one topic eac
 page's ticks do:
 
 - **Gameplay** (gameplay): "Changes how the game plays." (weather, more visitors, walk-ins, golfers who quit coming back, left-handed
-  golfers, higher staff limits, staff reach, hardcore economy; below)
+  golfers, higher staff limits, staff reach, tournament opponents, hardcore economy; below)
 - **Build** (gameplay): "Adds more to build on your course and its land." (multiple tees, set par, hole boundaries, the
   second course, curved ground, buyable animals, keep the land offer, eyesore demolition, moving the clubhouse, the cut content; below)
 - **Sandbox** (gameplay): "Removes rules and limits so you can build without pressure." (unlock all, no new dandelions, freeze golfer happiness,
@@ -642,7 +642,7 @@ box (see *The title menu* and docs/FIXES.md).
 Each line on the Gameplay, Build and Sandbox pages carries a coloured tag at its right end saying how much it changes the game:
 green **Small change** (walk-ins, left-handed golfers, multiple tees, staff reach, buyable animals, keep the land offer,
 eyesore demolition, moving the clubhouse), amber **Medium change** (weather that matters, more visitors, golfers who quit
-coming back, set par, hole boundaries, higher staff limits, no new dandelions, the calendar), red **Big change** (hardcore economy, second course,
+coming back, set par, hole boundaries, higher staff limits, tournament opponents, no new dandelions, the calendar), red **Big change** (hardcore economy, second course,
 freeze golfer happiness, unlock all) or
 slate **Experimental** (the cut content). The foot of the box describes the line under the pointer in a sentence (on a
 touch screen the line last tapped); with none, it says how to read the box. Preferences > More > Search lists every option with
@@ -715,6 +715,14 @@ On the **Gameplay** page:
   as visitors and can earn a membership again, and the ticker says who. Their quits still count against the hole they
   left on. It can be ticked in a game already under way, and a club that lost most of its golfers fills up again within
   a few months. The share is `COMEBACK_SHARE` in sg-core's golfer.rs. With the extra off nothing changes.
+- **Tournament opponents.** *(Medium change)* In the original, a bigger first prize and more cash in the club bring better
+  famous pros to your tournaments, and the best of them are far beyond a new pro: their ten skills add up to 90 to 115,
+  where yours start with 10 points. This line sets a limit, a click stepping on: *no limit* (the original), *strong at
+  most* (60), *medium at most* (30) or *your pro's level at most* (whatever your own pro's ten skills add up to as the
+  tournament starts, so the field grows with your pro). The same pros come as without it; one over the limit has every
+  skill brought down in proportion, so a long hitter is still a long hitter, and one within it plays as ever. It counts from the
+  next tournament or championship you start, not one being played. Matches against a challenger and the World Tour
+  are not touched. The numbers are `FIELD_CAPS` in sg-core's extras.rs. Not part of any preset.
 - **Left-handed golfers.** *(Small change)* About one golfer in ten who arrives from now on is left-handed (decided by the game's own
   random draws when the golfer is made, and kept with the saved game). A left-hander is drawn as the mirror image of a
   right-hander while addressing the ball, swinging and following through, still facing the shot's target; walking,

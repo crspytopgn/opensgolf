@@ -276,7 +276,7 @@ const PAGE_LINES: [&[ExtrasLine]; 8] = {
     // than ten (the box is drawn as tall as the longest)
     [
         // what changes the challenge: weather, more visitors, walk-ins, golfers who quit coming back, left-handed golfers,
-        // higher staff limits, the staff's reach on bigger maps, hardcore
+        // higher staff limits, the staff's reach on bigger maps, how good tournament opponents may be, hardcore
         &[
             G(x::WEATHER),
             G(x::MORE_VISITORS),
@@ -285,6 +285,7 @@ const PAGE_LINES: [&[ExtrasLine]; 8] = {
             G(x::LEFTIES),
             G(3), // more staff
             G(x::STAFF_REACH),
+            G(x::FIELD),
             G(2), // hardcore
         ],
         // more to build: multiple tees, set par, hole boundaries, the second course, curved ground, animals, keeping the
@@ -420,6 +421,7 @@ const GAME_DESC: [&str; sg_core::extras::OPTION_KEYS.len()] = [
     "STR_EXTRAS_DESC_COMEBACKS",
     "STR_EXTRAS_DESC_CURVES",
     "STR_EXTRAS_DESC_NO_EVENTS",
+    "STR_EXTRAS_DESC_FIELD",
 ];
 const UI_DESC: [&str; crate::extras::UI_KEYS.len()] = [
     "STR_EXTRAS_DESC_PEOPLE",
@@ -548,11 +550,14 @@ pub fn line_value(l: ExtrasLine, e: &Extras, ui: &crate::extras::Settings) -> u8
 
 /// A line's text (with its value for a setting) and whether it is on (a group only with all its ticks on).
 pub fn line_text(l: ExtrasLine, e: &Extras, ui: &crate::extras::Settings) -> (String, bool) {
-    use sg_core::extras::{CALENDAR_KEYS, MORE_STAFF, OPTION_KEYS, PATHS, PATH_STYLE_KEYS, SEASON_SPEED, SPEED_KEYS, STAFF_KEYS};
+    use sg_core::extras::{
+        CALENDAR_KEYS, FIELD, FIELD_KEYS, MORE_STAFF, OPTION_KEYS, PATHS, PATH_STYLE_KEYS, SEASON_SPEED, SPEED_KEYS, STAFF_KEYS,
+    };
     use sg_core::lang::{tr, trf};
     let v = line_value(l, e, ui);
     match l {
         ExtrasLine::Game(i) if i == SEASON_SPEED => (trf(OPTION_KEYS[i], &[("VALUE", &tr(SPEED_KEYS[v as usize]))]), v != 0),
+        ExtrasLine::Game(i) if i == FIELD => (trf(OPTION_KEYS[i], &[("VALUE", &tr(FIELD_KEYS[v as usize]))]), v != 0),
         ExtrasLine::Game(i) if i == PATHS => (trf(OPTION_KEYS[i], &[("VALUE", &tr(PATH_STYLE_KEYS[v as usize]))]), v != 0),
         ExtrasLine::Game(i) if i == MORE_STAFF => {
             // the steps' limits from data/economy.toml
