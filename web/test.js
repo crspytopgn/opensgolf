@@ -146,6 +146,46 @@ test("a damaged entry is skipped as damaged, an encrypted one as encrypted", asy
     assert.deepStrictEqual(skipped, [["SimGolf/Sounds/a.wav", "damaged (LZMA)"], ["SimGolf/Sounds/b.wav", "encrypted"]]);
 });
 
+// --- unpacking off the page (a stand-in for the Web Worker: the same job, its messages a turn later) ----------------------------
+function standInWorker(before = () => {}) {
+    const w = {
+        ended: false,
+        terminate() { w.ended = true; },
+        postMessage(job) { before(w); f.sgWorkerJob(job, m => setImmediate(() => { if (!w.ended) w.onmessage({ data: m }); })); },
+    };
+    return w;
+}
+test("a worker hands over the same files, in order, one at a time", async () => {
+    for (const [file, kind] of [["deflate64.zip", "zip"], ["bzip2.zip", "zip"], ["game-lzma2.7z", "7z"]]) {
+        const blob = new Blob([fs.readFileSync(data + file)]);
+        const want = [], got = [], skipped = [], stat = {}, w = standInWorker();
+        await (kind === "zip" ? f.sgUnzip : f.sgUn7z)(blob, async (name, b) => { want.push([name, b]); });
+        let busy = false;
+        assert.strictEqual(await f.sgInWorker(() => w, { kind, blob }, async (name, b) => {
+            assert.ok(!busy);
+            busy = true;
+            await new Promise(r => setImmediate(r));
+            busy = false;
+            got.push([name, b]);
+        }, skipped, stat), true);
+        assert.ok(want.length > 0 && w.ended && stat.methods);
+        assert.deepStrictEqual(got, want);
+        assert.deepStrictEqual(skipped, []);
+    }
+});
+test("no worker, one that does not load, a job that fails", async () => {
+    const job = { kind: "zip", blob: new Blob([bytes("not a zip, only some words in a file")]) }, none = async () => assert.fail();
+    assert.strictEqual(await f.sgInWorker(() => null, job, none, [], {}), false);
+    assert.strictEqual(await f.sgInWorker(() => { throw new Error("refused"); }, job, none, [], {}), false);
+    const dead = { terminate() {}, postMessage() { setImmediate(() => dead.onerror({ message: "" })); } };
+    assert.strictEqual(await f.sgInWorker(() => dead, job, none, [], {}), false);
+    await assert.rejects(f.sgInWorker(() => standInWorker(), job, none, [], {}), /not a zip file/);
+});
+test("a CD image beside the game is known by its ending and its size", () => {
+    assert.ok(f.sgDiscImage("SimGolf/SimGolf.ISO", 400e6) && f.sgDiscImage("cd.bin", 400e6));
+    assert.ok(!f.sgDiscImage("SimGolf/layout.bin", 500) && !f.sgDiscImage("SimGolf/Sounds/a.wav", 400e6));
+});
+
 // --- deflate without the browser's DecompressionStream (an old Safari), or with one that fails ----------------------------------
 test("deflate falls back to the page's own decoder", async () => {
     const text = bytes("SimGolf ".repeat(5000) + "the end");

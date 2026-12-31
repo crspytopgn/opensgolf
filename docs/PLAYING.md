@@ -54,6 +54,9 @@ way (PPMd, BCJ2, encrypted) are skipped and named in the summary, as a zip's are
 programs (which the game does not need) behind BCJ2, so such an archive still gives every game file. Each folder is
 unpacked whole, so a solid archive needs the memory of its game files at once. The desktop and Android imports do not
 read .7z yet.
+The page unpacks in a Web Worker (web/files.js `sgInWorker`), so a file that takes long, such as a CD image Windows' zipper
+wrote as Deflate64, never holds the page; without workers it unpacks by itself. A CD image beside the game folder in an
+archive is left out, and an archive with no game in it is answered from its list of files, before anything is unpacked.
 
 **Sounds the copy lacks.** The original's own sound plays wherever the player's copy has the clip; a clip it lacks or
 cannot decode (WAV in PCM, float, A-law, mu-law, MS or IMA ADPCM, GSM 6.10, MP2 or MP3, AIFF, or an .ogg, .mp3 or .mp2

@@ -234,6 +234,12 @@ function sgSkip(low) {
     return low.endsWith(".bik") || low.endsWith(".exe") || low.endsWith(".dll") || low.endsWith(".lib") || low.endsWith("/");
 }
 
+// A CD image lying beside the game in an archive (its name and size): hundreds of MB the game has no use for once its folder
+// is there. The size tells it from a small file that only shares the ending (the installer's layout.bin).
+function sgDiscImage(name, size) {
+    return /\.(iso|cdr|bin|img|mdf|nrg|dmg)$/i.test(name) && size > 32 * 1048576;
+}
+
 // The game folder in a set of paths: the folder holding Flics. Of several (a zip with a second copy, or a stray Flics
 // folder), the one with the most of the game's other folders beside it, then the shallowest. Folders differing only in
 // case are one (a zip made on Windows may hold "SimGolf/Flics/..." and "SIMGOLF/Sounds/..."); the spelling returned is the
@@ -2449,7 +2455,7 @@ async function sgUn7z(blob, onEntry, skipped = [], stat = {}) {
     let folder = -1, data = null, why = null, method = "";
     for (let i = 0; i < n; i++) {
         const e = files[i];
-        if (e.dir || sgSkip(e.name.toLowerCase())) continue;
+        if (e.dir || sgSkip(e.name.toLowerCase()) || sgDiscImage(e.name, e.size)) continue;
         if (e.folder < 0) {
             await onEntry(e.name, new Uint8Array(0), i, n);
             continue;
@@ -2460,8 +2466,8 @@ async function sgUn7z(blob, onEntry, skipped = [], stat = {}) {
             why = null;
             const f = main.folders[folder];
             method = f.coders.map(c => SG_7Z_METHODS[c.id] || c.id).reverse().join("+");
-            // a folder of nothing but skipped files (videos, programs) is not unpacked at all
-            const wanted = files.some(x => x.folder === folder && !sgSkip(x.name.toLowerCase()));
+            // a folder of nothing but skipped files (videos, programs, CD images) is not unpacked at all
+            const wanted = files.some(x => x.folder === folder && !sgSkip(x.name.toLowerCase()) && !sgDiscImage(x.name, x.size));
             if (wanted) {
                 try {
                     data = await sg7zUnpackFolder(f, packedOf(main, f));
@@ -2486,9 +2492,67 @@ async function sgUn7z(blob, onEntry, skipped = [], stat = {}) {
     return skipped.length;
 }
 
+// --- unpacking off the page ------------------------------------------------------------------------------------------------------
+// The decoders above run without a pause for as long as one file takes: a CD image of some hundred MB in a zip (Windows'
+// own zipper writes big files as Deflate64) or a .7z packed as one block held the whole page for 8 to 50 seconds, and the
+// browser offered to close it. So the page has this same file unpack in a Web Worker, which hands each file over as it is
+// done; the page's clock and bar keep moving. Without workers the page unpacks by itself, as before.
+//
+// The worker's side: one job, { kind: "zip" | "7z" | "entry", blob, list | entry }, answered by { name, bytes, i, n } for each
+// file and then { done, skipped, stat }, or by { error }.
+async function sgWorkerJob(job, post) {
+    const skipped = [], stat = {};
+    const onEntry = async (name, bytes, i, n) => post({ name, bytes, i, n }, [bytes.buffer]);
+    try {
+        if (job.kind === "zip") await sgUnzip(job.blob, onEntry, skipped, job.list, stat);
+        else if (job.kind === "7z") await sgUn7z(job.blob, onEntry, skipped, stat);
+        else {
+            const out = await sgZipRead(job.blob, job.entry, stat);
+            if (typeof out === "string") skipped.push([job.entry.name, out]);
+            else await onEntry(job.entry.name, out, 0, 1);
+        }
+        post({ done: true, skipped, stat });
+    } catch (e) {
+        post({ error: String((e && e.message) || e) });
+    }
+}
+if (typeof WorkerGlobalScope !== "undefined" && self instanceof WorkerGlobalScope) {
+    self.onmessage = e => sgWorkerJob(e.data, (m, move) => self.postMessage(m, move || []));
+}
+// The page's side: runs a job in a worker made by `make` (returns null when there can be none), its files through onEntry
+// one after another. Resolves to false when no worker could start, so the caller unpacks on the page instead.
+function sgInWorker(make, job, onEntry, skipped, stat) {
+    return new Promise((ok, fail) => {
+        let w = null, heard = false, chain = Promise.resolve();
+        try { w = make(); } catch (e) {}
+        if (!w) return ok(false);
+        const end = f => { w.terminate(); f(); };
+        w.onmessage = ({ data: m }) => {
+            heard = true;
+            if (m.error !== undefined) return chain.then(() => end(() => fail(new Error(m.error))));
+            if (!m.done) {
+                chain = chain.then(() => onEntry(m.name, m.bytes, m.i, m.n));
+                chain.catch(e => end(() => fail(e)));
+                return;
+            }
+            chain.then(() => {
+                skipped.push(...m.skipped);
+                Object.assign(stat, m.stat);
+                end(() => ok(true));
+            }, () => {});
+        };
+        // before its first word: the worker's script did not load; after it, the worker died (out of memory)
+        w.onerror = e => {
+            if (e.preventDefault) e.preventDefault();
+            end(() => heard ? fail(new Error(e.message || "the browser ran out of memory")) : ok(false));
+        };
+        w.postMessage(job);
+    });
+}
+
 if (typeof module !== "undefined") {
     module.exports = { sgKey, sgSkip, sgRootOf, sgStraySound, sgPlace, sgZipEntries, sgZipRead, sgUnzip, sgInflate, sgInflateInto,
         sgBunzip2, sgUnlzma, sgUnppmd, sgZipName, sgZipPath, sgCrc32, sgFilesSummary, sgVersion, sgSoundCoding,
         sgSoundCodings, sgPortraitAsk, sgCanvasRect, sgSafeInsets, sgSoundAction, sgSoundNeed, sgUn7z, sg7zEntries, sg7zIs, sgUnlzma2, sgUnbcj,
-        sgChangelogNews, sgNewsList, sgNewsIso };
+        sgChangelogNews, sgNewsList, sgNewsIso, sgDiscImage, sgWorkerJob, sgInWorker };
 }
