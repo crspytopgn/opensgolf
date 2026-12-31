@@ -53,9 +53,38 @@ fn string(d: &[u8], at: usize) -> Result<String, Error> {
     Ok(tail[..end].iter().map(|&b| if (128..160).contains(&b) { CP1252[(b - 128) as usize] } else { b as char }).collect())
 }
 
+/// How a CD image holds its sectors: the bytes from one to the next, and those before each one's 2048 of data.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Sectors {
+    stride: u64,
+    lead: u64,
+}
+/// The port's own: an .iso's (the data alone), then those of a raw copy (a .bin with its .cue, an .img, an .mdf): the 2352
+/// bytes a CD holds a sector in, with the sync and header of Mode 1 (16 bytes) or Mode 2 (24) before the data and the error
+/// correction after it (ECMA-130), the same with 96 bytes of subchannel, and Mode 2 without its sync and header.
+const SECTORS: [Sectors; 6] = [
+    Sectors { stride: 2048, lead: 0 },
+    Sectors { stride: 2352, lead: 16 },
+    Sectors { stride: 2352, lead: 24 },
+    Sectors { stride: 2448, lead: 16 },
+    Sectors { stride: 2448, lead: 24 },
+    Sectors { stride: 2336, lead: 8 },
+];
+impl Sectors {
+    /// The one that puts ISO 9660's "CD001" at sector 16 of `file`.
+    fn of(file: &mut File) -> Option<Sectors> {
+        SECTORS.into_iter().find(|s| {
+            let mut magic = [0; 5];
+            file.seek(SeekFrom::Start(16 * s.stride + s.lead + 1)).and_then(|_| file.read_exact(&mut magic)).is_ok() && magic == *b"CD001"
+        })
+    }
+}
+
+/// A CD image's data, addressed as an .iso's whatever its sectors.
 struct Disc {
     file: File,
     len: u64,
+    sectors: Sectors,
 }
 #[derive(Clone)]
 struct Entry {
@@ -64,13 +93,31 @@ struct Entry {
     size: u64,
 }
 impl Disc {
+    fn open(source: &Path) -> Result<Disc, Error> {
+        let mut file = File::open(source)?;
+        let sectors = Sectors::of(&mut file).ok_or_else(|| bad("not an ISO 9660 disc image"))?;
+        let size = file.metadata()?.len();
+        let len = if sectors.stride == 2048 { size } else { size / sectors.stride * 2048 };
+        Ok(Disc { file, len, sectors })
+    }
+    /// The data from `offset` to the end of its sector at most, `size` bytes at most.
+    fn run(&mut self, offset: u64, size: u64) -> Result<std::io::Take<&mut File>, Error> {
+        let Sectors { stride, lead } = self.sectors;
+        self.file.seek(SeekFrom::Start(offset / 2048 * stride + lead + offset % 2048))?;
+        let run = if stride == 2048 { size } else { size.min(2048 - offset % 2048) };
+        Ok((&mut self.file).take(run))
+    }
     fn read(&mut self, offset: u64, size: usize) -> Result<Vec<u8>, Error> {
         if offset.checked_add(size as u64).is_none_or(|end| end > self.len) {
             return Err(bad("disc image is cut short"));
         }
-        self.file.seek(SeekFrom::Start(offset))?;
-        let mut data = vec![0; size];
-        self.file.read_exact(&mut data)?;
+        let mut data = Vec::with_capacity(size);
+        while data.len() < size {
+            let at = data.len() as u64;
+            if self.run(offset + at, size as u64 - at)?.read_to_end(&mut data)? == 0 {
+                return Err(bad("disc image is cut short"));
+            }
+        }
         Ok(data)
     }
     fn entries(&mut self) -> Result<Vec<Entry>, Error> {
@@ -153,21 +200,24 @@ impl Disc {
         Ok(out)
     }
     fn copy(&mut self, entry: &Entry, path: &Path) -> Result<(), Error> {
-        self.file.seek(SeekFrom::Start(entry.offset))?;
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)?;
         }
-        let mut output = File::create(path)?;
-        if std::io::copy(&mut (&mut self.file).take(entry.size), &mut output)? != entry.size {
-            return Err(bad("disc file is cut short"));
+        let mut output = std::io::BufWriter::new(File::create(path)?);
+        let mut done = 0;
+        while done < entry.size {
+            match std::io::copy(&mut self.run(entry.offset + done, entry.size - done)?, &mut output)? {
+                0 => return Err(bad("disc file is cut short")),
+                n => done += n,
+            }
         }
+        output.flush()?;
         Ok(())
     }
 }
 
 pub fn unpack(source: &Path, dest: &Path, progress: &mut dyn FnMut(usize, usize)) -> Result<Unzipped, Error> {
-    let file = File::open(source)?;
-    let mut disc = Disc { len: file.metadata()?.len(), file };
+    let mut disc = Disc::open(source)?;
     let entries = disc.entries()?;
     if let Some(root) = crate::import::root_of(entries.iter().map(|e| e.name.as_str())) {
         let prefix = if root.is_empty() { root } else { format!("{root}/") };
@@ -216,11 +266,9 @@ fn cabinet_number(name: &str) -> Option<u16> {
 }
 
 /// The port's own: true when `path` is a CD image by its contents (ISO 9660's "CD001" at sector 16), whatever its name: an
-/// .iso, Disk Utility's "DVD/CD master" .cdr (the same bytes), or a misnamed one.
+/// .iso, Disk Utility's "DVD/CD master" .cdr (the same bytes), a raw copy (.bin, .img, .mdf: SECTORS), or a misnamed one.
 pub fn is_cd_image(path: &Path) -> bool {
-    let mut magic = [0; 5];
-    File::open(path).and_then(|mut f| f.seek(SeekFrom::Start(16 * 2048 + 1)).and_then(|_| f.read_exact(&mut magic))).is_ok()
-        && magic == *b"CD001"
+    File::open(path).is_ok_and(|mut f| Sectors::of(&mut f).is_some())
 }
 
 /// The port's own: true for a Mac disk image in Apple's .dmg format (a compressed one cannot be read: its "koly" trailer
@@ -643,6 +691,47 @@ mod tests {
         assert_eq!(unpack_folder(&work.path.join("Empty"), &dest, &mut |_, _| {}), Err(Error::NoGame));
     }
 
+    /// `data` (an .iso's) as a raw copy of the disc: junk round each sector's data, as its sync, header and error correction.
+    fn raw(data: &[u8], s: Sectors) -> Vec<u8> {
+        let mut out = Vec::new();
+        for sector in data.chunks(2048) {
+            let mut b = vec![0xa5; s.stride as usize];
+            b[s.lead as usize..s.lead as usize + sector.len()].copy_from_slice(sector);
+            out.extend(b);
+        }
+        out
+    }
+
+    #[test]
+    fn a_raw_copy_of_the_cd_is_read_as_its_iso() {
+        let work = Workspace::new(&std::env::temp_dir().join("opensgolf-test")).unwrap();
+        let dest = work.path.join("game");
+        // a file longer than a sector, that ends inside one
+        let long: Vec<u8> = (0..5000u32).map(|i| (i * 7 % 251) as u8).collect();
+        let mut iso = image(true);
+        put32(&mut iso, 21 * 2048 + 10, long.len() as u32);
+        iso.truncate(22 * 2048);
+        iso.extend(&long);
+        iso.resize(25 * 2048, 0);
+        let audio = vec![0x11u8; 60 * 2352];
+        for s in SECTORS {
+            let bin = raw(&iso, s);
+            let source = work.path.join("SIMGOLF.bin");
+            std::fs::write(&source, &bin).unwrap();
+            assert!(is_cd_image(&source));
+            assert_eq!(crate::import::unpack_game(&source, &dest, &mut |_, _| {}).unwrap().files, 1, "{s:?}");
+            assert_eq!(std::fs::read(dest.join("Flics/a.fli")).unwrap(), long, "{s:?}");
+            // in a .zip with its .cue, and a music track bigger than the data
+            let zip = work.path.join("disc.zip");
+            std::fs::write(&zip, sg_core::zip::write(&[("g/SimGolf.cue", b"FILE"), ("g/2.bin", &audio), ("g/1.BIN", &bin)])).unwrap();
+            assert_eq!(crate::import::unpack_game(&zip, &dest, &mut |_, _| {}).unwrap().files, 1, "{s:?}");
+            assert_eq!(std::fs::read(dest.join("Flics/a.fli")).unwrap(), long, "{s:?}");
+        }
+        let zip = work.path.join("music.zip");
+        std::fs::write(&zip, sg_core::zip::write(&[("2.bin", &audio)])).unwrap();
+        assert_eq!(crate::import::unpack_game(&zip, &dest, &mut |_, _| {}), Err(Error::NoGame));
+    }
+
     #[test]
     fn a_cdr_or_misnamed_image_is_a_cd_and_a_dmg_is_refused() {
         let work = Workspace::new(&std::env::temp_dir().join("opensgolf-test")).unwrap();
@@ -790,8 +879,7 @@ mod tests {
             Some(d) => PathBuf::from(d),
             None => {
                 let mount = work.join("Volumes/SIMGOLF");
-                let file = File::open(&iso).unwrap();
-                let mut disc = Disc { len: file.metadata().unwrap().len(), file };
+                let mut disc = Disc::open(&iso).unwrap();
                 for entry in disc.entries().unwrap() {
                     disc.copy(&entry, &mount.join(safe_rel(&entry.name).unwrap())).unwrap();
                 }

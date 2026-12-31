@@ -1613,12 +1613,6 @@ function sgPlayFree() {
 
 const SG_ISO_HELP = "That is a Mac disk image (.dmg), which the browser cannot read. Make a .cdr instead: with the CD in, open " +
     "Disk Utility, File > New Image > Image from the CD, Format: DVD/CD master; then pick the .cdr here.";
-// a CD image by its contents, whatever its name: ISO 9660's "CD001" at sector 16 (as the native importer looks, iso.rs)
-async function sgIsCdImage(file) {
-    if (file.size < 16 * 2048 + 6) return false;
-    const b = new Uint8Array(await file.slice(16 * 2048 + 1, 16 * 2048 + 6).arrayBuffer());
-    return String.fromCharCode(...b) === "CD001";
-}
 // Plays with the player's files: [path, bytes] (a folder's, a zip's or the CD's). `skipped` is what sgUnzip could not
 // unpack, `stat` what it met (web/files.js).
 async function sgUse(entries, skipped = [], stat = {}) {
@@ -1710,8 +1704,8 @@ function sgMakeWorker() {
 async function sgUnzipAway(blob, onEntry, skipped, list, stat) {
     if (!await sgInWorker(sgMakeWorker, { kind: "zip", blob, list }, onEntry, skipped, stat)) await sgUnzip(blob, onEntry, skipped, list, stat);
 }
-async function sgUn7zAway(blob, onEntry, skipped, stat) {
-    if (!await sgInWorker(sgMakeWorker, { kind: "7z", blob }, onEntry, skipped, stat)) await sgUn7z(blob, onEntry, skipped, stat);
+async function sgUn7zAway(blob, onEntry, skipped, stat, only = null) {
+    if (!await sgInWorker(sgMakeWorker, { kind: "7z", blob, only }, onEntry, skipped, stat)) await sgUn7z(blob, onEntry, skipped, stat, only);
 }
 async function sgZipReadAway(blob, entry) {
     let out = null;
@@ -1721,11 +1715,10 @@ async function sgZipReadAway(blob, entry) {
 }
 
 // An archive with no game folder in it, answered from its list of files ({ name }), before anything is unpacked.
-const SG_DISC_HELP = "That disc image format cannot be read (only an .iso, or a Mac's .cdr). The SimGolf installation folder, or a .zip of it, works too.";
+const SG_DISC_HELP = "That disc image cannot be read (an .iso, a .bin, or a Mac's .cdr of the SimGolf CD can). The SimGolf installation folder, or a .zip of it, works too.";
 async function sgNoGame(list) {
     const has = re => list.some(e => re.test(e.name));
-    if (has(/\.(iso|cdr)$/i)) sgStatus("That archive holds a CD image. Unpack it on your computer, then pick the .iso here.");
-    else if (list.some(e => !/\.dmg$/i.test(e.name) && sgDiscImage(e.name, e.usize || e.size))) sgStatus(SG_DISC_HELP);
+    if (list.some(e => !/\.dmg$/i.test(e.name) && sgDiscImage(e.name, e.usize || e.size))) sgStatus(SG_DISC_HELP);
     else if (has(/\.(zip|7z|rar)$/i)) sgStatus("That archive holds another archive. Unpack it on your computer, then pick the one inside, or the SimGolf folder.");
     else await sgUse(list.map(e => [e.name, null]));
 }
@@ -1736,9 +1729,14 @@ async function sgLoadZip(file) {
         sgStatus(SG_ISO_HELP);
         return;
     }
-    // an image of the CD (.iso, a Mac's .cdr, or misnamed: known by its contents)
-    if (await sgIsCdImage(file)) {
-        await sgUseCd(file.name, (onFile, progress) => sgIsoUnpack(file, onFile, progress));
+    // an image of the CD (.iso, a Mac's .cdr, a raw .bin, or misnamed: known by its contents)
+    const disc = await sgDiscOf(file);
+    if (disc) {
+        await sgUseCd(file.name, (onFile, progress) => sgIsoUnpack(disc, onFile, progress));
+        return;
+    }
+    if (/\.cue$/i.test(file.name)) {
+        sgStatus("That .cue only describes the CD image. Pick the .bin beside it.");
         return;
     }
     if (/\.(bin|cue|img|mdf|nrg)$/i.test(file.name)) {
@@ -1803,7 +1801,14 @@ async function sgLoad7z(file) {
     try {
         const { files } = await sg7zEntries(file);
         if (sgRootOf(files.filter(e => !e.dir && !sgSkip(e.name.toLowerCase())).map(e => e.name)) === null) {
-            await sgNoGame(files);
+            const images = sgImagesIn(files);
+            if (!images.length) return await sgNoGame(files);
+            await sgUseImage(images, async e => {
+                let blob = null;
+                await sgUn7zAway(file, (name, bytes) => { blob = new Blob([bytes]); }, skipped, stat, [e.name]);
+                if (!blob) throw sgCdError(e.name + ": " + (skipped.length ? skipped[skipped.length - 1][1] : "not unpacked"));
+                return blob;
+            });
             return;
         }
         await sgUn7zAway(file, async (name, bytes, i, n) => {
@@ -2075,6 +2080,29 @@ async function sgUseCd(from, unpack) {
     await sgUse(entries);
 }
 
+// The files of an archive ({ name, usize or size }) that may be an image of the CD: the .iso or .cdr ones, else raw copies,
+// the biggest first (the disc's data and its music tracks may each have a file).
+function sgImagesIn(list) {
+    const size = e => e.usize || e.size, named = re => list.filter(e => re.test(e.name) && !sgSkip(e.name.toLowerCase()));
+    const iso = named(/\.(iso|cdr)$/i);
+    return iso.length ? iso : named(/\.(bin|img|mdf|nrg)$/i).filter(e => size(e) > 17 * 2048).sort((a, b) => size(b) - size(a));
+}
+// Plays with the first of `images` that is a CD by its contents; `blobOf(image)` unpacks one.
+async function sgUseImage(images, blobOf) {
+    if (images.filter(e => /\.(iso|cdr)$/i.test(e.name)).length > 1) {
+        sgStatus("That archive holds several CD images; pick the SimGolf one itself.");
+        return;
+    }
+    await sgUseCd(images[0].name.split("/").pop(), async (onFile, progress) => {
+        for (const e of images) {
+            sgProgress("Unpacking " + e.name.split("/").pop(), 0, 0);
+            const disc = await sgDiscOf(await blobOf(e));
+            if (disc) return sgIsoUnpack(disc, onFile, progress);
+        }
+        throw sgCdError("no CD that can be read in it");
+    });
+}
+
 // A zip of the CD rather than of the game: an image in it, or the CD's installer files. True when it was (or was not) one
 // and the player was answered.
 async function sgZipCd(file, list) {
@@ -2091,15 +2119,6 @@ async function sgZipCd(file, list) {
         if (typeof bytes === "string") throw sgCdError(e.name + ": " + bytes);
         return new Blob([bytes]);
     };
-    const images = list.filter(e => /\.(iso|cdr)$/i.test(e.name) && !sgSkip(e.name.toLowerCase()));
-    if (images.length > 1) {
-        sgStatus("That zip holds several CD images; pick the SimGolf one itself.");
-        return true;
-    }
-    if (images.length === 1) {
-        await sgUseCd(images[0].name.split("/").pop(), async (onFile, progress) => sgIsoUnpack(await blobOf(images[0]), onFile, progress));
-        return true;
-    }
     const hdr = list.find(e => /(^|\/)data1\.hdr$/i.test(e.name));
     if (hdr) {
         const dir = hdr.name.substring(0, hdr.name.length - "data1.hdr".length);
@@ -2116,7 +2135,9 @@ async function sgZipCd(file, list) {
         });
         return true;
     }
-    return false;
+    const images = sgImagesIn(list);
+    if (images.length) await sgUseImage(images, blobOf);
+    return images.length > 0;
 }
 
 // --- the optional HD art pack -------------------------------------------------------------------------------------------------

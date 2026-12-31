@@ -240,6 +240,42 @@ function sgDiscImage(name, size) {
     return /\.(iso|cdr|bin|img|mdf|nrg|dmg)$/i.test(name) && size > 32 * 1048576;
 }
 
+// How a CD image holds its sectors: [bytes from one to the next, bytes before each one's 2048 of data]: an .iso's, then
+// those of a raw copy (.bin, .img, .mdf), as crates/simgolf/src/iso.rs's SECTORS.
+const SG_SECTORS = [[2048, 0], [2352, 16], [2352, 24], [2448, 16], [2448, 24], [2336, 8]];
+// A part of a raw copy that reads as the same part of an .iso would: a Blob's size, slice and arrayBuffer. Only what is
+// asked for is read from the file.
+class SgRawDisc {
+    constructor(blob, stride, lead, from = 0, to = Math.floor(blob.size / stride) * 2048) {
+        Object.assign(this, { blob, stride, lead, from, to, size: to - from });
+    }
+    slice(a, b = this.size) {
+        const at = v => this.from + Math.max(0, Math.min(this.size, v));
+        return new SgRawDisc(this.blob, this.stride, this.lead, at(a), Math.max(at(a), at(b)));
+    }
+    async arrayBuffer() {
+        const out = new Uint8Array(this.size), first = Math.floor(this.from / 2048);
+        const raw = new Uint8Array(await this.blob.slice(first * this.stride, Math.ceil(this.to / 2048) * this.stride).arrayBuffer());
+        for (let at = this.from; at < this.to;) {
+            const sector = Math.floor(at / 2048), end = Math.min(this.to, (sector + 1) * 2048);
+            const start = (sector - first) * this.stride + this.lead + at % 2048;
+            out.set(raw.subarray(start, start + end - at), at - this.from);
+            at = end;
+        }
+        return out.buffer;
+    }
+}
+// A CD image by its contents, whatever its name: ISO 9660's "CD001" at sector 16 (as the native importer looks, iso.rs).
+// Returns what reads as its .iso (the file itself, or an SgRawDisc), or null.
+async function sgDiscOf(blob) {
+    for (const [stride, lead] of SG_SECTORS) {
+        const at = 16 * stride + lead + 1;
+        if (blob.size < at + 5) continue;
+        if (String.fromCharCode(...await sgSlice(blob, at, 5)) === "CD001") return stride === 2048 ? blob : new SgRawDisc(blob, stride, lead);
+    }
+    return null;
+}
+
 // The game folder in a set of paths: the folder holding Flics. Of several (a zip with a second copy, or a stray Flics
 // folder), the one with the most of the game's other folders beside it, then the shallowest. Folders differing only in
 // case are one (a zip made on Windows may hold "SimGolf/Flics/..." and "SIMGOLF/Sounds/..."); the spelling returned is the
@@ -2448,14 +2484,16 @@ async function sg7zEntries(blob) {
 
 // Every file of a .7z through `onEntry(name, bytes, i, n)`, as sgUnzip does a zip's; files of a folder that cannot be
 // unpacked (or fails) go to `skipped` with the reason.
-async function sgUn7z(blob, onEntry, skipped = [], stat = {}) {
+// `only`: the names of the files wanted (a CD image), and nothing else.
+async function sgUn7z(blob, onEntry, skipped = [], stat = {}, only = null) {
+    const leave = e => only ? !only.includes(e.name) : sgSkip(e.name.toLowerCase()) || sgDiscImage(e.name, e.size);
     const { files, main, packedOf } = await sg7zEntries(blob);
     stat.methods = stat.methods || {};
     const n = files.length;
     let folder = -1, data = null, why = null, method = "";
     for (let i = 0; i < n; i++) {
         const e = files[i];
-        if (e.dir || sgSkip(e.name.toLowerCase()) || sgDiscImage(e.name, e.size)) continue;
+        if (e.dir || leave(e)) continue;
         if (e.folder < 0) {
             await onEntry(e.name, new Uint8Array(0), i, n);
             continue;
@@ -2467,7 +2505,7 @@ async function sgUn7z(blob, onEntry, skipped = [], stat = {}) {
             const f = main.folders[folder];
             method = f.coders.map(c => SG_7Z_METHODS[c.id] || c.id).reverse().join("+");
             // a folder of nothing but skipped files (videos, programs, CD images) is not unpacked at all
-            const wanted = files.some(x => x.folder === folder && !sgSkip(x.name.toLowerCase()) && !sgDiscImage(x.name, x.size));
+            const wanted = files.some(x => x.folder === folder && !leave(x));
             if (wanted) {
                 try {
                     data = await sg7zUnpackFolder(f, packedOf(main, f));
@@ -2498,14 +2536,14 @@ async function sgUn7z(blob, onEntry, skipped = [], stat = {}) {
 // browser offered to close it. So the page has this same file unpack in a Web Worker, which hands each file over as it is
 // done; the page's clock and bar keep moving. Without workers the page unpacks by itself, as before.
 //
-// The worker's side: one job, { kind: "zip" | "7z" | "entry", blob, list | entry }, answered by { name, bytes, i, n } for each
+// The worker's side: one job, { kind: "zip" | "7z" | "entry", blob, list | only | entry }, answered by { name, bytes, i, n } for each
 // file and then { done, skipped, stat }, or by { error }.
 async function sgWorkerJob(job, post) {
     const skipped = [], stat = {};
     const onEntry = async (name, bytes, i, n) => post({ name, bytes, i, n }, [bytes.buffer]);
     try {
         if (job.kind === "zip") await sgUnzip(job.blob, onEntry, skipped, job.list, stat);
-        else if (job.kind === "7z") await sgUn7z(job.blob, onEntry, skipped, stat);
+        else if (job.kind === "7z") await sgUn7z(job.blob, onEntry, skipped, stat, job.only);
         else {
             const out = await sgZipRead(job.blob, job.entry, stat);
             if (typeof out === "string") skipped.push([job.entry.name, out]);
@@ -2554,5 +2592,5 @@ if (typeof module !== "undefined") {
     module.exports = { sgKey, sgSkip, sgRootOf, sgStraySound, sgPlace, sgZipEntries, sgZipRead, sgUnzip, sgInflate, sgInflateInto,
         sgBunzip2, sgUnlzma, sgUnppmd, sgZipName, sgZipPath, sgCrc32, sgFilesSummary, sgVersion, sgSoundCoding,
         sgSoundCodings, sgPortraitAsk, sgCanvasRect, sgSafeInsets, sgSoundAction, sgSoundNeed, sgUn7z, sg7zEntries, sg7zIs, sgUnlzma2, sgUnbcj,
-        sgChangelogNews, sgNewsList, sgNewsIso, sgDiscImage, sgWorkerJob, sgInWorker };
+        sgChangelogNews, sgNewsList, sgNewsIso, sgDiscImage, sgDiscOf, sgWorkerJob, sgInWorker };
 }

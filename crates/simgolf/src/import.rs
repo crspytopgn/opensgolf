@@ -263,7 +263,12 @@ fn cd_image_name(low: &str) -> bool {
     low.ends_with(".iso") || low.ends_with(".cdr")
 }
 
-/// Imports a ZIP, a CD image (.iso, or a Mac's .cdr), or a ZIP containing one. CD image detection uses the file's contents
+/// A name a raw copy of a CD may have (its .cue or .mds beside it is not needed); what it is, its contents say.
+fn raw_image_name(low: &str) -> bool {
+    [".bin", ".img", ".mdf"].iter().any(|e| low.ends_with(e))
+}
+
+/// Imports a ZIP, a CD image (.iso, a Mac's .cdr, or a raw .bin, .img or .mdf), or a ZIP containing one. CD image detection uses the file's contents
 /// so Android's temporary filename need not preserve the extension (and a misnamed image works). A .dmg is refused with
 /// its own message. All output is staged and validated by gamefiles before installation.
 pub fn unpack_game(source: &Path, dest: &Path, progress: &mut dyn FnMut(usize, usize)) -> Result<Unzipped, Error> {
@@ -281,6 +286,20 @@ pub fn unpack_game(source: &Path, dest: &Path, progress: &mut dyn FnMut(usize, u
         return unzip_game(source, dest, progress);
     }
     let images: Vec<_> = all.iter().filter(|e| !skip(&e.name.to_lowercase()) && cd_image_name(&e.name.to_lowercase())).collect();
+    let work = crate::iso::Workspace::new(dest)?;
+    let path = work.path.join("disc.iso");
+    if images.is_empty() {
+        // a raw copy may lie there in several files, the disc's data and its music tracks: the biggest first
+        let mut raw: Vec<_> =
+            all.iter().filter(|e| !skip(&e.name.to_lowercase()) && raw_image_name(&e.name.to_lowercase()) && e.size > 17 * 2048).collect();
+        raw.sort_by_key(|e| std::cmp::Reverse(e.size));
+        for image in raw {
+            unzip_image(&mut file, image, &path, progress)?;
+            if crate::iso::is_cd_image(&path) {
+                return crate::iso::unpack(&path, dest, progress);
+            }
+        }
+    }
     if images.len() != 1 {
         return Err(if images.is_empty() {
             if all.iter().any(|e| e.name.to_lowercase().ends_with(".dmg")) {
@@ -292,12 +311,16 @@ pub fn unpack_game(source: &Path, dest: &Path, progress: &mut dyn FnMut(usize, u
             Error::BadDisc("ZIP contains several CD images; choose the SimGolf disc image itself".into())
         });
     }
-    let image = images[0];
+    unzip_image(&mut file, images[0], &path, progress)?;
+    crate::iso::unpack(&path, dest, progress)
+}
+
+/// Unpacks the CD image `image` of the zip `file` to `path`.
+fn unzip_image(file: &mut File, image: &Entry, path: &Path, progress: &mut dyn FnMut(usize, usize)) -> Result<(), Error> {
     if image.flags & 1 != 0 || !sg_core::unpack::supported(image.method) {
         return Err(Error::BadZip("the ISO is encrypted or uses unsupported compression".into()));
     }
-    let work = crate::iso::Workspace::new(dest)?;
-    let head = read_at(&mut file, image.local, 30)?;
+    let head = read_at(file, image.local, 30)?;
     if head[..4] != [0x50, 0x4b, 3, 4] || image.size > 8 * 1024 * 1024 * 1024 {
         return Err(Error::BadZip("invalid ISO entry".into()));
     }
@@ -314,8 +337,7 @@ pub fn unpack_game(source: &Path, dest: &Path, progress: &mut dyn FnMut(usize, u
             Box::new(std::io::Cursor::new(data))
         }
     };
-    let path = work.path.join("disc.iso");
-    let mut output = File::create(&path)?;
+    let mut output = File::create(path)?;
     let mut copied = 0u64;
     let mut buffer = [0; 65536];
     loop {
@@ -333,8 +355,7 @@ pub fn unpack_game(source: &Path, dest: &Path, progress: &mut dyn FnMut(usize, u
     if copied != image.size {
         return Err(Error::BadZip("ISO entry is cut short".into()));
     }
-    drop(output);
-    crate::iso::unpack(&path, dest, progress)
+    Ok(())
 }
 
 /// Unpacks the game folder in `zip` into `dest` (made empty first): the files under the folder that holds `Flics`, that

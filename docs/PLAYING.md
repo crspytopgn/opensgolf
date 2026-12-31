@@ -21,7 +21,7 @@ followed down up to two levels):
 
 With none found it plays on the free base set (opensgolf-free), and the launcher's Game files tab (see *The launcher*)
 and, the first time, the title screen say so next to its **Use my SimGolf files...** button (top left). That button, and the same line in Preferences > *Game files...*, asks whether the
-files are a .zip, a CD image (.iso, .cdr), or a folder (installed, or the CD itself), then opens the system's own picker for it (Windows and macOS
+files are a .zip, a CD image (.iso, .bin, .cdr), or a folder (installed, or the CD itself), then opens the system's own picker for it (Windows and macOS
 dialogs, the desktop's XDG portal on Linux, Android's file picker). A .zip is unpacked into `game` in the save folder, by the
 browser version's rules: the game folder is the one holding `Flics`, at any depth; `__MACOSX`, `._` files, videos and
 Windows programs are left out (crates/simgolf/src/import.rs). On macOS a picked folder is copied there as well (macOS's
@@ -41,8 +41,10 @@ how to make a .cdr instead. **The CD as a folder**: a folder that is the mounted
 Windows), a copy of its files, or a folder above either (names in any case), with no installed game in it, is imported
 as its image would be: the `data1.hdr` and `data*.cab` found there are unpacked in place (crates/simgolf/src/iso.rs
 `unpack_folder`). A folder with neither the installed game nor the CD's installer is refused with a message saying so.
-Other disc formats (BIN/CUE, MDF and UDF) and older InstallShield archives are not supported. The browser page takes
-the same: an .iso or .cdr (picked as a .zip is, or inside a .zip), a .zip of the CD's files, or the CD picked as a folder.
+**A raw copy of the CD** (a .bin, whose .cue is not needed, an .img or an .mdf) is read as the .iso it holds: 2352 or 2448
+bytes a sector, Mode 1 or 2 (iso.rs `SECTORS`), alone or in a .zip, where the biggest that is a CD is taken. UDF discs and
+older InstallShield archives are not supported. The browser page takes
+the same: an .iso, .cdr or raw copy (picked as a .zip is, or inside a .zip or .7z), a .zip of the CD's files, or the CD picked as a folder.
 It reads the image a part at a time from the picked file (never whole: iPad Safari could not hold it with the game's
 files) and unpacks the installer there, with the same reading as iso.rs ported to the page (web/opensgolf.js, "the SimGolf
 CD in the browser"; the page unpacks before the game's WebAssembly starts), showing "Unpacking the CD: N of M files"; the
@@ -80,7 +82,7 @@ lacks, and folders differing only in case ("Sounds" and "SOUNDS") are one. Every
 its address (web/build.sh), so a browser never runs an older copy of a part of it; the start page shows the version at
 its bottom.
 
-Test hook: `SG_PICK_FOLDER=DIR` takes DIR (a folder, the CD as a folder, a .zip, .iso or .cdr) as picked, right after
+Test hook: `SG_PICK_FOLDER=DIR` takes DIR (a folder, the CD as a folder, a .zip or CD image) as picked, right after
 start up (`SG_PICK_FOLDER=free` chooses the free graphics; with `--png` the still waits for the import and the restart); on Android the intent extra `sg_pick` does the same
 (`adb shell am start -n org.opensgolf.game/.MainActivity --es sg_pick PATH`).
 

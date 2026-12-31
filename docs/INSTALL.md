@@ -41,12 +41,12 @@ an older one there is a copy the browser kept; reload the page.
   - **The CD itself**: put the SimGolf CD in (or plug in a USB CD drive), choose **Use my SimGolf files...**, then **A
     folder, or the SimGolf CD**, and pick the CD under *Locations* in the picker's sidebar (it has the name Finder shows
     for it, such as SIMGOLF; it lives in `/Volumes`). A folder with a copy of everything on the CD works the same way.
-  - **A CD image**: choose **A .zip, .iso or .cdr file** and pick an `.iso` of the CD, or a `.cdr` made with Disk Utility:
+  - **A CD image**: choose **A .zip or a CD image** and pick an `.iso` or `.bin` of the CD, or a `.cdr` made with Disk Utility:
     with the CD in, open Disk Utility, choose *File* → *New Image* → *Image from "(the CD)"*, set *Format* to **DVD/CD
     master** and save; that makes a `.cdr` file (the same as an .iso; renaming it is not needed). Disk Utility's other
     formats (compressed, read-only and the like) make a `.dmg`, which OpenSGolf cannot read: it says so and how to make the
     .cdr instead.
-  - **An installed copy**: **A .zip, .iso or .cdr file** and a .zip of a SimGolf folder from a Windows PC (a folder picker
+  - **An installed copy**: **A .zip or a CD image** and a .zip of a SimGolf folder from a Windows PC (a folder picker
     on a Mac greys out .zip files, which is why the game asks which one first), or **A folder, or the SimGolf CD** and the
     unpacked SimGolf folder.
 
