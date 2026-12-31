@@ -334,7 +334,11 @@ fn pick_path(start: Option<PathBuf>, zip: bool) -> Option<PathBuf> {
         }
         if zip {
             // a .dmg is offered too, so the player picking one is told how to make a .cdr instead
-            d.add_filter("SimGolf archives", &["zip", "ZIP", "iso", "ISO", "cdr", "CDR", "dmg", "DMG"]).pick_file()
+            d.add_filter(
+                "SimGolf archives",
+                &["zip", "ZIP", "iso", "ISO", "cdr", "CDR", "bin", "BIN", "img", "IMG", "mdf", "MDF", "dmg", "DMG"],
+            )
+            .pick_file()
         } else {
             d.pick_folder()
         }

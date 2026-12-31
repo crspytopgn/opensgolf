@@ -109,7 +109,7 @@
   <releases>
     <release version="1.0.1" date="2026-12-31">
       <description>
-        <p>Browser version: the page no longer freezes while it unpacks a zip or .7z of your SimGolf files, and says at once when an archive has no game in it.</p>
+        <p>A SimGolf CD image saved as a .bin, .img or .mdf file now works wherever an .iso does, alone or inside a .zip. Browser version: the page no longer freezes while it unpacks a zip or .7z of your SimGolf files, and says at once when an archive has no game in it.</p>
       </description>
     </release>
     <release version="1.0.0" date="2026-12-31">

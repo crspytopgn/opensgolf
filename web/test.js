@@ -186,6 +186,22 @@ test("a CD image beside the game is known by its ending and its size", () => {
     assert.ok(!f.sgDiscImage("SimGolf/layout.bin", 500) && !f.sgDiscImage("SimGolf/Sounds/a.wav", 400e6));
 });
 
+test("a raw copy of a CD reads as its .iso", async () => {
+    const iso = new Uint8Array(20 * 2048).map((_, i) => i * 7 % 251);
+    iso.set(bytes("CD001"), 16 * 2048 + 1);
+    for (const [stride, lead] of [[2048, 0], [2352, 16], [2352, 24], [2448, 16], [2448, 24], [2336, 8]]) {
+        const raw = new Uint8Array(20 * stride).fill(0xa5);
+        for (let s = 0; s < 20; s++) raw.set(iso.subarray(s * 2048, (s + 1) * 2048), s * stride + lead);
+        const disc = await f.sgDiscOf(new Blob([raw]));
+        assert.strictEqual(disc.size, iso.length);
+        for (const [a, b] of [[0, 5], [2040, 2060], [4096, 8192], [5000, 30001], [40000, 99999], [7, 7]]) {
+            assert.deepStrictEqual(new Uint8Array(await disc.slice(a, b).arrayBuffer()), iso.slice(a, b), stride + " " + a);
+            assert.deepStrictEqual(new Uint8Array(await disc.slice(100).slice(a, b).arrayBuffer()), iso.slice(100).slice(a, b), stride + " part " + a);
+        }
+    }
+    assert.strictEqual(await f.sgDiscOf(new Blob([new Uint8Array(60000)])), null);
+});
+
 // --- deflate without the browser's DecompressionStream (an old Safari), or with one that fails ----------------------------------
 test("deflate falls back to the page's own decoder", async () => {
     const text = bytes("SimGolf ".repeat(5000) + "the end");

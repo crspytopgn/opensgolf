@@ -10,10 +10,12 @@ Enhanced graphics and HD. *Options...* on the title menu has what people change 
 
 ## 1.0.1 (31 December 2026)
 
+- **Your SimGolf CD as a .bin file**: a CD image saved as a .bin (usually with a .cue beside it), an .img or an .mdf now works
+  wherever an .iso does, in the browser and in the app, alone or inside a .zip. In the browser, a .7z holding a CD image works too.
 - **No more freezing on a zip** (in the browser): the page could stop answering while it unpacked your SimGolf files, for close to
   a minute with some archives of the CD. Now it keeps running while it unpacks.
 - **A quick answer for an archive it cannot use** (in the browser): the page looks inside first, and tells you at once when there
-  is no game in it, or only a CD image or another archive to unpack first.
+  is no game in it, or only another archive to unpack first.
 
 ## 1.0 (31 December 2026)
 
