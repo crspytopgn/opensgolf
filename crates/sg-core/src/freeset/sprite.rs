@@ -1888,7 +1888,8 @@ fn flag(ix: &mut Ix, c: &Ctx) {
 /// Water effects and animated overlays: ripples on the ground under the frame's anchor (nothing floats in the air).
 fn water_fx(ix: &mut Ix, c: &Ctx) {
     let watery = ["reflect", "ripple", "underwater", "wave", "spray", "splash", "fountain", "water"].iter().any(|k| c.has(k));
-    if !watery {
+    // (the Tropics' theme park's spray is a whale's in the original; the free park has no whale, only its rides)
+    if !watery || c.has("troptheme") {
         return;
     }
     let (ax, ay) = (c.view.ax, c.view.ay);

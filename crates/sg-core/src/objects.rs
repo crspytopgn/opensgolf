@@ -424,11 +424,61 @@ pub struct Layer {
     pub flat: bool,
     /// Plays through its frames with the game tick.
     pub animated: bool,
+    /// How an animated layer plays.
+    pub play: Play,
+}
+
+/// How an animated layer of a building plays its frames (0x463180).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Play {
+    /// Round and round, a frame a tick.
+    #[default]
+    Loop,
+    /// Once through at each of the ten uneven starts in every 1,000 ticks (`SETS_OFF`), and not drawn in between: the theme
+    /// park's log flume boat and its splash.
+    Now,
+    /// Once through every 40 ticks, and not drawn in between: the theme park's cannon.
+    Every40,
+    /// Up, a wait at the top, down and a wait at the bottom, out of step from tile to tile: the Desert's lifts.
+    Lift,
+}
+
+/// The ticks, in a round of 1,000, at which a `Play::Now` layer starts (the table 0x463180 builds on its stack).
+const SETS_OFF: [i32; 10] = [0, 100, 180, 300, 430, 500, 550, 700, 810, 900];
+
+/// The frame (of `n`) a building's animated layer shows on game tick `tick`, for a building of `kind` anchored on tile
+/// (a, b); None while it is not drawn (0x463170 gives -1 past the last frame).
+pub fn play_frame(play: Play, tick: u32, kind: i32, a: i32, b: i32, n: i32) -> Option<i32> {
+    let n = n.max(1);
+    let t = tick as i64;
+    match play {
+        Play::Loop => Some(t.rem_euclid(n as i64) as i32),
+        Play::Now => {
+            let at = (t + kind as i64 * 17).rem_euclid(1000) as i32;
+            let start = SETS_OFF.iter().rev().find(|&&s| s <= at).copied().unwrap_or(0);
+            Some(at - start).filter(|&f| f < n)
+        }
+        Play::Every40 => Some(t.rem_euclid(40) as i32).filter(|&f| f < n),
+        Play::Lift => {
+            let mut i = (t + b as i64 * 13 + a as i64 * 7).rem_euclid(10 * n as i64) as i32;
+            if i >= 4 * n {
+                i = 5 * n - i - 1;
+            }
+            Some(i.clamp(0, n - 1))
+        }
+    }
 }
 
 fn add(out: &mut Vec<Layer>, id: u16, theme: u8, flat: bool, animated: bool) {
     if let Some(file) = sprite(id, theme) {
-        out.push(Layer { file, flat, animated });
+        out.push(Layer { file, flat, animated, play: Play::Loop });
+    }
+}
+
+/// An animated layer standing in front of the building's own picture (the exe queues it a step or two nearer).
+fn add_play(out: &mut Vec<Layer>, id: u16, theme: u8, play: Play) {
+    if let Some(file) = sprite(id, theme) {
+        out.push(Layer { file, flat: false, animated: true, play });
     }
 }
 
@@ -482,28 +532,85 @@ pub fn building_layers(kind: i32, level: u16, theme: u8) -> Vec<Layer> {
                 add(&mut v, 0x1e3 + l, theme, !(theme == 2 && l != 0), true);
             }
             add(&mut v, 0x1e0 + l, theme, false, true);
+            match (theme, l) {
+                (0, 1) => {
+                    add_play(&mut v, 0x1e2, theme, Play::Loop);
+                    add_play(&mut v, 0x1e5, theme, Play::Loop);
+                }
+                (2, 0) => add_play(&mut v, 0x1e4, theme, Play::Loop),
+                (3, 0) => add_play(&mut v, 0x1e2, theme, Play::Loop),
+                (3, _) => add_play(&mut v, 0x1e5, theme, Play::Loop),
+                _ => {}
+            }
         }
         9 => {
-            if theme != 0 && theme != 1 {
-                add(&mut v, 0x1d7 + l, theme, theme != 2, true);
+            if theme == 3 {
+                add(&mut v, 0x1d7 + l, theme, true, true);
             }
             add(&mut v, 0x1d4 + l, theme, false, true);
+            if theme == 2 {
+                add_play(&mut v, 0x1d7 + l, theme, Play::Loop);
+            }
+            if theme == 3 && l == 1 {
+                add_play(&mut v, 0x1d9, theme, Play::Loop);
+            }
         }
         11 => {
             add(&mut v, 0x1c5 + l, theme, true, false);
             add(&mut v, 0x1c2 + l, theme, false, false);
+            if theme == 0 || (theme == 1 && l == 1) {
+                add_play(&mut v, if l == 0 { 0x1c4 } else { 0x1c7 }, theme, Play::Loop);
+            }
         }
         12 => {
             add(&mut v, 0x1d1 + l, theme, true, true);
             add(&mut v, 0x1ce + l, theme, false, false);
+            // the upgraded heliport's lights and lift
+            if theme == 1 && l == 1 {
+                add_play(&mut v, 0x1d0, theme, Play::Loop);
+                add_play(&mut v, 0x1d3, theme, Play::Lift);
+            }
         }
         13 => {
             add(&mut v, 0x1e9 + l, theme, true, false);
             add(&mut v, 0x1e6 + l, theme, false, false);
+            match (theme, l) {
+                (1, 1) => {
+                    add_play(&mut v, 0x1eb, theme, Play::Lift);
+                    add_play(&mut v, 0x1ea, theme, Play::Loop);
+                }
+                (2, 0) => {}
+                (_, 0) => add_play(&mut v, 0x1e8, theme, Play::Loop),
+                _ => add_play(&mut v, 0x1eb, theme, Play::Loop),
+            }
         }
         14 => {
-            add(&mut v, 0x1dd + l, theme, true, false);
+            // the Tropics' theme park has no ground of its own: the numbers the other themes load theirs under hold its
+            // animations
+            if theme != 2 {
+                // (the upgraded casino's "base" is its sign, whose frames play)
+                add(&mut v, 0x1dd + l, theme, true, theme == 1 && l == 1);
+            }
             add(&mut v, 0x1da + l, theme, false, false);
+            match (theme, l) {
+                (0, 0) => add_play(&mut v, 0x1dc, theme, Play::Loop),
+                (0, _) => add_play(&mut v, 0x1df, theme, Play::Loop),
+                (1, 0) => add_play(&mut v, 0x1dc, theme, Play::Loop),
+                (1, _) => {
+                    add_play(&mut v, 0x1df, theme, Play::Loop);
+                    add_play(&mut v, 0x1d9, theme, Play::Loop);
+                }
+                (2, 0) => {
+                    add_play(&mut v, 0x1dc, theme, Play::Now);
+                    add_play(&mut v, 0x1de, theme, Play::Every40);
+                }
+                (2, _) => {
+                    add_play(&mut v, 0x1dd, theme, Play::Loop);
+                    add_play(&mut v, 0x1df, theme, Play::Now);
+                }
+                (3, 1) => add_play(&mut v, 0x1dc, theme, Play::Loop),
+                _ => {}
+            }
         }
         15 => {
             let skip_base = (theme == 2 && l == 0) || (theme == 1 && l == 1);
@@ -527,7 +634,7 @@ pub fn building_layers(kind: i32, level: u16, theme: u8) -> Vec<Layer> {
         }
         // the port's own (crate::facilities), one look a world whatever the theme: the ground, the building, what moves
         crate::facilities::K_ACADEMY | crate::facilities::K_MINI_GOLF => {
-            v.extend(facility_art(kind, l).map(|(file, flat, animated)| Layer { file, flat, animated }));
+            v.extend(facility_art(kind, l).map(|(file, flat, animated)| Layer { file, flat, animated, play: Play::Loop }));
         }
         _ => {}
     }
@@ -742,6 +849,50 @@ mod tests {
         assert!(v.iter().any(|p| p.file == "bldgs/park/puttscenic" && p.at == (1536, 1536)));
         assert_eq!(v.iter().filter(|p| p.view == Some(0)).count(), 7);
         assert_eq!(placement_preview(6, 1), Some("Bldgs/2Putt"));
+    }
+
+    #[test]
+    fn theme_park_rides() {
+        let files = |l| building_layers(14, l, 2).iter().map(|l| (l.file, l.flat, l.play)).collect::<Vec<_>>();
+        // the animations stand in front of the park, none of them lying on the ground as its base
+        assert_eq!(
+            files(0),
+            [
+                ("bldgs/tropical/TROPthemeL1", false, Play::Loop),
+                ("bldgs/tropical/TROPthemeL1_BoatAnim", false, Play::Now),
+                ("bldgs/tropical/TROPthemeL1_CannonAnim", false, Play::Every40),
+            ]
+        );
+        assert_eq!(
+            files(1),
+            [
+                ("bldgs/tropical/TROPthemeL2", false, Play::Loop),
+                ("bldgs/tropical/TROPthemeL2_LoopAnim", false, Play::Loop),
+                ("bldgs/tropical/TROPthemeL2_SprayAnim", false, Play::Now),
+            ]
+        );
+        // ten rides in every 1,000 ticks, each once through its frames, nothing drawn in between
+        let seen: Vec<_> = (0..1000).map(|t| play_frame(Play::Now, t, 14, 3, 5, 20)).collect();
+        assert_eq!(seen.iter().filter(|f| **f == Some(0)).count(), 10);
+        assert_eq!(seen.iter().flatten().count(), 200);
+        // tick 1000 - 14 * 17 is the start of a round
+        assert_eq!((play_frame(Play::Now, 762, 14, 0, 0, 20), play_frame(Play::Now, 782, 14, 0, 0, 20)), (Some(0), None));
+        assert_eq!((play_frame(Play::Every40, 45, 14, 0, 0, 10), play_frame(Play::Every40, 50, 14, 0, 0, 10)), (Some(5), None));
+        // a lift of 3 floors: up, wait, down, wait
+        let lift: Vec<_> = (0..16).map(|t| play_frame(Play::Lift, t, 13, 0, 0, 3).unwrap()).collect();
+        assert_eq!(lift, [0, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1, 0, 0]);
+    }
+
+    #[test]
+    fn every_building_moves_as_the_exe_draws_it() {
+        let has = |kind, l, theme, f: &str| building_layers(kind, l, theme).iter().any(|x| x.animated && !x.flat && x.file.ends_with(f));
+        assert!(has(14, 0, 0, "airL1_ANIM") && has(14, 1, 0, "airL2_ANIM"));
+        assert!(has(14, 1, 1, "DESCASL2Wheel") && has(14, 1, 3, "CastleL2_ANIM") && !has(14, 0, 3, "CastleL2_ANIM"));
+        assert!(has(13, 0, 0, "HotelL1_ANIM") && has(13, 1, 2, "TropHotelL2_ANIM") && has(13, 1, 1, "DESHoL2elev"));
+        assert!(has(12, 1, 1, "HelAnimElev") && has(11, 1, 1, "DESCartL2Anim") && has(11, 0, 0, "CartL1_ANIM"));
+        assert!(has(8, 1, 0, "ProsL2_ANIM02") && has(8, 0, 2, "TropProshopL1_anim") && has(8, 1, 3, "Links_ProshopL2_anim"));
+        // the swim club's water moves in front of the club, not hidden behind it
+        assert!(building_layers(9, 0, 2)[1].file.ends_with("TropSwimL1anim") && has(9, 1, 3, "StableL2_anim"));
     }
 
     #[test]

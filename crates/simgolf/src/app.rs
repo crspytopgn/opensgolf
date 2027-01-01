@@ -137,6 +137,9 @@ pub struct Prop {
     pub bed: Option<(u16, u8, i32, i32)>,
     /// The animated layer of a TV tower or booth standing at this tile: its frame follows `sg_core::objects::tv_frame`.
     pub tv: Option<(i32, i32)>,
+    /// An animated layer of a building that does not simply go round (sg_core::objects::Play), with the building's kind and
+    /// tile.
+    pub play: Option<(sg_core::objects::Play, i32, (i32, i32))>,
     /// An ambient animal's or fly-over's identity from tick to tick (0: none), for Enhanced smooth motion (enhanced.rs).
     pub track: u32,
     /// Added to the game tick for an animated prop's frame (a driving range's flags wave out of step).
@@ -215,6 +218,7 @@ impl Default for Prop {
             shift: (0.0, 0.0),
             bed: None,
             tv: None,
+            play: None,
             track: 0,
             phase: 0,
             mirror: false,
@@ -3855,6 +3859,12 @@ impl App {
             if p.animated {
                 if let Some(b) = p.body {
                     let n = self.sprites[b].s.frames_per_view.max(1);
+                    if let Some((play, kind, (a, tb))) = p.play {
+                        let f = sg_core::objects::play_frame(play, self.game_tick, kind, a, tb, n);
+                        p.hidden = f.is_none();
+                        p.frame = f.unwrap_or(0);
+                        continue;
+                    }
                     p.frame = match p.tv {
                         Some((a, tb)) => sg_core::objects::tv_frame(self.game_tick, a, tb, n),
                         None => (self.game_tick.wrapping_add(p.phase) % n as u32) as i32,
@@ -6240,10 +6250,12 @@ impl App {
                     facing += ((self.rot / 90.0).round() as i32).rem_euclid(4);
                 }
             }
-            let layers: Vec<(String, bool, bool)> = if o.kind == land::K_HOME_SITE && o.sub != 0 {
+            use sg_core::objects::Play;
+            let plain = |file: String, flat: bool, animated: bool| (file, flat, animated, Play::Loop);
+            let layers: Vec<(String, bool, bool, Play)> = if o.kind == land::K_HOME_SITE && o.sub != 0 {
                 // a celebrity's vacation home: one of two houses by the object slot's parity (0x4012d0)
                 let (house, dirt) = sg_core::celebs::HOUSES[oi & 1];
-                vec![(dirt.to_string(), true, false), (house.to_string(), false, false)]
+                vec![plain(dirt.to_string(), true, false), plain(house.to_string(), false, false)]
             } else if o.kind == land::K_HOME_SITE {
                 let id = match sg_core::homes::house_size(o.val) {
                     0 => 0x1c8,
@@ -6251,25 +6263,28 @@ impl App {
                     _ => 0x1ca,
                 };
                 match sg_core::objects::sprite(id, theme) {
-                    Some(f) => vec![(f.to_string(), false, false)],
+                    Some(f) => vec![plain(f.to_string(), false, false)],
                     None => continue,
                 }
             } else if o.kind == land::K_WASHER {
                 // the ball washer (0x463180 case 3): sprite 0x183 "bldgs/upgrade bwasher" in palette 0x3d, in every theme,
                 // facing its way; frame 0, or while a golfer washes (the tile's 0x4000 flag) its counter (update_tree_growth)
-                vec![("bldgs/upgrade bwasher".to_string(), false, false)]
+                vec![plain("bldgs/upgrade bwasher".to_string(), false, false)]
             } else if o.kind == land::K_LANDMARK {
                 // the original's types and the Cut content extra's (sg_core::objects::landmark_art)
                 match sg_core::objects::landmark_art(o.sub, exe_theme).filter(|_| o.sub < sg_core::objects::ANIMAL_BASE) {
-                    Some((f, _)) => vec![(f.to_string(), false, true)],
+                    Some((f, _)) => vec![plain(f.to_string(), false, true)],
                     None => continue,
                 }
             } else {
-                sg_core::objects::building_layers(o.kind, level, theme).iter().map(|l| (l.file.to_string(), l.flat, l.animated)).collect()
+                sg_core::objects::building_layers(o.kind, level, theme)
+                    .iter()
+                    .map(|l| (l.file.to_string(), l.flat, l.animated, l.play))
+                    .collect()
             };
             // the building's own picture: its overlays are reshaped by its shape when tilted (views.rs Warp)
             let main = layers.iter().find(|l| !l.1 && !l.2).and_then(|l| self.sprite_for(&format!("{}.flc", l.0), false, pal));
-            for (file, flat, animated) in layers {
+            for (file, flat, animated, play) in layers {
                 let body = self.sprite_for(&format!("{file}.flc"), false, pal);
                 if body.is_none() {
                     continue;
@@ -6288,6 +6303,7 @@ impl App {
                     animated,
                     object: true,
                     tv,
+                    play: (play != Play::Loop).then_some((play, o.kind, (o.a, o.b))),
                     grow_tile,
                     foot,
                     shape_of: if animated || flat { main } else { None },
