@@ -301,7 +301,12 @@ impl App {
                     vec![(file.to_string(), false)]
                 } else {
                     let level = self.lot_level(kind).min(1) as u16;
-                    sg_core::objects::building_layers(kind, level, self.exe_theme()).iter().map(|l| (l.file.to_string(), l.flat)).collect()
+                    // (without the rides that are only now and then to be seen)
+                    sg_core::objects::building_layers(kind, level, self.exe_theme())
+                        .iter()
+                        .filter(|l| matches!(l.play, sg_core::objects::Play::Loop | sg_core::objects::Play::Lift))
+                        .map(|l| (l.file.to_string(), l.flat))
+                        .collect()
                 };
                 // centred on the footprint, as the exe's preview is
                 let (cx, cz) = self.terrain.tile_centre(a, b);

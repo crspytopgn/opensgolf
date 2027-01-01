@@ -8,6 +8,14 @@ Almost everything OpenSGolf adds to the original game is **off until you switch 
 unless you choose otherwise. Most of it is in Preferences: *Extras* holds the extras and presets, *Graphics* holds
 Enhanced graphics and HD. *Options...* on the title menu has what people change most, and leads to all of it.
 
+## Unreleased
+
+- **The theme park's log flume runs again** (Tropical courses): a log comes down the slide and splashes at the bottom, and the
+  pirate ship fires its cannon, as in the original. The upgraded park has its moving water and the whale's spout back too, and
+  the stray grey scrap that lay behind the park is gone.
+- **Other buildings move again as well**: the hotel, airport, casino, castle, cart garage, pro shop, stables and heliport were
+  missing some of the original's moving parts.
+
 ## 1.0.3 (31 December 2026)
 
 - **Play earlier weekly challenges**: *Earlier week* on the weekly challenge's page now turns the whole page to that week, and

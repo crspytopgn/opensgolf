@@ -416,6 +416,18 @@ Confidence: high. Implemented in `sg-core/src/objects.rs`.
   clubhouse base 0x1f9 (0x1f8), body 0x1f6 (0x1f7), animation 0x1fa (0x1fb); hotel base 0x1e9, body 0x1e6; airstrip base
   0x1dd, body 0x1da; pro shop base 0x1e3, body 0x1e0; swim club 0x1d7/0x1d4; cart garage 0x1c5/0x1c2; marina 0x1d1/0x1ce;
   putting green 0x1f1/0x1f0; snack bar 0x1ed/0x1ec (level 2: 0x1ef/0x1ee). Some themes skip a base layer.
+- Moving layers (EXACT, 0x463180), each queued a step nearer than the body and turning through its frames with the tick
+  (`objects::building_layers`; the port left most of these out until 1.0.4): hotel 0x1e8 (upgraded 0x1eb; the Tropics only
+  upgraded; the Desert's upgraded one is a lift, with 0x1ea playing as well); airstrip: Parkland 0x1dc / 0x1df, Desert 0x1dc,
+  or upgraded 0x1de on the ground with 0x1df and 0x1d9, Links 0x1dc upgraded only; pro shop: Parkland upgraded 0x1e2 and
+  0x1e5, Tropics 0x1e4, Links 0x1e2 / 0x1e5; upgraded stables 0x1d9; cart garage: Parkland 0x1c4 / 0x1c7, Desert upgraded
+  0x1c7; upgraded heliport 0x1d0 and the lift 0x1d3. The swim club's water (0x1d7 / 0x1d8) is in front of the club.
+- The Tropics' theme park has no base; 0x1dc..0x1df are its rides. Level 1: the log flume boat 0x1dc on frame c, where c
+  counts from the last of the starts 0, 100, 180, 300, 430, 500, 550, 700, 810, 900 in (tick + 17 kind) mod 1000, and the
+  cannon 0x1de on frame tick mod 40. Level 2: 0x1dd with the tick, and the whale's spray 0x1df on frame c. 0x463170 gives
+  -1 past a ride's last frame, and nothing is drawn until it starts again.
+- A lift (0x1eb, 0x1d3 in the Desert; n frames) goes by i = (tick + 13 b + 7 a) mod 10n: up through its frames, held at the top
+  until 4n, down again, and held at the bottom (`objects::play_frame`).
 - Landmarks draw as sprite 0x168 + their type (Sundial, Barn, civil war cannon, standing stones, ..., radio tower, oil pump),
   animated by the game tick, facing (their direction + the camera's quarter turn) of four views.
 - Ball washer (case 3, EXACT): sprite 0x183 `bldgs/upgrade bwasher` (the same in every theme) in palette 0x3d
