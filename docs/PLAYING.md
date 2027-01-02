@@ -1728,6 +1728,11 @@ enjoying them, with **Donate as much as you want** (the same page) and **Keep pl
 reminder's second ask, never shows in a shared club, a league or the weekly challenge, and never comes if you chose
 *Support* or *Don't ask again* before.
 
+**Supporters...** on the title menu, under *Continue Saved Game*, thanks the people who have supported OpenSGolf by name, in
+the order they first gave, with **Support on Buy Me a Coffee** under them. The names are in the game itself
+(crates/simgolf/src/supporters.txt), so nothing is fetched to show them, and new ones come with each release. Amounts are
+never shown, and nobody who gave without a name is listed. Test hook: `--screen supporters`.
+
 The store builds (Flathub, F-Droid; `OPENSGOLF_NO_SELF_UPDATE`) keep the reminder; their store pages list the donation
 link too. You can also support OpenSGolf on [Ko-fi](https://ko-fi.com/crspytopgn) or
 [GitHub Sponsors](https://github.com/sponsors/crspytopgn). Test hooks: `SG_PLAYTIME=SECONDS` starts the counter there, `SG_FARTIME=SECONDS` the one for Far-Flung Fairways (`SG_PLAYTIME=3600` and a visit to the title menu

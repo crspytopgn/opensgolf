@@ -67,6 +67,9 @@ pub enum PopupKind {
     /// The support reminder (the port's own, support.rs): Support on Buy Me a Coffee, Maybe later, Don't ask again; over
     /// the title menu or the course.
     Support,
+    /// The Supporters page (the port's own, supporters.rs): the supporters' names, Support on Buy Me a Coffee and Close, over
+    /// the title menu.
+    Supporters,
     /// "How would you like to play?" (the port's own, welcome.rs): the four presets, once, over the title menu.
     Welcome,
     /// "What's new in OpenSGolf" (the port's own, welcome.rs): the version's highlights with their Try it pills, See
@@ -209,6 +212,8 @@ pub struct ChoiceBox {
     /// each choice is a big, touch-sized target; an empty note ends it. In a radio box the `plain` options only tell: a
     /// bullet for the ball, never lit.
     pub note_hits: bool,
+    /// The Supporters page (supporters.rs): its headings (the names) stand a whole row apart, in the room the box has anyway.
+    pub roomy: bool,
 }
 
 /// The dark ink of the port's own boxes' parts (the Extras and Enhanced graphics boxes' page shown and banner, the
@@ -260,7 +265,7 @@ fn note_font(f: crate::ui::Fnt) -> crate::ui::Fnt {
 
 impl ChoiceBox {
     pub fn new(lines: Vec<String>, cx: f32, top: f32) -> ChoiceBox {
-        ChoiceBox { lines, cx, top, checks: None, disabled: 0, plain: 0, min_w: 0.0, own: false, note_hits: false }
+        ChoiceBox { lines, cx, top, checks: None, disabled: 0, plain: 0, min_w: 0.0, own: false, note_hits: false, roomy: false }
     }
 
     /// The indexes of the option lines.
@@ -343,7 +348,8 @@ impl ChoiceBox {
         for l in &self.lines {
             v.push(y.round());
             seen_option |= l.starts_with(' ');
-            y += if seen_option { 24.0 } else { 18.0 } * k;
+            let name = self.roomy && v.len() > 1 && !is_note(l);
+            y += if seen_option || name { 24.0 } else { 18.0 } * k;
         }
         v
     }
@@ -725,6 +731,7 @@ impl Popup {
                 PopupKind::Info | PopupKind::System | PopupKind::Prefs | PopupKind::LandOffer | PopupKind::CareerOver | PopupKind::Retire
             ),
             note_hits: matches!(self.kind, PopupKind::Welcome | PopupKind::WhatsNew),
+            roomy: self.kind == PopupKind::Supporters,
         }
     }
 
@@ -814,6 +821,7 @@ impl App {
         let cheat_lines: Vec<String>;
         let report_lines: Vec<String>;
         let support_lines: Vec<String>;
+        let supporters_lines: Vec<String>;
         let welcome_lines: Vec<String>;
         let (mut lines, disabled, cx, mut top): (Vec<&str>, u32, f32, f32) = match kind {
             PopupKind::Retire => (
@@ -910,6 +918,12 @@ impl App {
                 support_lines = crate::support::lines(&self.support);
                 let top = crate::bugreport::box_top(support_lines.len());
                 (support_lines.iter().map(|l| l.as_str()).collect(), 0, 400.0, top)
+            }
+            // the port's own Supporters page (supporters.rs): in the middle of the screen
+            PopupKind::Supporters => {
+                supporters_lines = crate::supporters::lines();
+                let top = crate::bugreport::box_top(supporters_lines.len());
+                (supporters_lines.iter().map(|l| l.as_str()).collect(), 0, 400.0, top)
             }
             // the port's own welcome boxes (welcome.rs): in the middle of the screen
             PopupKind::Welcome | PopupKind::WhatsNew => {

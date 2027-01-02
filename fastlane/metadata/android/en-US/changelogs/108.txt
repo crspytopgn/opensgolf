@@ -1,0 +1,5 @@
+OpenSGolf 1.0.4
+
+- The theme park's log flume runs again, and its pirate ship fires its cannon
+- The hotel, airport, casino, castle and other buildings have their missing moving parts back
+- Supporters on the title menu thanks the people who have supported OpenSGolf

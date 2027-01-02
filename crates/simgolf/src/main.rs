@@ -157,6 +157,7 @@ mod showcase;
 mod staff_names;
 mod staffview_ui;
 mod support;
+mod supporters;
 mod sysdiag;
 mod tags_ui;
 mod tees;
@@ -1842,6 +1843,11 @@ impl Stage {
                         app.screen = Screen::Menu;
                         app.open_options_from_title();
                     }
+                    // Supporters... from the title menu (supporters.rs)
+                    "supporters" => {
+                        app.screen = Screen::Menu;
+                        app.open_supporters();
+                    }
                     "extras-title" => {
                         app.screen = Screen::Menu;
                         app.open_popup(popup_ui::PopupKind::Extras);
@@ -2205,6 +2211,12 @@ impl Stage {
             self.app.support_answer(r);
             return;
         }
+        // the Supporters page (supporters.rs)
+        if kind == popup_ui::PopupKind::Supporters {
+            self.app.close_popup();
+            self.app.supporters_answer(r);
+            return;
+        }
         // the welcome boxes (welcome.rs): Esc, a right-click or a click outside keeps the settings as they are
         // (a preset is put in use as Extras' preset line and OK put it; Custom without a mix opens Extras)
         if kind == popup_ui::PopupKind::Welcome {
@@ -2297,7 +2309,12 @@ impl Stage {
             // the Cheats box's Done (cheats_ui.rs; the cheats themselves are used while it stays open)
             PopupKind::Cheats => {}
             // answered above
-            PopupKind::Support | PopupKind::Welcome | PopupKind::WhatsNew | PopupKind::Options | PopupKind::OptionsMore => {}
+            PopupKind::Support
+            | PopupKind::Supporters
+            | PopupKind::Welcome
+            | PopupKind::WhatsNew
+            | PopupKind::Options
+            | PopupKind::OptionsMore => {}
             PopupKind::QuickLoad => {
                 if k == 0 {
                     self.app.quick_load(&mut self.g);
@@ -3099,6 +3116,10 @@ impl Stage {
             if app.extras_button().has(vx, vy) {
                 hit = extras_ui::TITLE_HOVER;
             }
+            // the port's own: "Supporters..." (supporters.rs)
+            if supporters::title_button_rect().has(vx, vy) {
+                hit = supporters::TITLE_HOVER;
+            }
             // the port's own: the expansion (expansion.rs)
             if app.expansion_button().is_some_and(|r| r.has(vx, vy)) {
                 hit = expansion::TITLE_HOVER;
@@ -3195,6 +3216,7 @@ impl Stage {
                 welcome::DISCORD_HOVER => app.open_discord(),
                 content::TITLE_HOVER => app.open_content_from_title(),
                 extras_ui::TITLE_HOVER => app.open_options_from_title(),
+                supporters::TITLE_HOVER => app.open_supporters(),
                 expansion::TITLE_HOVER => app.expansion_click(),
                 #[cfg(feature = "multiplayer")]
                 mp::title::HOVER => app.open_weekly_from_title(),
@@ -4654,7 +4676,9 @@ impl EventHandler for Stage {
         if self.app.screen == Screen::Popup {
             // the support reminder: a right-click is Maybe later (support.rs)
             // and Esc for the welcome boxes (welcome.rs)
-            let own = |k| matches!(k, popup_ui::PopupKind::Support | popup_ui::PopupKind::Welcome | popup_ui::PopupKind::WhatsNew);
+            // and closes the Supporters page (supporters.rs)
+            use popup_ui::PopupKind::{Support, Supporters, Welcome, WhatsNew};
+            let own = |k| matches!(k, Support | Supporters | Welcome | WhatsNew);
             if button == MouseButton::Right && self.app.popup.as_ref().is_some_and(|p| own(p.kind)) {
                 self.popup_done(None);
                 return;

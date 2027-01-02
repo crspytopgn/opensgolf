@@ -7,9 +7,11 @@
 A minor release (0.9 or 0.9.0) shows its "## 0.9 (...)" highlights. A fix release (0.9.5) shows its own changes first:
 its "## 0.9.5 (...)" section, or else its "- **0.9.5:** ..." line under the minor's *Fix releases*. The GitHub page then
 adds the minor's highlights below them; the Discord post links to them instead, so it stays about what is new.
+The GitHub page also thanks by name the supporters listed under this version in crates/simgolf/src/supporters.txt.
 Used by .github/workflows/release.yml (on each release) and release-notes.yml (to redo an older release's notes).
 """
 import json
+import os
 import re
 import sys
 
@@ -56,12 +58,29 @@ def notes(v, text):
     return own, minor_sec, minor
 
 
+def thanks(v, listing):
+    """A thank-you to the names under "[<v>]" in supporters.txt's text, or "" with none there."""
+    names, here = [], False
+    for line in map(str.strip, listing.splitlines()):
+        if line.startswith("["):
+            here = line == f"[{v}]"
+        elif here and line and not line.startswith("#"):
+            names.append("**" + re.sub(r"([\\`*_\[\]<>~|])", r"\\\1", line) + "**")
+    if not names:
+        return ""
+    who = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+    return (
+        f"## Thank you\n\nThank you to {who} for supporting OpenSGolf, and to everyone who gave without leaving a name. "
+        "*Supporters...* on the title menu lists everyone.\n\n"
+    )
+
+
 def absolute(md):
     md = md.replace("](docs/", f"]({REPO}/blob/main/docs/")
     return re.sub(r"\]\((?!https?:|#)([^)]*)\)", rf"]({REPO}/blob/main/\1)", md)
 
 
-def github(v, text):
+def github(v, text, listing=""):
     own, minor_sec, minor = notes(v, text)
     d = f"{REPO}/releases/download/v{v}/"
     # which file to pick, above the notes (the file names never change: Update now and the stores use them)
@@ -80,14 +99,14 @@ def github(v, text):
         f"Install help: [INSTALL.md]({REPO}/blob/main/docs/INSTALL.md)\n\n"
     )
     if own:
-        body += f"## What's new in {v}\n\n" + own.split("\n", 1)[1].strip() + "\n\n"
+        body += f"## What's new in {v}\n\n" + own.split("\n", 1)[1].strip() + "\n\n" + thanks(v, listing)
         if minor_sec:
             # the minor's highlights under a smaller heading, so this release's changes stay on top
             rest = minor_sec.split("\n", 1)[1].strip()
             rest = re.sub(r"^\*\*Highlights\*\*\s*", "", rest)
             body += f"## The {minor} highlights\n\n" + rest
     else:
-        body += minor_sec
+        body += minor_sec + "\n\n" + thanks(v, listing)
     body = absolute(body.strip())
     body += f"\n\nEverything, version by version: [CHANGELOG.md]({REPO}/blob/main/CHANGELOG.md)\n"
     body += "\nChat, help and bug reports: join the [OpenSGolf Discord](https://discord.gg/DVsBzGN4dC).\n"
@@ -142,7 +161,9 @@ def main():
     path = sys.argv[3] if len(sys.argv) > 3 else "CHANGELOG.md"
     text = open(path, encoding="utf-8").read()
     if mode == "github":
-        sys.stdout.write(github(ver, text))
+        names = os.path.join(os.path.dirname(os.path.abspath(path)), "crates/simgolf/src/supporters.txt")
+        listing = open(names, encoding="utf-8").read() if os.path.exists(names) else ""
+        sys.stdout.write(github(ver, text, listing))
     elif mode == "discord":
         print(json.dumps(discord(ver, text), ensure_ascii=False))
     else:

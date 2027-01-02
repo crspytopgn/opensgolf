@@ -7,6 +7,13 @@ publishes the release (`.github/workflows/release.yml`). The package names carry
 The store and package manager listings (Flathub, F-Droid, Homebrew, winget, Scoop) and what each release needs for
 them, such as the AppStream release entry and the F-Droid changelog, are in [packaging/README.md](../packaging/README.md).
 
+## Thanking supporters
+
+Each release's notes on GitHub thank by name the supporters who are new since the last one. Before a release, add new ones
+at the end of `crates/simgolf/src/supporters.txt` under a `[next]` line (the file's top says what may go there), then change
+`[next]` to the version, as CHANGELOG.md's *Unreleased* heading is; a test fails if that is forgotten. With nobody new, add
+nothing and the notes have no thank-you. The same file is the title menu's *Supporters...* page.
+
 ## Signed releases ("Update now")
 
 The game's **Update now** (`crates/simgolf/src/autoupdate.rs`) installs a package only when its SHA-256 is listed in the

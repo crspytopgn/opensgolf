@@ -1325,6 +1325,8 @@ impl App {
         self.draw_continue_button(g, &s);
         // and "Extras..." under Start New Game (extras_ui.rs)
         self.draw_extras_button(g, &s);
+        // and "Supporters..." under Continue Saved Game (supporters.rs)
+        self.draw_supporters_button(g, &s);
         // and the expansion under the logo (expansion.rs)
         self.draw_expansion_button(g, &s);
         self.draw_tour_button(g, &s);
@@ -1691,7 +1693,8 @@ mod title_layout_tests {
             let discord = crate::welcome::discord_button_rect();
             let extras = crate::extras_ui::title_button_rect();
             let expansion = crate::expansion::TITLE_RECT;
-            let mut all = vec![files, launcher, mods, cont, editor, discord, extras, expansion];
+            let supporters = crate::supporters::title_button_rect();
+            let mut all = vec![files, launcher, mods, cont, editor, discord, extras, expansion, supporters];
             if with_update {
                 all.push(update);
             }
@@ -1710,7 +1713,7 @@ mod title_layout_tests {
             }
             // and the logo in the middle (its hover region, main.rs)
             let logo = Rect::new(168.0, 198.0, 472.0, 176.0);
-            for b in [cont, editor, discord, extras, expansion] {
+            for b in [cont, editor, discord, extras, expansion, supporters] {
                 assert!(!meets(&b, &logo), "{b:?} meets the logo");
                 for (k, m) in MENU_BTN.iter().enumerate() {
                     assert!(!meets(&b, m), "{b:?} meets the title's button {k}");

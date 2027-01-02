@@ -103,10 +103,12 @@ impl App {
 
     /// Draws the title menu's Options button, in the Continue button's style.
     pub fn draw_extras_button(&self, g: &mut crate::gfx::Gfx, s: &crate::ui::Screen) {
+        self.draw_small_title_button(g, s, self.extras_button(), sg_core::lang::tr("STR_EXTRAS_TITLE_BUTTON"), self.hover == TITLE_HOVER);
+    }
+
+    /// Draws one of the title menu's small buttons (Options..., Supporters...).
+    pub fn draw_small_title_button(&self, g: &mut crate::gfx::Gfx, s: &crate::ui::Screen, r: Rect, label: &str, lit: bool) {
         use crate::ui::{rgb, rgba};
-        let r = self.extras_button();
-        let lit = self.hover == TITLE_HOVER;
-        let label = sg_core::lang::tr("STR_EXTRAS_TITLE_BUTTON");
         if crate::glass_ui::active() {
             crate::glass_ui::title_button(g, s, r.x, r.y, r.w, r.h, label, lit);
             return;
