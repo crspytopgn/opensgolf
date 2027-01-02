@@ -5,7 +5,7 @@
 # A line such as [1.0.4] says which release thanks the names under it. Add new names at the end, under [next]; the release
 # changes [next] to its version (docs/RELEASING.md).
 
-[next]
+[1.0.4]
 longhurrst
 rfranchu
 Stuart

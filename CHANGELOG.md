@@ -8,7 +8,7 @@ Almost everything OpenSGolf adds to the original game is **off until you switch 
 unless you choose otherwise. Most of it is in Preferences: *Extras* holds the extras and presets, *Graphics* holds
 Enhanced graphics and HD. *Options...* on the title menu has what people change most, and leads to all of it.
 
-## Unreleased
+## 1.0.4 (2 January 2027)
 
 - **The theme park's log flume runs again** (Tropical courses): a log comes down the slide and splashes at the bottom, and the
   pirate ship fires its cannon, as in the original. The upgraded park has its moving water and the whale's spout back too, and
