@@ -3887,6 +3887,11 @@ STR_SUPPORT_FAR_PLAYED                  :You've played its new worlds for about 
 STR_SUPPORT_FAR_BODY                    :Thank you! A huge amount of work went into them, and they are free. If you've enjoyed them and would like to give something back, donate as much as you want. No pressure either way: enjoy your course!
 STR_SUPPORT_FAR_YES                     : Donate as much as you want
 STR_SUPPORT_FAR_NO                      : Keep playing
+STR_SUPPORTERS_TITLE_BUTTON             :Supporters...
+STR_SUPPORTERS_TITLE                    :Thank you to our supporters
+STR_SUPPORTERS_THANKS                   :OpenSGolf is free because people like these help pay for it. They are listed in the order they first gave.
+STR_SUPPORTERS_UNNAMED                  :And thank you to everyone who gave without leaving a name.
+STR_SUPPORTERS_CLOSE                    : Close
 STR_SUPPORT_NO_BROWSER                  :No browser could be opened. The address is on the clipboard: {URL}
 STR_MENU_PREFS_SUPPORT                  : Support OpenSGolf...
 STR_MENU_PREFS_PLAYED_NOTE              :Your time played: {TIME}.

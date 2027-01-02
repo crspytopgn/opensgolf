@@ -1,0 +1,21 @@
+# The people who support OpenSGolf, shown on the title menu's Supporters page (supporters.rs) and thanked in the notes of
+# the release they first appear in (tools/release_notes.py).
+# One name on each line, in the order they first gave, exactly as they gave it. Only names the maintainer has approved go
+# here: never an email, an amount or a message, and nobody who gave without a name.
+# A line such as [1.0.4] says which release thanks the names under it. Add new names at the end, under [next]; the release
+# changes [next] to its version (docs/RELEASING.md).
+
+[next]
+longhurrst
+rfranchu
+Stuart
+JohnnyWisco
+Guy Comeault
+LanguidMoose
+Jai
+Vince Fazzari
+Quinn
+JardyJardson
+perry moa
+Michael Witry
+Chris

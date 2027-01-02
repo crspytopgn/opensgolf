@@ -15,6 +15,7 @@ Enhanced graphics and HD. *Options...* on the title menu has what people change 
   the stray grey scrap that lay behind the park is gone.
 - **Other buildings move again as well**: the hotel, airport, casino, castle, cart garage, pro shop, stables and heliport were
   missing some of the original's moving parts.
+- **Supporters** on the title menu: a page that thanks the people who have supported OpenSGolf, by name.
 
 ## 1.0.3 (31 December 2026)
 
