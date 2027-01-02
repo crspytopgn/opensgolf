@@ -309,6 +309,8 @@ pub enum Action {
     HdRemove,
     /// Get the expansion, or switch it on (expansion.rs).
     Expansion,
+    /// Do not offer its newest version at start again.
+    ExpansionSkip,
     /// Stop its download.
     ExpansionStop,
     /// In a browser: open the page again to play with it.
@@ -639,6 +641,7 @@ impl App {
             Action::HdMake(c) => self.hd_make_answer(c),
             Action::HdRemove => self.hd.remove_pending = true,
             Action::Expansion => self.expansion_yes(),
+            Action::ExpansionSkip => self.expansion_skip(),
             Action::ExpansionStop => self.expansion_stop(),
             Action::ExpansionReload => crate::expansion::reload(),
             Action::ExpansionDonate => self.open_support_page(),

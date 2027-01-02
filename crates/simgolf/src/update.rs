@@ -10,7 +10,7 @@
 //!
 //! The interface extra "Check for updates when the game starts" (extras.rs, off by default) makes the same request once at
 //! start; it says nothing unless a newer version is out, and then offers Update now, Skip this version (kept in
-//! settings.json as [`SKIP_KEY`]) or Not now.
+//! settings.json as [`SKIP_KEY`]) or Not now. The expansion's updates are offered the same way (expansion.rs).
 
 use crate::app::App;
 use sg_core::lang::{tr, trf};
@@ -290,6 +290,7 @@ impl App {
             return;
         }
         self.update_auto = false;
+        self.expansion_check();
         let url = std::env::var(TEST_URL_ENV).unwrap_or_else(|_| LATEST_API.to_string());
         println!("checking for updates: {url}");
         self.update_check = Some(crate::net::get(&url, MAX_REPLY));
@@ -305,10 +306,23 @@ impl App {
         self.update_auto = true;
     }
 
+    /// The check, or Update now, is under way.
+    pub fn update_busy(&self) -> bool {
+        #[cfg(all(not(target_arch = "wasm32"), feature = "net"))]
+        if self.update_job.is_some() {
+            return true;
+        }
+        self.update_check.is_some()
+    }
+
     /// Each frame: the answer, once it is in, in the game's box.
     pub fn poll_update_check(&mut self) {
         // the start up check waits for any other box (a crash report, a sound note) to be closed first
         if self.update_auto && self.notice.is_some() {
+            return;
+        }
+        // the button's answer covers the expansion too
+        if !self.update_auto && self.expansion_checking() {
             return;
         }
         let Some(reply) = self.update_check.as_mut().and_then(|r| r.poll()) else { return };
@@ -317,6 +331,7 @@ impl App {
         self.update_release = reply.as_ref().ok().and_then(|b| parse_release(b).ok());
         match outcome(reply, VERSION) {
             Outcome::Latest if auto => println!("update: this is the latest version ({VERSION})"),
+            Outcome::Latest if self.expansion_offer_update(false) => {}
             Outcome::Latest => self.show_notice(&trf("STR_UPDATE_LATEST", &[("VERSION", &VERSION)])),
             Outcome::Newer(v) if auto && !offer_at_start(&v, skipped_version().as_deref()) => {
                 println!("update: OpenSGolf {v} is out, skipped by the player")

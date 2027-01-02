@@ -1,0 +1,4 @@
+OpenSGolf 1.0.5
+
+- Far-Flung Fairways updates like the game does: a box at the start says when a new version is out
+- Its first update has much more that moves: windmills, flags, fires, a fountain and a waving cat
