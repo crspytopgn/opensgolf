@@ -3,6 +3,10 @@
 //! expansion. One click downloads the pack, checks it, switches it on and starts the game again; the player never sees the
 //! Content screen. A pack that is there but switched off is switched on, and one that is out of date is brought up to date.
 //!
+//! A newer version is offered as the game's own is (update.rs): with "Check for updates when the game starts" ticked, a box on
+//! the title menu says so and has Update now, Skip this version (kept in settings.json as `SKIP_KEY`) and Not now, and "Check
+//! for updates" asks about it too. One click updates every one of the packs that is on. The button stays for who said no.
+//!
 //! The pack is found through a content index (docs/CONTENT_INDEX.md) at an address of its own: `PUBLISHED`, unless the program
 //! was built with another (`OPENSGOLF_EXPANSION_URL`), or settings.json's `expansion_url` or for tests `SG_EXPANSION_URL`
 //! names one. A package may also carry the download itself, as `expansion/index.json` and the pack beside the program.
@@ -115,6 +119,9 @@ const MAX_INDEX: u64 = 1 << 20;
 /// they may donate what they like: true while it waits for the title menu, false once it has shown. It shows once, ever.
 const THANKS_KEY: &str = "expansion_thanks";
 
+/// settings.json's key for the versions the player chose to skip ("Skip this version"), by pack.
+const SKIP_KEY: &str = "expansion_skip";
+
 /// Set for the program started again on the new pack: the world map opens on the new worlds' side.
 const NEW_ENV: &str = "OPENSGOLF_EXPANSION_NEW";
 
@@ -145,6 +152,12 @@ pub struct State {
     check: Option<Request>,
     checked: bool,
     newer: [bool; SETS.len()],
+    /// The newer versions of the packs that are on, as (their place in SETS, the index's entry).
+    offers: Vec<(usize, Entry)>,
+    /// They are to be offered in a box, once the title menu has room for it.
+    ask: bool,
+    /// What is on its way brings packs that are on up to date.
+    updating: bool,
     /// The packs the index lists, as that look found it.
     listed: [bool; SETS.len()],
     /// The island on the world map, and how far it is lit, 0 to 1.
@@ -175,6 +188,17 @@ fn entry(data: &[u8], id: &str) -> Result<Entry, String> {
     let (idx, problems) = Index::parse(data)?;
     let missing = || problems.first().cloned().unwrap_or_else(|| format!("{id} is not in the list"));
     idx.packs.into_iter().find(|e| e.id == id).ok_or_else(missing)
+}
+
+/// Whether the player is to be asked about these newer versions: unless each was skipped (or a newer one was).
+fn worth_asking(offers: &[(usize, Entry)], skipped: &serde_json::Value) -> bool {
+    offers.iter().any(|(set, e)| {
+        let skip = skipped[SETS[*set].id].as_str().and_then(|v| Version::parse(v).ok());
+        match (Version::parse(&e.version), skip) {
+            (Ok(new), Some(skip)) => new > skip,
+            _ => true,
+        }
+    })
 }
 
 /// Bytes as whole megabytes, at least 1.
@@ -429,6 +453,8 @@ impl App {
             return;
         }
         self.expansion.set = set;
+        self.expansion.ask = false;
+        self.expansion.updating = self.set_on(set);
         self.hover = -1;
         if self.set_installed(set).is_some() && !self.set_on(set) {
             return self.expansion_start();
@@ -437,12 +463,22 @@ impl App {
         self.expansion.job = Some(Job::Index(crate::net::get(&url, MAX_INDEX)));
     }
 
+    /// Whether the index's entry is newer than the pack that is here.
+    fn out_of_date(&self, set: usize, e: &Entry) -> bool {
+        Version::parse(&e.version).is_ok_and(|v| self.set_installed(set).is_some_and(|have| v > have))
+    }
+
     /// What one click gets out of an index: the button's pack first, and with it any other that is on and out of date.
     fn expansion_wanted(&self, index: &[u8]) -> Result<Vec<Entry>, String> {
         let mut all = vec![entry(index, SETS[self.expansion.set].id)?];
+        if self.expansion.updating && !self.out_of_date(self.expansion.set, &all[0]) {
+            all.clear();
+        }
         for set in (0..SETS.len()).filter(|&s| s != self.expansion.set && self.set_on(s)) {
-            let new = |e: &Entry| Version::parse(&e.version).is_ok_and(|v| self.set_installed(set).is_some_and(|have| v > have));
-            all.extend(entry(index, SETS[set].id).ok().filter(new));
+            all.extend(entry(index, SETS[set].id).ok().filter(|e| self.out_of_date(set, e)));
+        }
+        if self.expansion.updating {
+            return Ok(all);
         }
         // the HD pictures of all the worlds there are come with one click
         for &(hd, of) in HD_OF.iter().filter(|&&(hd, _)| is_hd(self.expansion.set) && hd != self.expansion.set) {
@@ -476,6 +512,7 @@ impl App {
     pub fn poll_expansion(&mut self) {
         self.expansion_look_for_newer();
         self.expansion_thank();
+        self.expansion_ask();
         let Some(job) = self.expansion.job.as_mut() else { return };
         // the next step: a job, or None for the next pack
         let next = match job {
@@ -564,13 +601,22 @@ impl App {
             }
         }
         self.expansion.newer = Default::default();
+        self.expansion.offers.clear();
+        let updated = std::mem::take(&mut self.expansion.updating);
         let name = [("NAME", &tr(set.name) as &dyn std::fmt::Display)];
         let thanks = self.expansion_thanks_later();
         if CAN_RESTART {
             self.release_audio();
-            std::env::set_var(NEW_ENV, "1");
-            // (the thank-you box says that it is ready)
-            let note = if thanks { String::new() } else { trf(if hd { "STR_EXPANSION_HD_READY" } else { "STR_EXPANSION_READY" }, &name) };
+            // (an update takes the player nowhere new)
+            if !updated {
+                std::env::set_var(NEW_ENV, "1");
+            }
+            let note = match self.set_installed(self.expansion.set) {
+                // (the thank-you box says that it is ready)
+                _ if thanks => String::new(),
+                Some(v) if updated => trf("STR_EXPANSION_UPDATED", &[name[0], ("VERSION", &v)]),
+                _ => trf(if hd { "STR_EXPANSION_HD_READY" } else { "STR_EXPANSION_READY" }, &name),
+            };
             let e = crate::gamefiles::restart_with(&note, None, &[]);
             std::env::remove_var(NEW_ENV);
             eprintln!("restart: {e}");
@@ -612,29 +658,100 @@ impl App {
     }
 
     /// On the title menu of a game that has the expansion: whether there is a newer one, asked once and without a word when
-    /// it cannot be told.
+    /// it cannot be told. What it finds is offered in a box while the player has the start up check ticked.
     fn expansion_look_for_newer(&mut self) {
-        let x = &mut self.expansion;
-        if !x.checked && self.screen == Screen::Menu {
-            x.checked = true;
-            let url = x.address().to_string();
-            if self.expansion_on() && content::FIND_MORE && !url.is_empty() {
-                self.expansion.check = Some(crate::net::get(&url, MAX_INDEX));
-            }
+        if !self.expansion.checked && self.screen == Screen::Menu {
+            self.expansion.checked = true;
+            self.expansion_check();
+            self.expansion.ask = crate::extras::update_check();
         }
         let Some(r) = self.expansion.check.as_mut().and_then(|r| r.poll()) else { return };
         self.expansion.check = None;
+        self.expansion.offers.clear();
         for set in 0..SETS.len() {
             self.expansion.listed[set] = r.as_ref().is_ok_and(|d| entry(d, SETS[set].id).is_ok());
             if !self.set_on(set) {
                 continue;
             }
-            let new = r.as_ref().map_err(|e| e.clone()).and_then(|d| entry(d, SETS[set].id)).and_then(|e| Version::parse(&e.version));
-            match new {
-                Ok(v) => self.expansion.newer[set] = self.set_installed(set).is_some_and(|have| v > have),
+            match r.as_ref().map_err(|e| e.clone()).and_then(|d| entry(d, SETS[set].id)) {
+                Ok(e) => {
+                    self.expansion.newer[set] = self.out_of_date(set, &e);
+                    if self.expansion.newer[set] {
+                        println!("expansion: {} {} is out", e.id, e.version);
+                        self.expansion.offers.push((set, e));
+                    }
+                }
                 Err(e) => crate::bugreport::warn(&format!("expansion (is there a newer one): {e}")),
             }
         }
+    }
+
+    /// Asks the index which versions there are (also with "Check for updates", update.rs), once at a time.
+    pub fn expansion_check(&mut self) {
+        let url = self.expansion.address().to_string();
+        if self.expansion_on() && content::FIND_MORE && !url.is_empty() && !self.expansion_busy() {
+            self.expansion.check = Some(crate::net::get(&url, MAX_INDEX));
+        }
+    }
+
+    /// Whether that answer is still on its way.
+    pub fn expansion_checking(&self) -> bool {
+        self.expansion.check.is_some()
+    }
+
+    /// The start up check's box, once the title menu is there and no other box is (the game's own update comes first).
+    fn expansion_ask(&mut self) {
+        let wait = self.expansion_busy() || self.update_busy() || self.notice.is_some() || self.popup.is_some();
+        if !self.expansion.ask || self.screen != Screen::Menu || wait {
+            return;
+        }
+        self.expansion.ask = false;
+        if worth_asking(&self.expansion.offers, &crate::settings_file::read()[SKIP_KEY]) {
+            self.expansion_offer_update(true);
+        }
+    }
+
+    /// The box that says a newer version is out; false when there is none. `auto` for the start up check, whose box can skip
+    /// the version. In the middle of a game it only says where to get it, as the game starts again on it.
+    pub fn expansion_offer_update(&mut self, auto: bool) -> bool {
+        let Some((set, e)) = self.expansion.offers.first() else { return false };
+        let (set, current) = (*set, self.set_installed(*set).map(|v| v.to_string()).unwrap_or_default());
+        let size = mb(self.expansion.offers.iter().map(|(_, e)| e.size).sum());
+        let said =
+            [("NAME", &tr(SETS[set].name) as &dyn std::fmt::Display), ("VERSION", &e.version), ("CURRENT", &current), ("SIZE", &size)];
+        // (one line, then an empty one: the free set's box has a band behind its first)
+        let mut lines = vec![trf("STR_EXPANSION_NEWER", &said), String::new()];
+        self.expansion.ask = false;
+        if self.screen != Screen::Menu {
+            lines.extend(wrap(tr("STR_EXPANSION_NEWER_TITLE"), 560.0));
+            self.notice = Some(Notice { lines, confirm: None, alt: None, sel: None });
+            return true;
+        }
+        lines.extend(wrap(&trf("STR_EXPANSION_NEWER_SIZE", &said), 520.0));
+        self.expansion.set = set;
+        lines.push(format!(" {}", tr("STR_UPDATE_NOW")));
+        if auto {
+            lines.push(format!(" {}", tr("STR_UPDATE_SKIP")));
+        }
+        lines.push(format!(" {}", tr("STR_GAME_FILES_NOT_NOW")));
+        self.notice = Some(Notice { lines, confirm: Some(Action::Expansion), alt: auto.then_some(Action::ExpansionSkip), sel: Some(0) });
+        true
+    }
+
+    /// "Skip this version": these versions are not offered at start again. The button stays.
+    pub fn expansion_skip(&mut self) {
+        let mut v = crate::settings_file::read();
+        if !v.is_object() {
+            v = serde_json::json!({});
+        }
+        if !v[SKIP_KEY].is_object() {
+            v[SKIP_KEY] = serde_json::json!({});
+        }
+        for (_, e) in &self.expansion.offers {
+            println!("expansion: skipping {} {}", e.id, e.version);
+            v[SKIP_KEY][&e.id] = e.version.clone().into();
+        }
+        crate::settings_file::write(&v);
     }
 }
 
@@ -655,6 +772,26 @@ mod tests {
         assert!(entry(list(id, 9).as_bytes(), SETS[MORE].id).unwrap_err().contains(SETS[MORE].id));
         assert!(entry(list(id, 0).as_bytes(), id).unwrap_err().contains("size"), "the entry's own problem is told");
         assert!(entry(b"<html>", id).is_err());
+    }
+
+    #[test]
+    fn a_skipped_version_is_not_asked_about_again() {
+        let offer = |set: usize, version: &str| {
+            let text = format!(
+                r#"{{"packs":[{{"id":"{}","name":"N","version":"{version}","kind":"mod","licence":"CC0-1.0","url":"a.zip","sha256":"{}","size":9}}]}}"#,
+                SETS[set].id,
+                "0".repeat(64)
+            );
+            (set, entry(text.as_bytes(), SETS[set].id).unwrap())
+        };
+        let none = serde_json::Value::Null;
+        let skip = serde_json::json!({ SETS[MAIN].id: "1.0.1" });
+        assert!(!worth_asking(&[], &none));
+        assert!(worth_asking(&[offer(MAIN, "1.0.1")], &none));
+        assert!(!worth_asking(&[offer(MAIN, "1.0.1")], &skip));
+        assert!(worth_asking(&[offer(MAIN, "1.0.2")], &skip));
+        assert!(worth_asking(&[offer(MAIN, "1.0.1"), offer(2, "1.0.1")], &skip), "the HD pictures were not skipped");
+        assert!(worth_asking(&[offer(MAIN, "1.0.1")], &serde_json::json!({ SETS[MAIN].id: "garbage" })));
     }
 
     /// The island is on the globe, and no world's pin is so near that one takes the other's clicks.

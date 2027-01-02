@@ -2169,6 +2169,10 @@ STR_SECRET_GO                           :Go and look (free)
 STR_SECRET_STAY                         :Stay on the map
 STR_EXPANSION_SWITCH_ON                 :Switch it on
 STR_EXPANSION_UPDATE                    :Get the new version
+STR_EXPANSION_NEWER                     :{NAME} {VERSION} is out (you have {CURRENT}).
+STR_EXPANSION_NEWER_SIZE                :{SIZE} MB to download. Your saved games stay as they are.
+STR_EXPANSION_NEWER_TITLE               :Save your game and go to the title menu to get it.
+STR_EXPANSION_UPDATED                   :Updated to {NAME} {VERSION}.
 STR_EXPANSION_ASKING                    :Looking for {NAME}...
 STR_EXPANSION_DOWNLOADING               :Downloading {NAME}: {DONE} of {TOTAL} MB
 STR_EXPANSION_DOWNLOADING_ALL           :Downloading {NAME} ({TOTAL} MB)...

@@ -107,6 +107,11 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="1.0.5" date="2027-01-02">
+      <description>
+        <p>Far-Flung Fairways now updates like the game does, with a box at the start when a new version is out, and its first update brings more of its worlds to life.</p>
+      </description>
+    </release>
     <release version="1.0.4" date="2027-01-02">
       <description>
         <p>The theme park's log flume runs again, other buildings have their missing moving parts back, and a Supporters page on the title menu thanks the people who have supported OpenSGolf.</p>

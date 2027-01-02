@@ -1104,6 +1104,10 @@ have cards and pins like the original ones. They work with the original game's g
 - **Your other courses** keep their looks. A game saved on a new world needs the expansion on; without it that course opens as plain
   parkland, and is itself again once the expansion is back.
 - **Shared clubs** on a new world need the expansion switched on for everyone who joins.
+- **New versions** come the way the game's own do. When one is out, a box on the title menu offers **Update now** (the game downloads it, with the
+  HD pictures if you have them, and starts again on it), **Skip this version** or **Not now**. *Check for updates* asks about the
+  expansion too, and after a *no* its button on the title menu says *Get the new version*. Without the *Check for updates when the
+  game starts* tick there is no box, only the button. Saved games are not touched.
 - **To switch it off**: *Mods...* on the title menu.
 
 The F-Droid app has no internet permission, so it cannot get the expansion: use the APK from GitHub.
@@ -1353,7 +1357,8 @@ compare pixel for pixel with the build before the extras).
   GitHub is contacted. The browser version has nothing to check. With it on, the game also fetches the list of
   what's new (`whatsnew.json` in the repository) at start, in the browser too, and keeps a copy in the save folder, so the
   *What's new* box can be corrected without a new version; nothing about you is sent. Offline or with it off, the last
-  copy or the list built into the game is used.
+  copy or the list built into the game is used. With Far-Flung Fairways on, a newer version of it is offered in the same way
+  (skipped versions are kept as `expansion_skip`), in the browser too.
 - **Zoom towards the pointer** (*Zoom towards the pointer* on the Controls page; off, set by the Change keys'
   *Original* and *Modern controls* presets and left alone by the extras presets: it changes how the original's zoom feels):
   the mouse wheel keeps the ground under the pointer where it is on the screen as it zooms, and a two-finger pinch the

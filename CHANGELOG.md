@@ -8,6 +8,15 @@ Almost everything OpenSGolf adds to the original game is **off until you switch 
 unless you choose otherwise. Most of it is in Preferences: *Extras* holds the extras and presets, *Graphics* holds
 Enhanced graphics and HD. *Options...* on the title menu has what people change most, and leads to all of it.
 
+## 1.0.5 (2 January 2027)
+
+- **Far-Flung Fairways updates like the game does**: when a new version of the expansion is out, a box at the start offers
+  *Update now*, *Skip this version* or *Not now*. One click also brings the HD pictures up to date if you have them, and
+  *Check for updates* now looks for both. Before, only a small line on its title menu button said so.
+- **The first update is Far-Flung Fairways 1.0.1, and much more of it moves**: windmills and water wheels turn, flags fly over the
+  cart garages and snack bars, weeds grow up bit by bit, water shimmers under the bridges, fires flicker, Corfu's fountain runs,
+  the Alps' cuckoo clock swings its pendulum and Kyoto's lucky cat waves.
+
 ## 1.0.4 (2 January 2027)
 
 - **The theme park's log flume runs again** (Tropical courses): a log comes down the slide and splashes at the bottom, and the
